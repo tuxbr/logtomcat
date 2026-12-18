@@ -11,7 +11,6 @@ import br.isgh.logtomcat.agent.TailReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -19,6 +18,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,7 +41,8 @@ public class ApiServlet extends HttpServlet {
     static final String AGENT_VERSION = "1.0.0";
     private static final int DEFAULT_LINES = 500;
     private static final int DEFAULT_LIMIT = 1000;
-    private static final DateTimeFormatter DATE_PARAM = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm[:ss]");
+    private static final DateTimeFormatter DATE_PARAM = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm[:ss]")
+            .withResolverStyle(ResolverStyle.STRICT);
     private static final Logger LOG = Logger.getLogger(ApiServlet.class.getName());
 
     private AgentConfig config;
@@ -92,7 +93,8 @@ public class ApiServlet extends HttpServlet {
                 resp.reset();
                 notFound(resp);
             }
-        } catch (IOException | UncheckedIOException e) {
+        } catch (IOException | RuntimeException | StackOverflowError e) {
+            // nunca deixa um stack trace chegar à página de erro do Tomcat
             LOG.log(Level.WARNING, "logagent: falha em " + req.getPathInfo(), e);
             if (!resp.isCommitted()) {
                 resp.reset();

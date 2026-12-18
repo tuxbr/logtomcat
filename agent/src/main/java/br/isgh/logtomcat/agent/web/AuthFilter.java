@@ -23,8 +23,8 @@ public class AuthFilter implements Filter {
     @Override
     public void init(FilterConfig filterConfig) {
         AgentConfig config = (AgentConfig) filterConfig.getServletContext().getAttribute(AgentContextListener.CONFIG);
-        String t = config == null ? null : config.authToken();
-        token = t == null || t.trim().isEmpty() ? null : t.getBytes(StandardCharsets.UTF_8);
+        String t = config == null || config.authToken() == null ? "" : config.authToken().trim();
+        token = t.isEmpty() ? null : t.getBytes(StandardCharsets.UTF_8);
     }
 
     @Override

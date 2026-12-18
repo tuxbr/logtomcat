@@ -21,7 +21,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.logging.Handler;
 import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import org.apache.catalina.Context;
 import org.apache.catalina.startup.Tomcat;
@@ -123,7 +127,14 @@ class ApiIT {
 
         /** Abre um stream SSE por socket cru, para poder fechar a conexão de forma determinística. */
         Sse openStream(String file) throws IOException {
-            Socket s = new Socket("localhost", port);
+            return openStream(file, 0);
+        }
+
+        /** {@code receiveBuffer > 0} reduz o buffer de recepção do cliente (antes de conectar). */
+        Sse openStream(String file, int receiveBuffer) throws IOException {
+            Socket s = new Socket();
+            if (receiveBuffer > 0) s.setReceiveBufferSize(receiveBuffer);
+            s.connect(new java.net.InetSocketAddress("localhost", port), 5000);
             s.setSoTimeout(200);
             String req = "GET /logagent/api/files/" + file + "/stream HTTP/1.1\r\n"
                     + "Host: localhost\r\nAuthorization: Bearer " + TOKEN + "\r\nAccept: text/event-stream\r\n\r\n";
@@ -316,6 +327,7 @@ class ApiIT {
         assertTrue(badRegex.json().hasNonNull("message"));
 
         assertEquals(400, server.call("/api/files/catalina.out/search?from=lixo").status);
+        assertEquals(400, server.call("/api/files/catalina.out/search?from=2026-02-30T10:00").status);
         assertEquals(400, server.call("/api/files/catalina.out/search?to=2026-13-40T99:00").status);
         assertEquals(400, server.call("/api/files/catalina.out/search?limit=x").status);
     }
@@ -413,18 +425,69 @@ class ApiIT {
 
         Server um;
         long pingOriginal;
+        long stallOriginal;
+        long fallbackOriginal;
+        final List<LogRecord> severos = new CopyOnWriteArrayList<>();
+        final Handler captura = new Handler() {
+            @Override
+            public void publish(LogRecord r) {
+                if (r.getLevel().intValue() >= Level.SEVERE.intValue()) severos.add(r);
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
 
         @BeforeAll
         void iniciar(@TempDir Path baseUmStream) throws Exception {
             pingOriginal = StreamHandler.pingIntervalMillis;
+            stallOriginal = StreamHandler.stallTimeoutMillis;
+            fallbackOriginal = StreamHandler.completeFallbackMillis;
             StreamHandler.pingIntervalMillis = 100;
+            StreamHandler.stallTimeoutMillis = 500;
+            StreamHandler.completeFallbackMillis = 300;
+            TOMCAT_LOG.addHandler(captura);
             um = Server.start(baseUmStream, "auth.token=" + TOKEN + "\nmax.streams=1\n");
         }
 
         @AfterAll
         void parar() throws Exception {
             um.stop();
+            TOMCAT_LOG.removeHandler(captura);
             StreamHandler.pingIntervalMillis = pingOriginal;
+            StreamHandler.stallTimeoutMillis = stallOriginal;
+            StreamHandler.completeFallbackMillis = fallbackOriginal;
+        }
+
+        @Test
+        void desconexaoNaoGeraLogSevero() throws Exception {
+            severos.clear();
+            Sse sse = openAccepted();
+            assertTrue(sse.await(": ok"));
+            sse.close();
+            openAccepted().close();
+            Thread.sleep(1000); // passa do complete() de segurança (300 ms)
+            assertTrue(severos.isEmpty(), () -> "logs SEVERE: " + severos.get(0).getMessage());
+        }
+
+        @Test
+        void clienteParadoEEncerradoELiberaVaga() throws Exception {
+            try (Sse lento = um.openStream("catalina.out", 1024)) {
+                assertTrue(lento.await(": ok"));
+                StringBuilder linha = new StringBuilder();
+                for (int i = 0; i < 200; i++) linha.append('x');
+                linha.append('\n');
+                StringBuilder bloco = new StringBuilder();
+                for (int i = 0; i < 5000; i++) bloco.append(linha);
+                for (int i = 0; i < 3; i++) append(um.logs.resolve("catalina.out"), bloco.toString());
+                // o cliente lento continua conectado, sem ler: após stallTimeoutMillis a vaga volta
+                openAccepted().close();
+            }
         }
 
         @Test
@@ -458,6 +521,46 @@ class ApiIT {
             }
             fail("nenhuma vaga de stream liberada em 5 s");
             return null;
+        }
+    }
+
+    @Nested
+    @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+    class ClienteLento {
+
+        Server srv;
+        long pingOriginal;
+
+        @BeforeAll
+        void iniciar(@TempDir Path baseLento) throws Exception {
+            pingOriginal = StreamHandler.pingIntervalMillis;
+            StreamHandler.pingIntervalMillis = 100;
+            srv = Server.start(baseLento, "auth.token=" + TOKEN + "\nmax.streams=5\n");
+        }
+
+        @AfterAll
+        void parar() throws Exception {
+            srv.stop();
+            StreamHandler.pingIntervalMillis = pingOriginal;
+        }
+
+        @Test
+        void clienteQueNaoLeNaoTravaOsOutrosStreams() throws Exception {
+            try (Sse lento = srv.openStream("catalina.out", 1024);
+                 Sse rapido = srv.openStream("catalina.2026-12-17.log")) {
+                assertTrue(lento.await(": ok"));
+                assertTrue(rapido.await(": ok"));
+                // ~3 MiB que o cliente lento nunca lê: enche os buffers TCP do lado do servidor
+                StringBuilder linha = new StringBuilder();
+                for (int i = 0; i < 200; i++) linha.append('x');
+                linha.append('\n');
+                StringBuilder bloco = new StringBuilder();
+                for (int i = 0; i < 5000; i++) bloco.append(linha);
+                for (int i = 0; i < 3; i++) append(srv.logs.resolve("catalina.out"), bloco.toString());
+                Thread.sleep(1500); // dá tempo de o poll do stream lento tentar escrever
+                append(srv.logs.resolve("catalina.2026-12-17.log"), "marcador-rapido\n");
+                assertTrue(rapido.await("marcador-rapido"), "o stream rápido parou de receber");
+            }
         }
     }
 }
