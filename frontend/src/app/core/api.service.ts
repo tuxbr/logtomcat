@@ -1,0 +1,89 @@
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable } from 'rxjs';
+import {
+  AppUserRow,
+  AuditFilter,
+  AuditPage,
+  LogFileInfo,
+  NewUser,
+  Role,
+  SearchQuery,
+  SearchResult,
+  ServerInput,
+  ServerSummary,
+  ServerTestResult,
+} from './models';
+
+@Injectable({ providedIn: 'root' })
+export class ApiService {
+  private readonly http = inject(HttpClient);
+
+  // ---- servidores
+  listServers(): Observable<ServerSummary[]> {
+    return this.http.get<ServerSummary[]>('/api/servers');
+  }
+  createServer(body: ServerInput): Observable<ServerSummary> {
+    return this.http.post<ServerSummary>('/api/servers', body);
+  }
+  updateServer(id: number, body: ServerInput): Observable<ServerSummary> {
+    return this.http.put<ServerSummary>(`/api/servers/${id}`, body);
+  }
+  deleteServer(id: number): Observable<void> {
+    return this.http.delete<void>(`/api/servers/${id}`);
+  }
+  testServer(id: number): Observable<ServerTestResult> {
+    return this.http.post<ServerTestResult>(`/api/servers/${id}/test`, {});
+  }
+
+  // ---- logs
+  listFiles(serverId: number): Observable<LogFileInfo[]> {
+    return this.http.get<LogFileInfo[]>(`/api/servers/${serverId}/files`);
+  }
+  tail(serverId: number, file: string, lines: number): Observable<{ lines: string[] }> {
+    return this.http.get<{ lines: string[] }>(this.fileUrl(serverId, file, 'tail'), {
+      params: new HttpParams().set('lines', lines),
+    });
+  }
+  search(serverId: number, file: string, q: SearchQuery): Observable<SearchResult> {
+    let params = new HttpParams();
+    if (q.text) params = params.set('text', q.text);
+    if (q.regex) params = params.set('regex', 'true');
+    if (q.from) params = params.set('from', q.from);
+    if (q.to) params = params.set('to', q.to);
+    if (q.limit) params = params.set('limit', q.limit);
+    return this.http.get<SearchResult>(this.fileUrl(serverId, file, 'search'), { params });
+  }
+  downloadUrl(serverId: number, file: string): string {
+    return this.fileUrl(serverId, file, 'download');
+  }
+  streamUrl(serverId: number, file: string): string {
+    return this.fileUrl(serverId, file, 'stream');
+  }
+
+  // ---- usuários
+  listUsers(): Observable<AppUserRow[]> {
+    return this.http.get<AppUserRow[]>('/api/users');
+  }
+  createUser(body: NewUser): Observable<AppUserRow> {
+    return this.http.post<AppUserRow>('/api/users', body);
+  }
+  updateUser(id: number, body: { role: Role; active: boolean }): Observable<AppUserRow> {
+    return this.http.put<AppUserRow>(`/api/users/${id}`, body);
+  }
+  resetPassword(id: number, password: string): Observable<void> {
+    return this.http.post<void>(`/api/users/${id}/password`, { password });
+  }
+
+  // ---- auditoria
+  audit(f: AuditFilter): Observable<AuditPage> {
+    let params = new HttpParams().set('page', f.page ?? 0).set('size', f.size ?? 50);
+    if (f.username) params = params.set('username', f.username);
+    if (f.serverId != null) params = params.set('serverId', f.serverId);
+    return this.http.get<AuditPage>('/api/audit', { params });
+  }
+
+  private fileUrl(serverId: number, file: string, op: string): string {
+    return `/api/servers/${serverId}/files/${encodeURIComponent(file)}/${op}`;
+  }
+}
