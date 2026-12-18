@@ -1,0 +1,44 @@
+package br.isgh.logtomcat.security;
+
+import br.isgh.logtomcat.user.AppUser;
+import br.isgh.logtomcat.user.Role;
+import br.isgh.logtomcat.user.UserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Component;
+
+@Component
+public class AdminBootstrap implements ApplicationRunner {
+    private static final Logger log = LoggerFactory.getLogger(AdminBootstrap.class);
+
+    private final UserRepository users;
+    private final PasswordEncoder encoder;
+    private final String adminUser;
+    private final String adminPassword;
+
+    public AdminBootstrap(UserRepository users, PasswordEncoder encoder,
+                          @Value("${logtomcat.admin.user:}") String adminUser,
+                          @Value("${logtomcat.admin.password:}") String adminPassword) {
+        this.users = users;
+        this.encoder = encoder;
+        this.adminUser = adminUser;
+        this.adminPassword = adminPassword;
+    }
+
+    @Override
+    public void run(ApplicationArguments args) {
+        if (users.count() > 0) {
+            return;
+        }
+        if (adminUser.isBlank() || adminPassword.isBlank()) {
+            log.warn("Nenhum usuario cadastrado e LOGTOMCAT_ADMIN_USER/LOGTOMCAT_ADMIN_PASSWORD nao definidos: ninguem conseguira entrar");
+            return;
+        }
+        users.save(new AppUser(adminUser, encoder.encode(adminPassword), Role.ADMIN));
+        log.info("Usuario ADMIN '{}' criado", adminUser);
+    }
+}
