@@ -124,4 +124,44 @@ class LogFollowerTest {
         Files.write(log, new byte[] {(byte) 0xFF, '\n'}, StandardOpenOption.APPEND);
         assertEquals("\uFFFD", f.poll().get(0).getLines().get(0));
     }
+
+    @Test void rotacaoEsperaEsgotarBacklogGrande() throws IOException {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 300000; i++) sb.append("linha de teste\n");
+        append(sb.toString());
+        day = LocalDate.of(2026, 12, 19);
+        Files.write(dir.resolve("catalina.2026-12-19.log"), new byte[0]);
+        int total = 0;
+        boolean rotatedSeen = false;
+        for (int i = 0; i < 10 && !rotatedSeen; i++) {
+            for (FollowEvent e : f.poll()) {
+                if (e.getType() == FollowEvent.Type.ROTATED) {
+                    rotatedSeen = true;
+                    assertEquals(300000, total);
+                } else {
+                    total += e.getLines().size();
+                }
+            }
+        }
+        assertTrue(rotatedSeen);
+    }
+
+    @Test void linhaParcialEmitidaAntesDeRotacionar() throws IOException {
+        append("parcial");
+        day = LocalDate.of(2026, 12, 19);
+        Files.write(dir.resolve("catalina.2026-12-19.log"), new byte[0]);
+        List<FollowEvent> ev = f.poll();
+        assertEquals(2, ev.size());
+        assertEquals(Arrays.asList("parcial"), ev.get(0).getLines());
+        assertEquals(FollowEvent.Type.ROTATED, ev.get(1).getType());
+    }
+
+    @Test void resetLimpaBufferParcial() throws IOException {
+        append("abc");
+        assertTrue(f.poll().isEmpty());
+        Files.write(log, "z\n".getBytes(StandardCharsets.UTF_8));
+        List<FollowEvent> ev = f.poll();
+        assertEquals(FollowEvent.Type.RESET, ev.get(0).getType());
+        assertEquals(Arrays.asList("z"), ev.get(1).getLines());
+    }
 }
