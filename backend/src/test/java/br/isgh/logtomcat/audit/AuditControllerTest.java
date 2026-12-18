@@ -1,0 +1,93 @@
+package br.isgh.logtomcat.audit;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import br.isgh.logtomcat.support.Http;
+import br.isgh.logtomcat.user.AppUser;
+import br.isgh.logtomcat.user.Role;
+import br.isgh.logtomcat.user.UserRepository;
+import java.time.LocalDateTime;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class AuditControllerTest {
+    @Autowired MockMvc mvc;
+    @Autowired UserRepository users;
+    @Autowired AuditRepository audits;
+    @Autowired PasswordEncoder encoder;
+
+    MockHttpSession admin;
+    MockHttpSession leitor;
+
+    @BeforeEach
+    void seed() throws Exception {
+        audits.deleteAll();
+        users.deleteAll();
+        users.save(new AppUser("admin", encoder.encode("senha123"), Role.ADMIN));
+        users.save(new AppUser("leitor", encoder.encode("senha123"), Role.LEITOR));
+        admin = Http.login(mvc, "admin", "senha123");
+        leitor = Http.login(mvc, "leitor", "senha123");
+        LocalDateTime base = LocalDateTime.of(2026, 12, 18, 10, 0, 0);
+        audits.save(new AuditEvent(base, "joao", 1L, "srv1", "catalina.out", "TAIL"));
+        audits.save(new AuditEvent(base.plusMinutes(5), "maria", 1L, "srv1", null, "LIST"));
+        audits.save(new AuditEvent(base.plusMinutes(10), "joao", 2L, "srv2", "catalina.2026-12-18.log", "DOWNLOAD"));
+        audits.save(new AuditEvent(base.plusMinutes(10), "joao", 1L, "srv1", "catalina.out", "STREAM"));
+    }
+
+    @Test
+    void filtraPorUsuarioEOrdenaDesc() throws Exception {
+        mvc.perform(get("/api/audit").param("username", "joao").session(admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(50))
+                .andExpect(jsonPath("$.content.length()").value(3))
+                // mesmo instante: desempata por id desc (STREAM foi gravado depois de DOWNLOAD)
+                .andExpect(jsonPath("$.content[0].action").value("STREAM"))
+                .andExpect(jsonPath("$.content[0].at").value("2026-12-18T10:10:00Z"))
+                .andExpect(jsonPath("$.content[0].serverName").value("srv1"))
+                .andExpect(jsonPath("$.content[0].file").value("catalina.out"))
+                .andExpect(jsonPath("$.content[0].username").value("joao"))
+                .andExpect(jsonPath("$.content[1].action").value("DOWNLOAD"))
+                .andExpect(jsonPath("$.content[2].action").value("TAIL"));
+    }
+
+    @Test
+    void semFiltroEPorServidor() throws Exception {
+        mvc.perform(get("/api/audit").param("username", "").session(admin))
+                .andExpect(jsonPath("$.totalElements").value(4))
+                .andExpect(jsonPath("$.content[3].action").value("TAIL"));
+        mvc.perform(get("/api/audit").param("serverId", "2").session(admin))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].serverName").value("srv2"));
+    }
+
+    @Test
+    void paginaELimitaTamanho() throws Exception {
+        mvc.perform(get("/api/audit").param("page", "1").param("size", "2").session(admin))
+                .andExpect(jsonPath("$.totalElements").value(4))
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.size").value(2))
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].action").value("LIST"));
+        mvc.perform(get("/api/audit").param("size", "1000").session(admin))
+                .andExpect(jsonPath("$.size").value(200));
+        mvc.perform(get("/api/audit").param("size", "0").session(admin))
+                .andExpect(jsonPath("$.size").value(1));
+    }
+
+    @Test
+    void leitorRecebe403() throws Exception {
+        mvc.perform(get("/api/audit").session(leitor)).andExpect(status().isForbidden());
+    }
+}

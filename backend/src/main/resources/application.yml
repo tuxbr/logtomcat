@@ -1,4 +1,7 @@
 spring:
+  mvc:
+    async:
+      request-timeout: -1
   datasource:
     url: jdbc:h2:file:./data/logtomcat;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE
     username: sa

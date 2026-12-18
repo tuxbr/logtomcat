@@ -1,0 +1,296 @@
+package br.isgh.logtomcat.logs;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import br.isgh.logtomcat.audit.AuditEvent;
+import br.isgh.logtomcat.audit.AuditRepository;
+import br.isgh.logtomcat.server.Server;
+import br.isgh.logtomcat.server.ServerRepository;
+import br.isgh.logtomcat.server.TokenCipher;
+import br.isgh.logtomcat.support.FakeAgent;
+import br.isgh.logtomcat.user.AppUser;
+import br.isgh.logtomcat.user.Role;
+import br.isgh.logtomcat.user.UserRepository;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.CookieManager;
+import java.net.HttpCookie;
+import java.net.Socket;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+/** Usa servidor real (porta aleatoria) e cliente HTTP real: MockMvc nao exercita streaming nem desconexao. */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class LogProxyControllerTest {
+    private static final String CLOSED = "http://127.0.0.1:1";
+
+    @LocalServerPort int port;
+    @Autowired UserRepository users;
+    @Autowired ServerRepository servers;
+    @Autowired AuditRepository audits;
+    @Autowired TokenCipher cipher;
+    @Autowired PasswordEncoder encoder;
+
+    FakeAgent fake;
+    CookieManager cookies;
+    HttpClient client;
+
+    @BeforeEach
+    void seed() throws Exception {
+        audits.deleteAll();
+        servers.deleteAll();
+        users.deleteAll();
+        users.save(new AppUser("joao", encoder.encode("senha123"), Role.LEITOR));
+        fake = new FakeAgent();
+        cookies = new CookieManager();
+        client = HttpClient.newBuilder().cookieHandler(cookies).version(HttpClient.Version.HTTP_1_1).build();
+        login("joao", "senha123");
+    }
+
+    @AfterEach
+    void stop() { fake.close(); }
+
+    private String url(String path) { return "http://127.0.0.1:" + port + path; }
+
+    /** Fluxo real: GET emite o cookie XSRF-TOKEN; o POST de login o devolve no cabecalho X-XSRF-TOKEN. */
+    private void login(String user, String pass) throws Exception {
+        client.send(HttpRequest.newBuilder(URI.create(url("/api/auth/me"))).GET().build(),
+                HttpResponse.BodyHandlers.discarding());
+        String xsrf = cookie("XSRF-TOKEN");
+        assertThat(xsrf).isNotNull();
+        HttpResponse<String> r = client.send(HttpRequest.newBuilder(URI.create(url("/api/auth/login")))
+                .header("Content-Type", "application/json").header("X-XSRF-TOKEN", xsrf)
+                .POST(HttpRequest.BodyPublishers.ofString("{\"username\":\"" + user + "\",\"password\":\"" + pass + "\"}"))
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(r.statusCode()).isEqualTo(200);
+        assertThat(cookie("JSESSIONID")).isNotNull();
+    }
+
+    private String cookie(String name) {
+        return cookies.getCookieStore().getCookies().stream().filter(c -> c.getName().equals(name))
+                .map(HttpCookie::getValue).findFirst().orElse(null);
+    }
+
+    private HttpResponse<String> get(String path) throws Exception {
+        return client.send(HttpRequest.newBuilder(URI.create(url(path))).GET().build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private Server save(String name, String baseUrl) {
+        return servers.save(new Server(name, baseUrl, "9", cipher.encrypt("tok-" + name)));
+    }
+
+    @Test
+    void tailRepassaQueryEResposta() throws Exception {
+        String body = "{\"lines\":[\"a\",\"b\"]}";
+        fake.respond("/api/files/catalina.out/tail", 200, body);
+        Server s = save("a", fake.baseUrl());
+        HttpResponse<String> r = get("/api/servers/" + s.getId() + "/files/catalina.out/tail?lines=50");
+        assertThat(r.statusCode()).isEqualTo(200);
+        assertThat(r.body()).isEqualTo(body);
+        assertThat(r.headers().firstValue("Content-Type").orElse("")).startsWith("application/json");
+        assertThat(fake.lastRawPath()).isEqualTo("/api/files/catalina.out/tail");
+        assertThat(fake.lastQuery()).isEqualTo("lines=50");
+        assertThat(fake.lastAuthorization()).isEqualTo("Bearer tok-a");
+    }
+
+    @Test
+    void listaArquivosERepassaBusca() throws Exception {
+        fake.respond("/api/files", 200, "[{\"name\":\"catalina.out\",\"size\":1,\"lastModified\":2}]");
+        fake.respond("/api/files/catalina.out/search", 200, "{\"entries\":[],\"truncated\":false}");
+        Server s = save("a", fake.baseUrl());
+        HttpResponse<String> list = get("/api/servers/" + s.getId() + "/files");
+        assertThat(list.statusCode()).isEqualTo(200);
+        assertThat(list.body()).contains("catalina.out");
+        assertThat(fake.lastRawPath()).isEqualTo("/api/files");
+        HttpResponse<String> search = get("/api/servers/" + s.getId() + "/files/catalina.out/search?text=a%20b&regex=false");
+        assertThat(search.statusCode()).isEqualTo(200);
+        assertThat(search.body()).isEqualTo("{\"entries\":[],\"truncated\":false}");
+        assertThat(fake.lastQuery()).isEqualTo("text=a%20b&regex=false");
+    }
+
+    @Test
+    void erro4xxDoAgenteEhRepassado() throws Exception {
+        String bad = "{\"error\":\"BAD_REQUEST\",\"message\":\"regex invalida\"}";
+        fake.respond("/api/files/catalina.out/search", 400, bad);
+        fake.respond("/api/files/catalina.out/stream", 429, "{\"error\":\"TOO_MANY_STREAMS\"}");
+        Server s = save("a", fake.baseUrl());
+        HttpResponse<String> nf = get("/api/servers/" + s.getId() + "/files/nao.log/tail");
+        assertThat(nf.statusCode()).isEqualTo(404);
+        assertThat(nf.body()).isEqualTo("{\"error\":\"NOT_FOUND\"}");
+        HttpResponse<String> br = get("/api/servers/" + s.getId() + "/files/catalina.out/search?regex=true&text=(");
+        assertThat(br.statusCode()).isEqualTo(400);
+        assertThat(br.body()).isEqualTo(bad);
+        assertThat(br.headers().firstValue("Content-Type").orElse("")).startsWith("application/json");
+        HttpResponse<String> tm = get("/api/servers/" + s.getId() + "/files/catalina.out/stream");
+        assertThat(tm.statusCode()).isEqualTo(429);
+        assertThat(tm.body()).isEqualTo("{\"error\":\"TOO_MANY_STREAMS\"}");
+    }
+
+    @Test
+    void agente401Ou5xxVira502() throws Exception {
+        fake.respond("/api/files/catalina.out/tail", 401, "");
+        fake.respond("/api/files", 503, "{\"error\":\"NOT_CONFIGURED\"}");
+        Server s = save("a", fake.baseUrl());
+        HttpResponse<String> unauth = get("/api/servers/" + s.getId() + "/files/catalina.out/tail");
+        assertThat(unauth.statusCode()).isEqualTo(502);
+        assertThat(unauth.body()).isEqualTo("{\"error\":\"AGENT_UNAUTHORIZED\"}");
+        HttpResponse<String> err = get("/api/servers/" + s.getId() + "/files");
+        assertThat(err.statusCode()).isEqualTo(502);
+        assertThat(err.body()).isEqualTo("{\"error\":\"AGENT_ERROR\"}");
+    }
+
+    @Test
+    void agenteForaDoAr502() throws Exception {
+        Server s = save("off", CLOSED);
+        HttpResponse<String> r = get("/api/servers/" + s.getId() + "/files/catalina.out/tail");
+        assertThat(r.statusCode()).isEqualTo(502);
+        assertThat(r.body()).isEqualTo("{\"error\":\"AGENT_UNAVAILABLE\"}");
+    }
+
+    @Test
+    void agenteLento502EmAte4s() throws Exception {
+        fake.respond("/api/files/catalina.out/tail", 200, "{\"lines\":[]}", "application/json", 10_000);
+        Server s = save("lento", fake.baseUrl());
+        long t0 = System.nanoTime();
+        HttpResponse<String> r = get("/api/servers/" + s.getId() + "/files/catalina.out/tail");
+        long ms = (System.nanoTime() - t0) / 1_000_000;
+        assertThat(r.statusCode()).isEqualTo(502);
+        assertThat(r.body()).isEqualTo("{\"error\":\"AGENT_UNAVAILABLE\"}");
+        assertThat(ms).isLessThan(4000);
+    }
+
+    @Test
+    void servidorInexistente404() throws Exception {
+        HttpResponse<String> r = get("/api/servers/999999/files/catalina.out/tail");
+        assertThat(r.statusCode()).isEqualTo(404);
+        assertThat(r.body()).isEqualTo("{\"error\":\"NOT_FOUND\"}");
+        assertThat(fake.requestCount()).isZero();
+    }
+
+    /**
+     * "../x" enviado como ..%2Fx: o Tomcat/firewall do Spring rejeita barra codificada (400) antes do controller,
+     * entao o agente nunca recebe o caminho cru. Um nome com espaco prova que o nome vai codificado ao agente.
+     */
+    @Test
+    void nomeDeArquivoEhCodificadoNaUrl() throws Exception {
+        fake.respond("/api/files/a b.log/tail", 200, "{\"lines\":[]}");
+        Server s = save("a", fake.baseUrl());
+        HttpResponse<String> traversal = get("/api/servers/" + s.getId() + "/files/..%2Fx/tail");
+        assertThat(traversal.statusCode()).isEqualTo(400);
+        assertThat(fake.requestCount()).isZero();
+
+        HttpResponse<String> r = get("/api/servers/" + s.getId() + "/files/a%20b.log/tail");
+        assertThat(r.statusCode()).isEqualTo(200);
+        assertThat(fake.lastRawPath()).isEqualTo("/api/files/a%20b.log/tail");
+        assertThat(fake.requestCount()).isEqualTo(1);
+    }
+
+    @Test
+    void streamRepassaEventos() throws Exception {
+        String ev = "event: lines\ndata: [\"a\"]\n\n";
+        fake.sse("/api/files/catalina.out/stream", List.of(ev));
+        Server s = save("a", fake.baseUrl());
+        HttpResponse<InputStream> r = client.send(HttpRequest.newBuilder(
+                URI.create(url("/api/servers/" + s.getId() + "/files/catalina.out/stream"))).GET().build(),
+                HttpResponse.BodyHandlers.ofInputStream());
+        assertThat(r.statusCode()).isEqualTo(200);
+        assertThat(r.headers().firstValue("Content-Type").orElse("")).startsWith("text/event-stream");
+        assertThat(r.headers().firstValue("Cache-Control").orElse("")).isEqualTo("no-cache");
+        assertThat(r.headers().firstValue("X-Accel-Buffering").orElse("")).isEqualTo("no");
+        try (InputStream in = r.body()) {
+            byte[] got = in.readNBytes(ev.getBytes(StandardCharsets.UTF_8).length);
+            assertThat(new String(got, StandardCharsets.UTF_8)).isEqualTo(ev);
+        }
+    }
+
+    @Test
+    void streamFechaAgenteQuandoClienteDesconecta() throws Exception {
+        fake.sse("/api/files/catalina.out/stream", List.of("event: lines\ndata: [\"a\"]\n\n"));
+        Server s = save("a", fake.baseUrl());
+        String cookieHeader = cookies.getCookieStore().getCookies().stream()
+                .map(c -> c.getName() + "=" + c.getValue()).collect(Collectors.joining("; "));
+        try (Socket sock = new Socket("127.0.0.1", port)) {
+            sock.setSoTimeout(10_000);
+            OutputStream out = sock.getOutputStream();
+            out.write(("GET /api/servers/" + s.getId() + "/files/catalina.out/stream HTTP/1.1\r\n"
+                    + "Host: 127.0.0.1:" + port + "\r\nCookie: " + cookieHeader + "\r\nAccept: text/event-stream\r\n\r\n")
+                    .getBytes(StandardCharsets.US_ASCII));
+            out.flush();
+            InputStream in = sock.getInputStream();
+            ByteArrayOutputStream seen = new ByteArrayOutputStream();
+            while (!seen.toString(StandardCharsets.UTF_8).contains("data: [\"a\"]")) {
+                int b = in.read();
+                assertThat(b).isNotEqualTo(-1);
+                seen.write(b);
+            }
+            assertThat(seen.toString(StandardCharsets.UTF_8)).startsWith("HTTP/1.1 200");
+        }
+        long t0 = System.nanoTime();
+        assertThat(fake.awaitDisconnect(5000)).isTrue();
+        assertThat((System.nanoTime() - t0) / 1_000_000).isLessThan(5000);
+    }
+
+    @Test
+    void downloadRepassaHeaders() throws Exception {
+        fake.respondWithHeaders("/api/files/catalina.out/download", 200, "conteudo do log",
+                "application/octet-stream", Map.of("Content-Disposition", "attachment; filename=\"catalina.out\""));
+        Server s = save("a", fake.baseUrl());
+        HttpResponse<String> r = get("/api/servers/" + s.getId() + "/files/catalina.out/download");
+        assertThat(r.statusCode()).isEqualTo(200);
+        assertThat(r.body()).isEqualTo("conteudo do log");
+        assertThat(r.headers().firstValue("Content-Type").orElse("")).isEqualTo("application/octet-stream");
+        assertThat(r.headers().firstValue("Content-Disposition").orElse(""))
+                .isEqualTo("attachment; filename=\"catalina.out\"");
+        assertThat(r.headers().firstValue("Content-Length").orElse("")).isEqualTo("15");
+    }
+
+    @Test
+    void auditoriaRegistra() throws Exception {
+        fake.respond("/api/files/catalina.out/tail", 200, "{\"lines\":[]}");
+        Server s = save("srv1", fake.baseUrl());
+        get("/api/servers/" + s.getId() + "/files/catalina.out/tail?lines=10");
+        get("/api/servers/" + s.getId() + "/files");
+        List<AuditEvent> all = audits.findAll();
+        assertThat(all).hasSize(2);
+        AuditEvent tail = all.stream().filter(e -> e.getAction().equals("TAIL")).findFirst().orElseThrow();
+        assertThat(tail.getUsername()).isEqualTo("joao");
+        assertThat(tail.getFile()).isEqualTo("catalina.out");
+        assertThat(tail.getServerId()).isEqualTo(s.getId());
+        assertThat(tail.getServerName()).isEqualTo("srv1");
+        assertThat(tail.getAt()).isNotNull();
+        AuditEvent list = all.stream().filter(e -> e.getAction().equals("LIST")).findFirst().orElseThrow();
+        assertThat(list.getFile()).isNull();
+    }
+
+    @Test
+    void auditoriaRegistraMesmoComAgenteForaDoAr() throws Exception {
+        Server s = save("off", CLOSED);
+        get("/api/servers/" + s.getId() + "/files/catalina.out/download");
+        assertThat(audits.findAll()).singleElement().extracting(AuditEvent::getAction).isEqualTo("DOWNLOAD");
+    }
+
+    @Test
+    void semSessao401() throws Exception {
+        Server s = save("a", fake.baseUrl());
+        HttpResponse<String> r = HttpClient.newHttpClient().send(HttpRequest.newBuilder(
+                URI.create(url("/api/servers/" + s.getId() + "/files"))).timeout(Duration.ofSeconds(5)).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(r.statusCode()).isEqualTo(401);
+        assertThat(fake.requestCount()).isZero();
+    }
+}
