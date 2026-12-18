@@ -220,7 +220,7 @@ describe('ViewerComponent', () => {
       expect(c['lines']().at(-1)).toBe('— arquivo reiniciado —');
     });
 
-    it('rotated troca o arquivo selecionado e reconecta sem novo tail', async () => {
+    it('rotated troca o arquivo, busca o tail do novo e reconecta', async () => {
       const { fixture, c, es } = await openLive();
       es.emit('rotated', JSON.stringify({ file: 'catalina.2026-12-19.log' }));
       await fixture.whenStable();
@@ -228,6 +228,10 @@ describe('ViewerComponent', () => {
       expect(c['files']().some((f: { name: string }) => f.name === 'catalina.2026-12-19.log')).toBe(true);
       expect(c['lines']().at(-1)).toBe('— novo arquivo: catalina.2026-12-19.log —');
       expect(es.closed).toBe(true);
+      expect(FakeEventSource.open.length).toBe(0);
+      expectTail(1, 'catalina.2026-12-19.log').flush({ lines: ['ja escrita'] });
+      await fixture.whenStable();
+      expect(c['lines']().slice(-2)).toEqual(['— novo arquivo: catalina.2026-12-19.log —', 'ja escrita']);
       expect(FakeEventSource.open.length).toBe(1);
       expect(FakeEventSource.open[0].url).toBe('/api/servers/1/files/catalina.2026-12-19.log/stream');
     });
@@ -237,6 +241,7 @@ describe('ViewerComponent', () => {
       es.onerror?.();
       await fixture.whenStable();
       expect(el.textContent).toContain('Conexão perdida');
+      expect(el.textContent).toContain('Servidor indisponível: o Tomcat pode estar fora do ar.');
       const btn = Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes('Reconectar'))!;
       btn.click();
       expectTail(1, 'catalina.out').flush({ lines: ['nova'] });
@@ -293,6 +298,33 @@ describe('ViewerComponent', () => {
       btn.click();
       await fixture.whenStable();
       expect(c['autoScroll']()).toBe(true);
+    });
+
+    it('trocar para filtro com o tail ao vivo em andamento não abre stream', async () => {
+      const ctx = await setup();
+      ctx.c['selectServer'](1);
+      http.expectOne('/api/servers/1/files').flush(files('catalina.out'));
+      await ctx.fixture.whenStable();
+      const req = expectTail(1, 'catalina.out');
+      ctx.c['setMode']('filter');
+      expect(req.cancelled).toBe(true);
+      await ctx.fixture.whenStable();
+      expect(FakeEventSource.instances.length).toBe(0);
+      expect(ctx.c['lines']()).toEqual([]);
+    });
+
+    it('pausado, lines + pending nunca passa de 20000', async () => {
+      const { fixture, c, es } = await openLive();
+      lines(es, ...Array.from({ length: MAX_LIVE_LINES - 1 }, (_, i) => `l${i}`));
+      c['togglePause']();
+      lines(es, ...Array.from({ length: 30000 }, (_, i) => `p${i}`));
+      lines(es, 'fim');
+      await fixture.whenStable();
+      expect(c['lines']().length + c['pending']().length).toBeLessThanOrEqual(MAX_LIVE_LINES);
+      expect(c['pending']().at(-1)).toBe('fim');
+      c['togglePause']();
+      expect(c['lines']().length).toBe(MAX_LIVE_LINES);
+      expect(c['lines']().at(-1)).toBe('fim');
     });
   });
 });

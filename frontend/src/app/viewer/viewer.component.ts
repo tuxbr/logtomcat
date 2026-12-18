@@ -127,6 +127,7 @@ export class ViewerComponent {
   }
 
   protected selectFile(name: string): void {
+    this.cancel();
     this.closeStream();
     this.file.set(name);
     this.lines.set([]);
@@ -136,6 +137,7 @@ export class ViewerComponent {
   }
 
   protected setMode(mode: ViewMode): void {
+    this.cancel();
     this.closeStream();
     this.mode.set(mode);
     this.lines.set([]);
@@ -202,6 +204,7 @@ export class ViewerComponent {
     if (id === null || !f || this.controlsDisabled()) return;
     this.closeStream();
     this.run(this.api.tail(id, f, 500), (r) => {
+      if (this.mode() !== 'live' || this.file() !== f || this.serverId() !== id) return;
       this.lines.set(capLines(r.lines));
       this.truncated.set(false);
       this.connect(id, f);
@@ -228,7 +231,15 @@ export class ViewerComponent {
           this.files.update((l) => [{ name: ev.file, size: 0, lastModified: Date.now() }, ...l]);
         }
         this.append([`— novo arquivo: ${ev.file} —`]);
-        if (id !== null) this.connect(id, ev.file);
+        // o agente começa a seguir o arquivo novo no fim: busca o tail antes de abrir o stream
+        this.closeStream(true);
+        if (id !== null) {
+          this.run(this.api.tail(id, ev.file, 500), (r) => {
+            if (this.mode() !== 'live' || this.file() !== ev.file || this.serverId() !== id) return;
+            this.append(r.lines);
+            this.connect(id, ev.file);
+          });
+        }
         break;
       }
       case 'down':
@@ -238,8 +249,15 @@ export class ViewerComponent {
   }
 
   private append(more: string[]): void {
-    if (this.paused()) this.pending.update((p) => capLines([...p, ...more]));
-    else this.lines.update((l) => capLines([...l, ...more]));
+    if (!this.paused()) {
+      this.lines.update((l) => capLines([...l, ...more]));
+      return;
+    }
+    // pausado: lines + pending nunca passa de MAX_LIVE_LINES (descarta as mais antigas)
+    const pending = capLines([...this.pending(), ...more]);
+    this.pending.set(pending);
+    const room = MAX_LIVE_LINES - pending.length;
+    if (this.lines().length > room) this.lines.update((l) => l.slice(l.length - room));
   }
 
   /** Fecha o stream (se houver) e zera o estado do modo ao vivo. */
