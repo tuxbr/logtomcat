@@ -1,0 +1,129 @@
+package br.isgh.logtomcat.support;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/** Agente falso para testes: respostas programaveis por caminho, atraso e modo SSE. */
+public class FakeAgent implements AutoCloseable {
+    private record Reply(int status, String body, String contentType, long delayMs, List<String> sseChunks) {}
+
+    private final HttpServer server;
+    private final Map<String, Reply> routes = new ConcurrentHashMap<>();
+    private final AtomicInteger requests = new AtomicInteger();
+    private volatile String lastPath;
+    private volatile String lastQuery;
+    private volatile String lastAuthorization;
+    private volatile CountDownLatch disconnected = new CountDownLatch(1);
+
+    public FakeAgent() {
+        try {
+            server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+        server.setExecutor(Executors.newCachedThreadPool(r -> {
+            Thread t = new Thread(r, "fake-agent");
+            t.setDaemon(true);
+            return t;
+        }));
+        server.createContext("/", this::handle);
+        server.start();
+    }
+
+    public String baseUrl() { return "http://127.0.0.1:" + server.getAddress().getPort(); }
+    public String lastPath() { return lastPath; }
+    public String lastQuery() { return lastQuery; }
+    public String lastAuthorization() { return lastAuthorization; }
+    public int requestCount() { return requests.get(); }
+
+    public FakeAgent respond(String path, int status, String body) {
+        return respond(path, status, body, "application/json", 0);
+    }
+
+    public FakeAgent respond(String path, int status, String body, String contentType, long delayMs) {
+        routes.put(path, new Reply(status, body, contentType, delayMs, null));
+        return this;
+    }
+
+    /** Modo SSE: escreve os chunks e mantem a conexao aberta ate o cliente desconectar. */
+    public FakeAgent sse(String path, List<String> chunks) {
+        routes.put(path, new Reply(200, null, "text/event-stream", 0, chunks));
+        return this;
+    }
+
+    public boolean awaitDisconnect(long timeoutMs) throws InterruptedException {
+        return disconnected.await(timeoutMs, TimeUnit.MILLISECONDS);
+    }
+
+    private void handle(HttpExchange ex) throws IOException {
+        requests.incrementAndGet();
+        lastPath = ex.getRequestURI().getPath();
+        lastQuery = ex.getRequestURI().getRawQuery();
+        lastAuthorization = ex.getRequestHeaders().getFirst("Authorization");
+        Reply r = routes.get(lastPath);
+        try (ex) {
+            if (r == null) {
+                send(ex, 404, "{\"error\":\"NOT_FOUND\"}", "application/json");
+                return;
+            }
+            if (r.delayMs() > 0) {
+                try {
+                    Thread.sleep(r.delayMs());
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+            }
+            if (r.sseChunks() != null) {
+                streamSse(ex, r);
+            } else {
+                send(ex, r.status(), r.body(), r.contentType());
+            }
+        }
+    }
+
+    private void streamSse(HttpExchange ex, Reply r) throws IOException {
+        disconnected = new CountDownLatch(1);
+        ex.getResponseHeaders().set("Content-Type", r.contentType());
+        ex.sendResponseHeaders(200, 0);
+        OutputStream out = ex.getResponseBody();
+        try {
+            for (String c : r.sseChunks()) {
+                out.write(c.getBytes(StandardCharsets.UTF_8));
+                out.flush();
+            }
+            while (true) {
+                Thread.sleep(50);
+                out.write(": ping\n\n".getBytes(StandardCharsets.UTF_8));
+                out.flush();
+            }
+        } catch (IOException e) {
+            disconnected.countDown();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private static void send(HttpExchange ex, int status, String body, String contentType) throws IOException {
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        ex.getResponseHeaders().set("Content-Type", contentType);
+        ex.sendResponseHeaders(status, bytes.length);
+        try (OutputStream os = ex.getResponseBody()) {
+            os.write(bytes);
+        }
+    }
+
+    @Override
+    public void close() { server.stop(0); }
+}

@@ -54,6 +54,16 @@ class AuthControllerTest {
     }
 
     @Test
+    void loginRotacionaTokenCsrf() throws Exception {
+        String setCookie = mvc.perform(login("admin", "senha")).andExpect(status().isOk())
+                .andReturn().getResponse().getHeaders("Set-Cookie").stream()
+                .filter(c -> c.startsWith("XSRF-TOKEN=")).findFirst().orElse(null);
+        assertThat(setCookie).isNotNull();
+        assertThat(setCookie).doesNotStartWith("XSRF-TOKEN=tok;");
+        assertThat(setCookie.substring("XSRF-TOKEN=".length(), setCookie.indexOf(';'))).isNotEqualTo("tok").isNotEmpty();
+    }
+
+    @Test
     void loginSenhaErrada() throws Exception {
         mvc.perform(login("admin", "errada"))
                 .andExpect(status().isUnauthorized())

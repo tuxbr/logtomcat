@@ -19,6 +19,7 @@ import org.springframework.security.web.context.HttpSessionSecurityContextReposi
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 
 @Configuration
@@ -43,11 +44,17 @@ public class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain filterChain(HttpSecurity http, SecurityContextRepository repo) throws Exception {
+    CsrfTokenRepository csrfTokenRepository() {
+        return CookieCsrfTokenRepository.withHttpOnlyFalse();
+    }
+
+    @Bean
+    SecurityFilterChain filterChain(HttpSecurity http, SecurityContextRepository repo,
+                                    CsrfTokenRepository csrfRepo) throws Exception {
         http
             .securityContext(sc -> sc.securityContextRepository(repo))
             .csrf(csrf -> csrf
-                .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                .csrfTokenRepository(csrfRepo)
                 .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
             .addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
             .formLogin(f -> f.disable())
@@ -57,9 +64,8 @@ public class SecurityConfig {
             .authorizeHttpRequests(a -> a
                 .requestMatchers("/api/auth/login").permitAll()
                 .requestMatchers("/api/users/**", "/api/audit/**").hasRole("ADMIN")
-                .requestMatchers(HttpMethod.POST, "/api/servers/**").hasRole("ADMIN")
-                .requestMatchers(HttpMethod.PUT, "/api/servers/**").hasRole("ADMIN")
-                .requestMatchers(HttpMethod.DELETE, "/api/servers/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/servers/**").authenticated()
+                .requestMatchers("/api/servers/**").hasRole("ADMIN")
                 .requestMatchers("/api/**").authenticated()
                 .anyRequest().permitAll());
         return http.build();

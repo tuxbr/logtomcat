@@ -16,6 +16,7 @@ import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.context.SecurityContextHolderStrategy;
 import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -30,9 +31,12 @@ public class AuthController {
 
     private final AuthenticationManager authManager;
     private final SecurityContextRepository repository;
+    private final CsrfTokenRepository csrfRepository;
     private final SecurityContextHolderStrategy holder = SecurityContextHolder.getContextHolderStrategy();
 
-    public AuthController(AuthenticationManager authManager, SecurityContextRepository repository) {
+    public AuthController(AuthenticationManager authManager, SecurityContextRepository repository,
+                          CsrfTokenRepository csrfRepository) {
+        this.csrfRepository = csrfRepository;
         this.authManager = authManager;
         this.repository = repository;
     }
@@ -53,6 +57,7 @@ public class AuthController {
         request.getSession(true);
         request.changeSessionId();
         repository.saveContext(context, request, response);
+        csrfRepository.saveToken(csrfRepository.generateToken(request), request, response);
         return ResponseEntity.ok(toInfo(auth));
     }
 

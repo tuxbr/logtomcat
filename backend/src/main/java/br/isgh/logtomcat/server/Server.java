@@ -1,0 +1,38 @@
+package br.isgh.logtomcat.server;
+
+import jakarta.persistence.*;
+
+@Entity
+@Table(name = "server")
+public class Server {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+    @Column(nullable = false, unique = true, length = 100)
+    private String name;
+    @Column(name = "base_url", nullable = false, length = 500)
+    private String baseUrl;
+    @Column(name = "tomcat_version", length = 20)
+    private String tomcatVersion;
+    @Column(name = "token_enc", nullable = false, length = 500)
+    private String tokenEnc;
+
+    protected Server() {}
+
+    public Server(String name, String baseUrl, String tomcatVersion, String tokenEnc) {
+        this.name = name;
+        this.baseUrl = baseUrl;
+        this.tomcatVersion = tomcatVersion;
+        this.tokenEnc = tokenEnc;
+    }
+
+    public Long getId() { return id; }
+    public String getName() { return name; }
+    public void setName(String name) { this.name = name; }
+    public String getBaseUrl() { return baseUrl; }
+    public void setBaseUrl(String baseUrl) { this.baseUrl = baseUrl; }
+    public String getTomcatVersion() { return tomcatVersion; }
+    public void setTomcatVersion(String tomcatVersion) { this.tomcatVersion = tomcatVersion; }
+    public String getTokenEnc() { return tokenEnc; }
+    public void setTokenEnc(String tokenEnc) { this.tokenEnc = tokenEnc; }
+}
