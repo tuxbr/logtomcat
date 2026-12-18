@@ -18,9 +18,12 @@ public final class TailReader {
     private static final int BLOCK = 64 * 1024;
 
     private final Charset charset;
+    private final long maxScanBytes;
 
-    public TailReader(Charset charset) {
+    /** @param maxScanBytes máximo de bytes lidos do fim do arquivo, mesmo que haja menos de n linhas */
+    public TailReader(Charset charset, long maxScanBytes) {
         this.charset = charset;
+        this.maxScanBytes = Math.max(1, maxScanBytes);
     }
 
     public List<String> tail(Path file, int n) throws IOException {
@@ -28,15 +31,21 @@ public final class TailReader {
             return Collections.emptyList();
         }
         byte[] region;
+        boolean truncated;
         try (RandomAccessFile raf = new RandomAccessFile(file.toFile(), "r")) {
             long size = raf.length();
             if (size == 0) {
                 return Collections.emptyList();
             }
-            region = readRegion(raf, size, n);
+            boolean[] cut = new boolean[1];
+            region = readRegion(raf, size, n, cut);
+            truncated = cut[0];
         }
         String text = decode(region);
         List<String> lines = new ArrayList<>(Arrays.asList(text.split("\n", -1)));
+        if (truncated && !lines.isEmpty()) {
+            lines.remove(0); // primeira linha é parcial
+        }
         if (!lines.isEmpty() && lines.get(lines.size() - 1).isEmpty()) {
             lines.remove(lines.size() - 1); // quebra final do arquivo
         }
@@ -50,7 +59,7 @@ public final class TailReader {
     }
 
     /** Devolve os bytes do início da (n)-ésima linha, contada do fim, até o EOF. */
-    private byte[] readRegion(RandomAccessFile raf, long size, int n) throws IOException {
+    private byte[] readRegion(RandomAccessFile raf, long size, int n, boolean[] truncated) throws IOException {
         // Quebra final não conta como separador de linha.
         long end = size;
         raf.seek(size - 1);
@@ -62,8 +71,10 @@ public final class TailReader {
         int found = 0;
         long start = 0;
         boolean done = false;
-        while (pos > 0 && !done) {
-            int len = (int) Math.min(BLOCK, pos);
+        long lidos = 0;
+        while (pos > 0 && !done && lidos < maxScanBytes) {
+            int len = (int) Math.min(Math.min(BLOCK, pos), maxScanBytes - lidos);
+            lidos += len;
             pos -= len;
             byte[] buf = new byte[len];
             raf.seek(pos);
@@ -78,7 +89,8 @@ public final class TailReader {
             }
         }
         if (!done) {
-            start = 0;
+            start = pos;
+            truncated[0] = pos > 0;
         }
         long total = size - start;
         ByteArrayOutputStream out = new ByteArrayOutputStream((int) Math.min(total, Integer.MAX_VALUE - 8));

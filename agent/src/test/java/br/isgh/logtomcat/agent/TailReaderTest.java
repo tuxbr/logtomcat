@@ -28,7 +28,7 @@ class TailReaderTest {
     }
 
     private TailReader utf8() {
-        return new TailReader(StandardCharsets.UTF_8);
+        return new TailReader(StandardCharsets.UTF_8, 268435456L);
     }
 
     @Test void ultimasN() throws IOException {
@@ -78,7 +78,7 @@ class TailReaderTest {
 
     @Test void iso88591EBytesInvalidos() throws IOException {
         Path f = arquivo("ação\n".getBytes(StandardCharsets.ISO_8859_1));
-        assertEquals(Collections.singletonList("ação"), new TailReader(Charset.forName("ISO-8859-1")).tail(f, 1));
+        assertEquals(Collections.singletonList("ação"), new TailReader(Charset.forName("ISO-8859-1"), 268435456L).tail(f, 1));
         List<String> r = utf8().tail(f, 1);
         assertTrue(r.get(0).indexOf('\uFFFD') >= 0);
     }
@@ -95,5 +95,24 @@ class TailReaderTest {
         long ms = (System.nanoTime() - ini) / 1_000_000;
         assertEquals(Arrays.asList("x", "y"), r);
         assertTrue(ms < 1000, "demorou " + ms + " ms");
+    }
+
+    @Test void limiteDeBytes() throws IOException {
+        StringBuilder sb = new StringBuilder("antes\n");
+        for (int i = 0; i < 10_000; i++) sb.append('a');
+        List<String> r = new TailReader(StandardCharsets.UTF_8, 1024).tail(arquivo(sb.toString()), 5);
+        assertTrue(r.size() <= 5);
+        for (String l : r) assertTrue(l.length() <= 1024);
+    }
+
+    @Test void limiteGrandeNaoAfetaCasoNormal() throws IOException {
+        assertEquals(Arrays.asList("b", "c"),
+                new TailReader(StandardCharsets.UTF_8, Long.MAX_VALUE).tail(arquivo("a\nb\nc\n"), 2));
+    }
+
+    @Test void limiteComLinhasCompletasNaRegiao() throws IOException {
+        // região começa em "\n": a primeira linha (vazia/parcial) é descartada
+        List<String> r = new TailReader(StandardCharsets.UTF_8, 6).tail(arquivo("aaaa\nb\nc\nd\n"), 10);
+        assertEquals(Arrays.asList("b", "c", "d"), r);
     }
 }
