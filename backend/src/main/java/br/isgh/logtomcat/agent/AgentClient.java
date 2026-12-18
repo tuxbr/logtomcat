@@ -27,7 +27,8 @@ public class AgentClient {
     /** body so e preenchido quando status == 200. */
     public record InfoResponse(int status, JsonNode body) {}
 
-    private record Raw(int status, byte[] body) {}
+    /** Resposta lida por inteiro. body e nulo quando tooLarge, ou quando o status nao foi lido. */
+    public record Buffered(int status, String contentType, byte[] body, boolean tooLarge) {}
 
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(3))
@@ -79,31 +80,54 @@ public class AgentClient {
 
     /** GET /api/info com limite total de 3 s (cabecalhos e corpo) e corpo de ate 1 MiB. */
     public InfoResponse fetchInfo(Server s) {
-        HttpRequest req = request(s, "/api/info", INFO_TIMEOUT);
+        Buffered raw = send(request(s, "/api/info", INFO_TIMEOUT), INFO_TIMEOUT, MAX_INFO_BYTES, false);
+        if (raw.status() != 200) {
+            return new InfoResponse(raw.status(), null);
+        }
+        if (raw.tooLarge()) {
+            throw new AgentUnavailableException("Resposta invalida do agente");
+        }
+        try {
+            return new InfoResponse(200, mapper.readTree(raw.body()));
+        } catch (IOException e) {
+            throw new AgentUnavailableException("Resposta invalida do agente", e);
+        }
+    }
+
+    /**
+     * GET com prazo total (cabecalhos e corpo) e corpo lido por inteiro, de qualquer status, ate maxBytes.
+     * Corpo maior que maxBytes volta com tooLarge=true e body nulo. I/O e prazo esgotado viram
+     * {@link AgentUnavailableException}.
+     */
+    public Buffered getBuffered(Server s, String pathAndQuery, Duration deadline, int maxBytes) {
+        return send(request(s, pathAndQuery, deadline), deadline, maxBytes, true);
+    }
+
+    private Buffered send(HttpRequest req, Duration deadline, int maxBytes, boolean readAnyStatus) {
         AtomicReference<InputStream> open = new AtomicReference<>();
         AtomicBoolean timedOut = new AtomicBoolean();
-        CompletableFuture<Raw> f = http.sendAsync(req, HttpResponse.BodyHandlers.ofInputStream()).thenApply(r -> {
+        CompletableFuture<Buffered> f = http.sendAsync(req, HttpResponse.BodyHandlers.ofInputStream()).thenApply(r -> {
             InputStream in = r.body();
             open.set(in);
-            try {
+            String contentType = r.headers().firstValue("Content-Type").orElse(null);
+            try (in) {
                 if (timedOut.get()) {
-                    in.close();
                     throw new IllegalStateException("timeout");
                 }
-                if (r.statusCode() != 200) {
-                    in.close();
-                    return new Raw(r.statusCode(), null);
+                if (!readAnyStatus && r.statusCode() != 200) {
+                    return new Buffered(r.statusCode(), contentType, null, false);
                 }
-                byte[] data = in.readNBytes(MAX_INFO_BYTES);
-                in.close();
-                return new Raw(200, data);
+                byte[] data = in.readNBytes(maxBytes + 1);
+                if (data.length > maxBytes) {
+                    return new Buffered(r.statusCode(), contentType, null, true);
+                }
+                return new Buffered(r.statusCode(), contentType, data, false);
             } catch (IOException e) {
                 throw new java.io.UncheckedIOException(e);
             }
         });
-        Raw raw;
         try {
-            raw = f.get(INFO_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+            return f.get(deadline.toMillis(), TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
             timedOut.set(true);
             f.cancel(true);
@@ -117,14 +141,6 @@ public class AgentClient {
             f.cancel(true);
             closeQuietly(open.get());
             throw new AgentUnavailableException("Interrompido", e);
-        }
-        if (raw.status() != 200) {
-            return new InfoResponse(raw.status(), null);
-        }
-        try {
-            return new InfoResponse(200, mapper.readTree(raw.body()));
-        } catch (IOException e) {
-            throw new AgentUnavailableException("Resposta invalida do agente", e);
         }
     }
 

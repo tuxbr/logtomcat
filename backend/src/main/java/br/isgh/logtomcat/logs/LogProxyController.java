@@ -6,6 +6,7 @@ import br.isgh.logtomcat.audit.AuditService;
 import br.isgh.logtomcat.server.Server;
 import br.isgh.logtomcat.server.ServerRepository;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URLEncoder;
@@ -13,10 +14,13 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.time.Duration;
+import java.util.concurrent.RejectedExecutionException;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -26,6 +30,8 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 /**
  * Repassa as leituras de log ao agente do servidor. Grava a auditoria antes de chamar o agente
  * (a tentativa de visualizacao e o que importa). Nunca repassa 401: o SPA o trata como sessao expirada.
+ * Rotas JSON (files, tail, search) leem o corpo inteiro com prazo total; stream e download sao repassados
+ * sem buffer pelo executor async dedicado (ver AsyncConfig).
  */
 @RestController
 @RequestMapping("/api/servers/{id}/files")
@@ -33,10 +39,13 @@ public class LogProxyController {
     private static final Duration SHORT = Duration.ofSeconds(3);
     /** O agente limita a busca a 10 s; folga para a resposta chegar. */
     private static final Duration SEARCH = Duration.ofSeconds(15);
+    private static final int MAX_JSON_BODY = 32 * 1024 * 1024;
     private static final int BUFFER = 8192;
     private static final int MAX_ERROR_BODY = 64 * 1024;
+    /** Stream do agente ainda nao entregue ao executor; fechado se a tarefa for rejeitada. */
+    private static final String UPSTREAM_ATTR = LogProxyController.class.getName() + ".upstream";
 
-    private enum Kind { JSON, STREAM, DOWNLOAD }
+    private enum Kind { STREAM, DOWNLOAD }
 
     private final ServerRepository servers;
     private final AgentClient agent;
@@ -49,102 +58,175 @@ public class LogProxyController {
     }
 
     @GetMapping
-    public ResponseEntity<StreamingResponseBody> files(@PathVariable Long id, HttpServletRequest req, Principal user) {
-        return proxy(id, null, null, AuditService.LIST, SHORT, Kind.JSON, req, user);
+    public ResponseEntity<byte[]> files(@PathVariable Long id, HttpServletRequest req, Principal user) {
+        return json(id, null, null, AuditService.LIST, SHORT, req, user);
     }
 
     @GetMapping("/{name}/tail")
-    public ResponseEntity<StreamingResponseBody> tail(@PathVariable Long id, @PathVariable String name,
-                                                      HttpServletRequest req, Principal user) {
-        return proxy(id, name, "tail", AuditService.TAIL, SHORT, Kind.JSON, req, user);
+    public ResponseEntity<byte[]> tail(@PathVariable Long id, @PathVariable String name,
+                                       HttpServletRequest req, Principal user) {
+        return json(id, name, "tail", AuditService.TAIL, SHORT, req, user);
     }
 
     @GetMapping("/{name}/search")
-    public ResponseEntity<StreamingResponseBody> search(@PathVariable Long id, @PathVariable String name,
-                                                        HttpServletRequest req, Principal user) {
-        return proxy(id, name, "search", AuditService.SEARCH, SEARCH, Kind.JSON, req, user);
+    public ResponseEntity<byte[]> search(@PathVariable Long id, @PathVariable String name,
+                                         HttpServletRequest req, Principal user) {
+        return json(id, name, "search", AuditService.SEARCH, SEARCH, req, user);
     }
 
     @GetMapping("/{name}/stream")
     public ResponseEntity<StreamingResponseBody> stream(@PathVariable Long id, @PathVariable String name,
                                                         HttpServletRequest req, Principal user) {
-        return proxy(id, name, "stream", AuditService.STREAM, null, Kind.STREAM, req, user);
+        return streamed(id, name, "stream", AuditService.STREAM, Kind.STREAM, req, user);
     }
 
     @GetMapping("/{name}/download")
     public ResponseEntity<StreamingResponseBody> download(@PathVariable Long id, @PathVariable String name,
                                                           HttpServletRequest req, Principal user) {
-        return proxy(id, name, "download", AuditService.DOWNLOAD, null, Kind.DOWNLOAD, req, user);
+        return streamed(id, name, "download", AuditService.DOWNLOAD, Kind.DOWNLOAD, req, user);
     }
 
-    private ResponseEntity<StreamingResponseBody> proxy(Long id, String name, String op, String action, Duration timeout,
-                                                        Kind kind, HttpServletRequest req, Principal user) {
+    private ResponseEntity<byte[]> json(Long id, String name, String op, String action, Duration deadline,
+                                        HttpServletRequest req, Principal user) {
         Server s = servers.findById(id).orElse(null);
         if (s == null) {
             return error(HttpStatus.NOT_FOUND, "NOT_FOUND");
         }
         audit.record(user.getName(), s, name, action);
-
-        String path = name == null ? "/api/files"
-                : "/api/files/" + URLEncoder.encode(name, StandardCharsets.UTF_8).replace("+", "%20") + "/" + op;
-        if (req.getQueryString() != null) {
-            path += "?" + req.getQueryString();
-        }
-        HttpResponse<InputStream> r;
+        AgentClient.Buffered r;
         try {
-            r = agent.get(s, path, timeout);
+            r = agent.getBuffered(s, agentPath(name, op, req), deadline, MAX_JSON_BODY);
         } catch (AgentUnavailableException e) {
             return error(HttpStatus.BAD_GATEWAY, "AGENT_UNAVAILABLE");
+        }
+        int status = r.status();
+        if (r.tooLarge()) {
+            return error(HttpStatus.BAD_GATEWAY, "AGENT_ERROR");
+        }
+        if (status >= 200 && status < 300) {
+            return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(r.body());
+        }
+        if (passThrough(status)) {
+            String ct = r.contentType() != null ? r.contentType() : MediaType.APPLICATION_JSON_VALUE;
+            return ResponseEntity.status(status).header(HttpHeaders.CONTENT_TYPE, ct).body(r.body());
+        }
+        return error(HttpStatus.BAD_GATEWAY, agentErrorCode(status));
+    }
+
+    private ResponseEntity<StreamingResponseBody> streamed(Long id, String name, String op, String action, Kind kind,
+                                                           HttpServletRequest req, Principal user) {
+        // @GetMapping tambem atende HEAD; HEAD nao pode abrir um stream no agente nem gerar auditoria.
+        if (!"GET".equals(req.getMethod())) {
+            return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED).header(HttpHeaders.ALLOW, "GET").build();
+        }
+        Server s = servers.findById(id).orElse(null);
+        if (s == null) {
+            return streamedError(HttpStatus.NOT_FOUND, "NOT_FOUND");
+        }
+        audit.record(user.getName(), s, name, action);
+        HttpResponse<InputStream> r;
+        try {
+            r = agent.get(s, agentPath(name, op, req), null);
+        } catch (AgentUnavailableException e) {
+            return streamedError(HttpStatus.BAD_GATEWAY, "AGENT_UNAVAILABLE");
         }
 
         int status = r.statusCode();
         InputStream in = r.body();
         if (status >= 200 && status < 300) {
-            return ResponseEntity.status(status).headers(successHeaders(kind, r)).body(copy(in));
+            req.setAttribute(UPSTREAM_ATTR, in);
+            return ResponseEntity.status(status).headers(successHeaders(kind, r))
+                    .body(copy(in, kind == Kind.DOWNLOAD));
         }
-        if (status == 400 || status == 404 || status == 429) {
+        if (passThrough(status)) {
             byte[] body;
             try (in) {
                 body = in.readNBytes(MAX_ERROR_BODY);
             } catch (IOException e) {
-                return error(HttpStatus.BAD_GATEWAY, "AGENT_UNAVAILABLE");
+                return streamedError(HttpStatus.BAD_GATEWAY, "AGENT_UNAVAILABLE");
             }
             String ct = r.headers().firstValue(HttpHeaders.CONTENT_TYPE).orElse(MediaType.APPLICATION_JSON_VALUE);
             return ResponseEntity.status(status).header(HttpHeaders.CONTENT_TYPE, ct).body(out -> out.write(body));
         }
         closeQuietly(in);
-        return error(HttpStatus.BAD_GATEWAY, status == 401 || status == 403 ? "AGENT_UNAUTHORIZED" : "AGENT_ERROR");
+        return streamedError(HttpStatus.BAD_GATEWAY, agentErrorCode(status));
+    }
+
+    /**
+     * Executor async lotado: a tarefa do StreamingResponseBody foi rejeitada. Fecha o stream ja aberto com o
+     * agente e responde 503 (a resposta ainda nao foi enviada; reset descarta os cabecalhos de sucesso).
+     */
+    @ExceptionHandler({TaskRejectedException.class, RejectedExecutionException.class})
+    public void busy(HttpServletRequest req, HttpServletResponse res) throws IOException {
+        Object upstream = req.getAttribute(UPSTREAM_ATTR);
+        if (upstream instanceof InputStream in) {
+            closeQuietly(in);
+        }
+        if (res.isCommitted()) {
+            return;
+        }
+        res.reset();
+        res.setStatus(HttpStatus.SERVICE_UNAVAILABLE.value());
+        res.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        res.getOutputStream().write("{\"error\":\"BUSY\"}".getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String agentPath(String name, String op, HttpServletRequest req) {
+        String path = name == null ? "/api/files"
+                : "/api/files/" + URLEncoder.encode(name, StandardCharsets.UTF_8).replace("+", "%20") + "/" + op;
+        return req.getQueryString() != null ? path + "?" + req.getQueryString() : path;
+    }
+
+    private static boolean passThrough(int status) {
+        return status == 400 || status == 404 || status == 429;
+    }
+
+    private static String agentErrorCode(int status) {
+        return status == 401 || status == 403 ? "AGENT_UNAUTHORIZED" : "AGENT_ERROR";
     }
 
     private static HttpHeaders successHeaders(Kind kind, HttpResponse<InputStream> r) {
         HttpHeaders h = new HttpHeaders();
-        switch (kind) {
-            case JSON -> h.setContentType(MediaType.APPLICATION_JSON);
-            case STREAM -> {
-                h.setContentType(MediaType.TEXT_EVENT_STREAM);
-                h.setCacheControl("no-cache");
-                h.set("X-Accel-Buffering", "no");
-            }
-            case DOWNLOAD -> {
-                h.set(HttpHeaders.CONTENT_TYPE, r.headers().firstValue(HttpHeaders.CONTENT_TYPE)
-                        .orElse(MediaType.APPLICATION_OCTET_STREAM_VALUE));
-                r.headers().firstValue(HttpHeaders.CONTENT_DISPOSITION).ifPresent(v -> h.set(HttpHeaders.CONTENT_DISPOSITION, v));
-                r.headers().firstValue(HttpHeaders.CONTENT_LENGTH).ifPresent(v -> h.set(HttpHeaders.CONTENT_LENGTH, v));
-            }
+        if (kind == Kind.STREAM) {
+            h.setContentType(MediaType.TEXT_EVENT_STREAM);
+            h.setCacheControl("no-cache");
+            h.set("X-Accel-Buffering", "no");
+        } else {
+            h.set(HttpHeaders.CONTENT_TYPE, r.headers().firstValue(HttpHeaders.CONTENT_TYPE)
+                    .orElse(MediaType.APPLICATION_OCTET_STREAM_VALUE));
+            r.headers().firstValue(HttpHeaders.CONTENT_DISPOSITION).ifPresent(v -> h.set(HttpHeaders.CONTENT_DISPOSITION, v));
+            r.headers().firstValue(HttpHeaders.CONTENT_LENGTH).ifPresent(v -> h.set(HttpHeaders.CONTENT_LENGTH, v));
         }
         return h;
     }
 
     /**
      * Copia sem bufferizar a resposta inteira. Se o cliente sair (erro ao escrever), fecha o stream do agente
-     * na hora, o que derruba a conexao com ele. Erro ao ler do agente e relancado para abortar a resposta.
+     * na hora, o que derruba a conexao com ele. Se a leitura do agente falhar:
+     * <ul>
+     * <li>download: lanca {@link UpstreamAbortedException} para o Tomcat derrubar a conexao e o arquivo nao
+     * parecer completo. Uma IOException seria tomada pelo Spring como "cliente saiu" e a resposta terminaria
+     * normalmente, curta (ou completa, se chunked).</li>
+     * <li>stream: apenas encerra; SSE nao tem "completo" e o EventSource reconecta (ex.: agente reiniciado).</li>
+     * </ul>
      */
-    private static StreamingResponseBody copy(InputStream in) {
+    private static StreamingResponseBody copy(InputStream in, boolean abortOnUpstreamFailure) {
         return out -> {
             try (in) {
                 byte[] buf = new byte[BUFFER];
-                int n;
-                while ((n = in.read(buf)) != -1) {
+                while (true) {
+                    int n;
+                    try {
+                        n = in.read(buf);
+                    } catch (IOException upstreamFailed) { // inclui EOF antes do Content-Length
+                        if (abortOnUpstreamFailure) {
+                            throw new UpstreamAbortedException();
+                        }
+                        return;
+                    }
+                    if (n == -1) {
+                        return;
+                    }
                     try {
                         out.write(buf, 0, n);
                         out.flush();
@@ -157,8 +239,28 @@ public class LogProxyController {
         };
     }
 
-    private static ResponseEntity<StreamingResponseBody> error(HttpStatus status, String code) {
-        byte[] body = ("{\"error\":\"" + code + "\"}").getBytes(StandardCharsets.UTF_8);
+    /**
+     * O agente encerrou a resposta antes do fim (caiu no meio de um stream ou download). Sem causa encadeada de
+     * proposito: o DisconnectedClientHelper do Spring procura EOFException na cadeia (o HttpClient a usa) e
+     * engoliria a excecao como se o cliente tivesse saido. Sem stack trace: o Tomcat registra uma linha por
+     * transferencia abortada.
+     */
+    static class UpstreamAbortedException extends RuntimeException {
+        UpstreamAbortedException() {
+            super("Agente encerrou a resposta antes do fim", null, false, false);
+        }
+    }
+
+    private static byte[] errorBody(String code) {
+        return ("{\"error\":\"" + code + "\"}").getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static ResponseEntity<byte[]> error(HttpStatus status, String code) {
+        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(errorBody(code));
+    }
+
+    private static ResponseEntity<StreamingResponseBody> streamedError(HttpStatus status, String code) {
+        byte[] body = errorBody(code);
         return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(out -> out.write(body));
     }
 

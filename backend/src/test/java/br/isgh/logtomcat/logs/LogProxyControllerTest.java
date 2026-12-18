@@ -8,6 +8,7 @@ import br.isgh.logtomcat.server.Server;
 import br.isgh.logtomcat.server.ServerRepository;
 import br.isgh.logtomcat.server.TokenCipher;
 import br.isgh.logtomcat.support.FakeAgent;
+import br.isgh.logtomcat.support.TruncatedAgent;
 import br.isgh.logtomcat.user.AppUser;
 import br.isgh.logtomcat.user.Role;
 import br.isgh.logtomcat.user.UserRepository;
@@ -23,6 +24,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -56,10 +58,10 @@ class LogProxyControllerTest {
         servers.deleteAll();
         users.deleteAll();
         users.save(new AppUser("joao", encoder.encode("senha123"), Role.LEITOR));
+        users.save(new AppUser("admin", encoder.encode("senha123"), Role.ADMIN));
         fake = new FakeAgent();
         cookies = new CookieManager();
-        client = HttpClient.newBuilder().cookieHandler(cookies).version(HttpClient.Version.HTTP_1_1).build();
-        login("joao", "senha123");
+        client = login(cookies, "joao", "senha123");
     }
 
     @AfterEach
@@ -68,21 +70,23 @@ class LogProxyControllerTest {
     private String url(String path) { return "http://127.0.0.1:" + port + path; }
 
     /** Fluxo real: GET emite o cookie XSRF-TOKEN; o POST de login o devolve no cabecalho X-XSRF-TOKEN. */
-    private void login(String user, String pass) throws Exception {
-        client.send(HttpRequest.newBuilder(URI.create(url("/api/auth/me"))).GET().build(),
+    private HttpClient login(CookieManager jar, String user, String pass) throws Exception {
+        HttpClient c = HttpClient.newBuilder().cookieHandler(jar).version(HttpClient.Version.HTTP_1_1).build();
+        c.send(HttpRequest.newBuilder(URI.create(url("/api/auth/me"))).GET().build(),
                 HttpResponse.BodyHandlers.discarding());
-        String xsrf = cookie("XSRF-TOKEN");
+        String xsrf = cookie(jar, "XSRF-TOKEN");
         assertThat(xsrf).isNotNull();
-        HttpResponse<String> r = client.send(HttpRequest.newBuilder(URI.create(url("/api/auth/login")))
+        HttpResponse<String> r = c.send(HttpRequest.newBuilder(URI.create(url("/api/auth/login")))
                 .header("Content-Type", "application/json").header("X-XSRF-TOKEN", xsrf)
                 .POST(HttpRequest.BodyPublishers.ofString("{\"username\":\"" + user + "\",\"password\":\"" + pass + "\"}"))
                 .build(), HttpResponse.BodyHandlers.ofString());
         assertThat(r.statusCode()).isEqualTo(200);
-        assertThat(cookie("JSESSIONID")).isNotNull();
+        assertThat(cookie(jar, "JSESSIONID")).isNotNull();
+        return c;
     }
 
-    private String cookie(String name) {
-        return cookies.getCookieStore().getCookies().stream().filter(c -> c.getName().equals(name))
+    private static String cookie(CookieManager jar, String name) {
+        return jar.getCookieStore().getCookies().stream().filter(c -> c.getName().equals(name))
                 .map(HttpCookie::getValue).findFirst().orElse(null);
     }
 
@@ -292,5 +296,90 @@ class LogProxyControllerTest {
                 HttpResponse.BodyHandlers.ofString());
         assertThat(r.statusCode()).isEqualTo(401);
         assertThat(fake.requestCount()).isZero();
+    }
+
+    @Test
+    void corpoTravadoNoTail502EmAte4s() throws Exception {
+        fake.stallBody("/api/files/catalina.out/tail", 10_000);
+        Server s = save("travado", fake.baseUrl());
+        long t0 = System.nanoTime();
+        HttpResponse<String> r = get("/api/servers/" + s.getId() + "/files/catalina.out/tail");
+        long ms = (System.nanoTime() - t0) / 1_000_000;
+        assertThat(r.statusCode()).isEqualTo(502);
+        assertThat(r.body()).isEqualTo("{\"error\":\"AGENT_UNAVAILABLE\"}");
+        assertThat(ms).isLessThan(4000);
+    }
+
+    /** Mais streams que o core antigo (8 threads) nao podem travar as demais rotas. */
+    @Test
+    void dezStreamsAbertosNaoTravamTail() throws Exception {
+        fake.sse("/api/files/catalina.out/stream", List.of("event: lines\ndata: [\"a\"]\n\n"));
+        fake.respond("/api/files/catalina.out/tail", 200, "{\"lines\":[]}");
+        Server s = save("a", fake.baseUrl());
+        List<InputStream> open = new ArrayList<>();
+        try {
+            for (int i = 0; i < 10; i++) {
+                HttpResponse<InputStream> r = client.send(HttpRequest.newBuilder(
+                        URI.create(url("/api/servers/" + s.getId() + "/files/catalina.out/stream"))).GET().build(),
+                        HttpResponse.BodyHandlers.ofInputStream());
+                open.add(r.body());
+                assertThat(r.statusCode()).isEqualTo(200);
+                assertThat(r.body().read()).isNotEqualTo(-1); // o stream ja esta sendo copiado por uma thread
+            }
+            long t0 = System.nanoTime();
+            HttpResponse<String> tail = client.send(HttpRequest.newBuilder(
+                    URI.create(url("/api/servers/" + s.getId() + "/files/catalina.out/tail")))
+                    .timeout(Duration.ofSeconds(10)).GET().build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(tail.statusCode()).isEqualTo(200);
+            assertThat((System.nanoTime() - t0) / 1_000_000).isLessThan(4000);
+        } finally {
+            for (InputStream in : open) {
+                in.close();
+            }
+        }
+    }
+
+    @Test
+    void headNoStream405SemChamarAgente() throws Exception {
+        fake.sse("/api/files/catalina.out/stream", List.of("event: lines\ndata: [\"a\"]\n\n"));
+        Server s = save("a", fake.baseUrl());
+        // admin: um LEITOR ja recebe 403 do SecurityConfig, que so libera GET em /api/servers/** para logados
+        HttpClient admin = login(new CookieManager(), "admin", "senha123");
+        for (String op : List.of("stream", "download")) {
+            HttpResponse<Void> r = admin.send(HttpRequest.newBuilder(
+                    URI.create(url("/api/servers/" + s.getId() + "/files/catalina.out/" + op)))
+                    .method("HEAD", HttpRequest.BodyPublishers.noBody()).timeout(Duration.ofSeconds(5)).build(),
+                    HttpResponse.BodyHandlers.discarding());
+            assertThat(r.statusCode()).isEqualTo(405);
+        }
+        assertThat(fake.requestCount()).isZero();
+        assertThat(audits.count()).isZero();
+    }
+
+    @Test
+    void downloadInterrompidoNoAgenteNaoChegaCompleto() throws Exception {
+        try (TruncatedAgent agent = new TruncatedAgent(100, "0123456789")) {
+            Server s = save("a", agent.baseUrl());
+            assertDownloadAbortado(s);
+        }
+    }
+
+    private void assertDownloadAbortado(Server s) throws Exception {
+        HttpResponse<InputStream> r = client.send(HttpRequest.newBuilder(
+                URI.create(url("/api/servers/" + s.getId() + "/files/catalina.out/download")))
+                .timeout(Duration.ofSeconds(10)).GET().build(), HttpResponse.BodyHandlers.ofInputStream());
+        assertThat(r.statusCode()).isEqualTo(200);
+        assertThat(r.headers().firstValue("Content-Length").orElse("")).isEqualTo("100");
+        long t0 = System.nanoTime();
+        ByteArrayOutputStream got = new ByteArrayOutputStream();
+        boolean aborted = false;
+        try (InputStream in = r.body()) {
+            in.transferTo(got);
+        } catch (java.io.IOException e) {
+            aborted = true;
+        }
+        assertThat(aborted || got.size() < 100).as("resposta abortada ou curta").isTrue();
+        assertThat(got.size()).isLessThan(100);
+        assertThat((System.nanoTime() - t0) / 1_000_000).as("aborta sem esperar o keep-alive").isLessThan(5000);
     }
 }
