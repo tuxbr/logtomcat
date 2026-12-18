@@ -128,14 +128,74 @@ class LogSearcherTest {
 
     @Test
     void maxScanBytes() throws IOException {
-        LogSearcher s = new LogSearcher(parser, StandardCharsets.UTF_8, 100, 10_000_000);
+        LogSearcher s = new LogSearcher(parser, StandardCharsets.UTF_8, 10_000, 10_000_000);
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < 2000; i++) {
             sb.append("18-Dec-2026 14:00:00.000 INFO [main] linha ").append(i).append('\n');
         }
+        SearchResult r = s.search(arquivo(sb.toString()), new SearchQuery(null, false, null, null, 5000));
+        assertTrue(r.isTruncated());
+        int n = r.getEntries().size();
+        assertTrue(n > 100 && n < 2000);
+        for (int i = 0; i < n; i++) {
+            assertEquals("18-Dec-2026 14:00:00.000 INFO [main] linha " + i, r.getEntries().get(i).getText());
+        }
+    }
+
+    @Test
+    void limiteNoMeioDoStackTraceNaoDevolveEntradaCortada() throws IOException {
+        StringBuilder sb = new StringBuilder("18-Dec-2026 14:00:00.000 INFO inicio\n");
+        sb.append("18-Dec-2026 14:01:00.000 SEVERE falha\n");
+        for (int i = 0; i < 1000; i++) {
+            sb.append("\tat com.x.Y.m(Y.java:").append(i).append(")\n");
+        }
+        sb.append("18-Dec-2026 14:02:00.000 INFO fim\n");
+        LogSearcher s = new LogSearcher(parser, StandardCharsets.UTF_8, 20_000, 10_000_000);
         SearchResult r = s.search(arquivo(sb.toString()), q(null, false));
         assertTrue(r.isTruncated());
-        assertTrue(r.getEntries().size() < 2000);
+        assertEquals(1, r.getEntries().size());
+        assertEquals("INFO", r.getEntries().get(0).getLevel());
+    }
+
+    @Test
+    void limiteDeBytesVaiAlemDeUmaLinhaGigante() throws IOException {
+        char[] big = new char[1_000_000];
+        Arrays.fill(big, 'x');
+        String s = "18-Dec-2026 14:00:00.000 INFO curta\n18-Dec-2026 14:00:30.000 INFO media\n18-Dec-2026 14:01:00.000 INFO " + new String(big) + "\n";
+        LogSearcher ls = new LogSearcher(parser, StandardCharsets.UTF_8, 100_000, 10_000_000);
+        SearchResult r = ls.search(arquivo(s), q(null, false));
+        assertTrue(r.isTruncated());
+        assertEquals(1, r.getEntries().size());
+        assertEquals("18-Dec-2026 14:00:00.000 INFO curta", r.getEntries().get(0).getText());
+    }
+
+    @Test
+    void regexPatologicaRespeitaOPrazo() throws IOException {
+        StringBuilder sb = new StringBuilder("18-Dec-2026 14:00:00.000 INFO ");
+        for (int i = 0; i < 40; i++) {
+            sb.append('a');
+        }
+        sb.append("b\n");
+        LogSearcher ls = new LogSearcher(parser, StandardCharsets.UTF_8, 1_000_000, 10_000_000, 200);
+        long t0 = System.nanoTime();
+        SearchResult r = ls.search(arquivo(sb.toString()), q("(.*a){12}c", true));
+        assertTrue((System.nanoTime() - t0) / 1_000_000 < 2000);
+        assertTrue(r.isTruncated());
+        assertEquals(0, r.getEntries().size());
+    }
+
+    @Test
+    void bytesInvalidosSaoSubstituidos() throws IOException {
+        byte[] b = "18-Dec-2026 14:00:00.000 INFO Falha na a\u00e7\u00e3o\n".getBytes(StandardCharsets.ISO_8859_1);
+        Path f = Files.write(tmp.resolve("iso.out"), b);
+        SearchResult r = searcher().search(f, q("Falha", false));
+        assertEquals(1, r.getEntries().size());
+        assertTrue(r.getEntries().get(0).getText().contains("\uFFFD"));
+    }
+
+    @Test
+    void limitInvalidoLancaExcecao() {
+        assertThrows(IllegalArgumentException.class, () -> new SearchQuery(null, false, null, null, 0));
     }
 
     @Test

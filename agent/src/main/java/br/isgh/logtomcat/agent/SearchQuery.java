@@ -14,6 +14,9 @@ public final class SearchQuery {
     private final int limit;
 
     public SearchQuery(String text, boolean regex, LocalDateTime from, LocalDateTime to, int limit) {
+        if (limit <= 0) {
+            throw new IllegalArgumentException("limit deve ser maior que zero");
+        }
         this.text = text;
         this.regex = regex;
         this.from = from;

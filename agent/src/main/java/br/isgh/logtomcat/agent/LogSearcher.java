@@ -25,8 +25,15 @@ public class LogSearcher {
     private final Charset charset;
     private final long maxScanBytes;
     private final long maxResultChars;
+    private final long timeBudgetMillis;
 
     public LogSearcher(EntryParser parser, Charset charset, long maxScanBytes, long maxResultChars) {
+        this(parser, charset, maxScanBytes, maxResultChars, 10_000);
+    }
+
+    public LogSearcher(EntryParser parser, Charset charset, long maxScanBytes, long maxResultChars,
+                       long timeBudgetMillis) {
+        this.timeBudgetMillis = timeBudgetMillis;
         this.parser = parser;
         this.charset = charset;
         this.maxScanBytes = maxScanBytes;
@@ -37,17 +44,19 @@ public class LogSearcher {
         Pattern pattern = q.compile();
         boolean timeFilter = q.getFrom() != null || q.getTo() != null;
         List<LogEntry> result = new ArrayList<LogEntry>();
-        Scan scan = new Scan(result, pattern, q, timeFilter);
+        Scan scan = new Scan(result, pattern, q, timeFilter,
+                System.nanoTime() + timeBudgetMillis * 1_000_000L);
 
         try (CountingInputStream in = new CountingInputStream(Files.newInputStream(file));
              Reader reader = new InputStreamReader(in, charset.newDecoder()
                      .onMalformedInput(CodingErrorAction.REPLACE)
                      .onUnmappableCharacter(CodingErrorAction.REPLACE))) {
-            LineReader lines = new LineReader(reader);
-            while (true) {
+            LineReader lines = new LineReader(reader, in, maxScanBytes);
+            try {
+              while (true) {
+                scan.checkDeadline();
                 if (in.count > maxScanBytes && lines.hasMore()) {
-                    scan.flush();
-                    scan.truncated = true;
+                    scan.truncated = true; // entrada pendente (possivelmente cortada) é descartada
                     break;
                 }
                 String line = lines.readLine();
@@ -68,6 +77,9 @@ public class LogSearcher {
                 } else {
                     scan.continuation(line);
                 }
+              }
+            } catch (ScanLimitException e) {
+                scan.truncated = true; // limite de bytes ou de tempo; entrada pendente descartada
             }
         }
         return new SearchResult(result, scan.truncated);
@@ -82,6 +94,8 @@ public class LogSearcher {
         boolean truncated;
         boolean done;
         long resultChars;
+        final long deadline;
+        int checks;
 
         boolean open;
         LocalDateTime ts;
@@ -89,11 +103,18 @@ public class LogSearcher {
         StringBuilder text;
         boolean capped;
 
-        Scan(List<LogEntry> result, Pattern pattern, SearchQuery q, boolean timeFilter) {
+        Scan(List<LogEntry> result, Pattern pattern, SearchQuery q, boolean timeFilter, long deadline) {
+            this.deadline = deadline;
             this.result = result;
             this.pattern = pattern;
             this.q = q;
             this.timeFilter = timeFilter;
+        }
+
+        void checkDeadline() {
+            if (System.nanoTime() - deadline > 0) {
+                throw new ScanLimitException();
+            }
         }
 
         void start(LocalDateTime ts, String level, String line) {
@@ -130,7 +151,7 @@ public class LogSearcher {
                     || (q.getTo() != null && ts.isAfter(q.getTo())))) {
                 return;
             }
-            if (pattern != null && !pattern.matcher(text).find()) {
+            if (pattern != null && !pattern.matcher(new DeadlineSequence(text, this)).find()) {
                 return;
             }
             if (result.size() >= q.getLimit() || resultChars + text.length() > maxResultChars) {
@@ -150,13 +171,21 @@ public class LogSearcher {
         private int pos;
         private int len;
 
-        LineReader(Reader reader) {
+        private final CountingInputStream counter;
+        private final long maxBytes;
+
+        LineReader(Reader reader, CountingInputStream counter, long maxBytes) {
             this.reader = reader;
+            this.counter = counter;
+            this.maxBytes = maxBytes;
         }
 
-        private boolean fill() throws IOException {
+        private boolean fill(boolean midLine) throws IOException {
             if (pos < len) {
                 return true;
+            }
+            if (midLine && counter.count > maxBytes) {
+                throw new ScanLimitException();
             }
             int n;
             do {
@@ -171,16 +200,16 @@ public class LogSearcher {
         }
 
         boolean hasMore() throws IOException {
-            return fill();
+            return fill(false);
         }
 
         String readLine() throws IOException {
-            if (!fill()) {
+            if (!fill(false)) {
                 return null;
             }
             StringBuilder sb = new StringBuilder();
             boolean skipped = false;
-            while (fill()) {
+            while (fill(true)) {
                 char c = buf[pos++];
                 if (c == '\n') {
                     break;
@@ -195,6 +224,47 @@ public class LogSearcher {
                 sb.setLength(sb.length() - 1);
             }
             return sb.toString();
+        }
+    }
+
+    /** Interrompe a varredura por estouro de bytes ou de tempo. */
+    private static final class ScanLimitException extends RuntimeException {
+        ScanLimitException() {
+            super(null, null, false, false);
+        }
+    }
+
+    /** CharSequence que verifica o prazo a cada 4096 acessos, para abortar regex patológica. */
+    private static final class DeadlineSequence implements CharSequence {
+        private final CharSequence delegate;
+        private final Scan scan;
+
+        DeadlineSequence(CharSequence delegate, Scan scan) {
+            this.delegate = delegate;
+            this.scan = scan;
+        }
+
+        @Override
+        public int length() {
+            return delegate.length();
+        }
+
+        @Override
+        public char charAt(int index) {
+            if ((++scan.checks & 0xFFF) == 0) {
+                scan.checkDeadline();
+            }
+            return delegate.charAt(index);
+        }
+
+        @Override
+        public CharSequence subSequence(int start, int end) {
+            return delegate.subSequence(start, end);
+        }
+
+        @Override
+        public String toString() {
+            return delegate.toString();
         }
     }
 
