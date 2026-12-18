@@ -1,6 +1,5 @@
 package br.isgh.logtomcat.agent;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
@@ -20,10 +19,14 @@ public final class TailReader {
     private final Charset charset;
     private final long maxScanBytes;
 
-    /** @param maxScanBytes máximo de bytes lidos do fim do arquivo, mesmo que haja menos de n linhas */
+    /**
+     * @param charset deve ser compatível com ASCII ({@code \n} == 0x0A), como UTF-8 e ISO-8859-1
+     * @param maxScanBytes máximo de bytes lidos do fim do arquivo, mesmo que haja menos de n linhas.
+     *     Pico de heap aproximado de 3x esse valor (bytes + String + linhas).
+     */
     public TailReader(Charset charset, long maxScanBytes) {
         this.charset = charset;
-        this.maxScanBytes = Math.max(1, maxScanBytes);
+        this.maxScanBytes = Math.min(Math.max(1, maxScanBytes), Integer.MAX_VALUE - 8);
     }
 
     public List<String> tail(Path file, int n) throws IOException {
@@ -58,7 +61,10 @@ public final class TailReader {
         return lines.size() > n ? new ArrayList<>(lines.subList(lines.size() - n, lines.size())) : lines;
     }
 
-    /** Devolve os bytes do início da (n)-ésima linha, contada do fim, até o EOF. */
+    /**
+     * Devolve os bytes do início da n-ésima linha (contada do fim) até o EOF. Primeira passada: só localiza o
+     * início, com um único buffer de 64 KiB reutilizado. Segunda: lê a região exata uma única vez.
+     */
     private byte[] readRegion(RandomAccessFile raf, long size, int n, boolean[] truncated) throws IOException {
         // Quebra final não conta como separador de linha.
         long end = size;
@@ -66,51 +72,35 @@ public final class TailReader {
         if (raf.read() == '\n') {
             end = size - 1;
         }
-        List<byte[]> blocks = new ArrayList<>();
+        byte[] buf = new byte[BLOCK];
         long pos = end;
         int found = 0;
-        long start = 0;
-        boolean done = false;
+        long start = -1;
         long lidos = 0;
-        while (pos > 0 && !done && lidos < maxScanBytes) {
+        while (pos > 0 && start < 0 && lidos < maxScanBytes) {
             int len = (int) Math.min(Math.min(BLOCK, pos), maxScanBytes - lidos);
             lidos += len;
             pos -= len;
-            byte[] buf = new byte[len];
             raf.seek(pos);
-            raf.readFully(buf);
-            blocks.add(buf);
+            raf.readFully(buf, 0, len);
             for (int i = len - 1; i >= 0; i--) {
                 if (buf[i] == '\n' && ++found == n) {
                     start = pos + i + 1;
-                    done = true;
                     break;
                 }
             }
         }
-        if (!done) {
+        if (start < 0) {
             start = pos;
-            truncated[0] = pos > 0;
+            if (pos > 0) {
+                raf.seek(pos - 1);
+                truncated[0] = raf.read() != '\n'; // só é parcial se a região não começa no início de uma linha
+            }
         }
-        long total = size - start;
-        ByteArrayOutputStream out = new ByteArrayOutputStream((int) Math.min(total, Integer.MAX_VALUE - 8));
-        // blocks estão em ordem inversa (último primeiro); reconstrói em ordem de arquivo
-        long[] offsets = new long[blocks.size()];
-        long p = end;
-        for (int i = 0; i < blocks.size(); i++) {
-            p -= blocks.get(i).length;
-            offsets[i] = p;
-        }
-        for (int i = blocks.size() - 1; i >= 0; i--) {
-            byte[] b = blocks.get(i);
-            long off = offsets[i];
-            int from = (int) Math.max(0, start - off);
-            out.write(b, from, b.length - from);
-        }
-        if (end < size) {
-            out.write('\n');
-        }
-        return out.toByteArray();
+        byte[] region = new byte[(int) (size - start)];
+        raf.seek(start);
+        raf.readFully(region);
+        return region;
     }
 
     private String decode(byte[] bytes) throws IOException {

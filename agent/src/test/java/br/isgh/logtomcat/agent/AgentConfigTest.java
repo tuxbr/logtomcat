@@ -19,6 +19,7 @@ class AgentConfigTest {
         assertEquals(Paths.get("/opt/t", "logs"), c.logsDir());
         assertEquals(10000, c.maxLines());
         assertEquals(268435456L, c.maxScanBytes());
+        assertEquals(16777216L, c.maxTailBytes());
         assertEquals(10, c.maxStreams());
         assertEquals(StandardCharsets.UTF_8, c.charset());
         assertNull(c.authToken());

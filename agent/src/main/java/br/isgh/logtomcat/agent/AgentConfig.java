@@ -14,16 +14,18 @@ public final class AgentConfig {
     private final Charset charset;
     private final int maxLines;
     private final long maxScanBytes;
+    private final long maxTailBytes;
     private final int maxStreams;
     private final String authToken;
     private final String timestampPattern;
 
-    private AgentConfig(Path logsDir, Charset charset, int maxLines, long maxScanBytes, int maxStreams,
+    private AgentConfig(Path logsDir, Charset charset, int maxLines, long maxScanBytes, long maxTailBytes, int maxStreams,
                         String authToken, String timestampPattern) {
         this.logsDir = logsDir;
         this.charset = charset;
         this.maxLines = maxLines;
         this.maxScanBytes = maxScanBytes;
+        this.maxTailBytes = maxTailBytes;
         this.maxStreams = maxStreams;
         this.authToken = authToken;
         this.timestampPattern = timestampPattern;
@@ -37,6 +39,7 @@ public final class AgentConfig {
                 Charset.forName(value("charset", props, env, "UTF-8")),
                 Integer.parseInt(value("max.lines", props, env, "10000")),
                 Long.parseLong(value("max.scan.bytes", props, env, "268435456")),
+                Long.parseLong(value("max.tail.bytes", props, env, "16777216")),
                 Integer.parseInt(value("max.streams", props, env, "10")),
                 value("auth.token", props, env, null),
                 value("timestamp.pattern", props, env, "dd-MMM-yyyy HH:mm:ss.SSS"));
@@ -57,6 +60,9 @@ public final class AgentConfig {
     public int maxLines() { return maxLines; }
 
     public long maxScanBytes() { return maxScanBytes; }
+
+    /** Limite de bytes lidos do fim do arquivo na consulta das últimas linhas. */
+    public long maxTailBytes() { return maxTailBytes; }
 
     public int maxStreams() { return maxStreams; }
 

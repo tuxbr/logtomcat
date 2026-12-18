@@ -100,9 +100,9 @@ class TailReaderTest {
     @Test void limiteDeBytes() throws IOException {
         StringBuilder sb = new StringBuilder("antes\n");
         for (int i = 0; i < 10_000; i++) sb.append('a');
-        List<String> r = new TailReader(StandardCharsets.UTF_8, 1024).tail(arquivo(sb.toString()), 5);
-        assertTrue(r.size() <= 5);
-        for (String l : r) assertTrue(l.length() <= 1024);
+        // região de 1024 bytes é só um pedaço da linha: parcial, descartada
+        assertEquals(Collections.emptyList(),
+                new TailReader(StandardCharsets.UTF_8, 1024).tail(arquivo(sb.toString()), 5));
     }
 
     @Test void limiteGrandeNaoAfetaCasoNormal() throws IOException {
@@ -110,9 +110,15 @@ class TailReaderTest {
                 new TailReader(StandardCharsets.UTF_8, Long.MAX_VALUE).tail(arquivo("a\nb\nc\n"), 2));
     }
 
-    @Test void limiteComLinhasCompletasNaRegiao() throws IOException {
-        // região começa em "\n": a primeira linha (vazia/parcial) é descartada
-        List<String> r = new TailReader(StandardCharsets.UTF_8, 6).tail(arquivo("aaaa\nb\nc\nd\n"), 10);
-        assertEquals(Arrays.asList("b", "c", "d"), r);
+    @Test void limiteCortandoNoMeioDeLinha() throws IOException {
+        // "aaaa\nbb\ncc\ndd\n": 7 bytes antes do "\n" final = "b\ncc\ndd"; "b" é parcial
+        assertEquals(Arrays.asList("cc", "dd"),
+                new TailReader(StandardCharsets.UTF_8, 7).tail(arquivo("aaaa\nbb\ncc\ndd\n"), 10));
+    }
+
+    @Test void limiteComecandoExatamenteNoInicioDeLinha() throws IOException {
+        // 8 bytes antes do "\n" final = "bb\ncc\ndd": "bb" é linha completa e deve ser mantida
+        assertEquals(Arrays.asList("bb", "cc", "dd"),
+                new TailReader(StandardCharsets.UTF_8, 8).tail(arquivo("aaaa\nbb\ncc\ndd\n"), 10));
     }
 }
