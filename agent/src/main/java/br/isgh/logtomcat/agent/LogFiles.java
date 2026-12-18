@@ -31,7 +31,8 @@ public final class LogFiles {
             for (Path p : ds) {
                 String name = p.getFileName().toString();
                 if (NAME.matcher(name).matches() && Files.isRegularFile(p)) {
-                    result.add(new LogFileInfo(name, Files.size(p), Files.getLastModifiedTime(p).toMillis()));
+                    LogFileInfo info = info(p);
+                    if (info != null) result.add(info);
                 }
             }
         } catch (IOException e) {
@@ -46,6 +47,15 @@ public final class LogFiles {
             }
         });
         return result;
+    }
+
+    /** Metadados do arquivo, ou {@code null} se ele sumiu (ex.: rotação entre a varredura e a leitura). */
+    static LogFileInfo info(Path p) {
+        try {
+            return new LogFileInfo(p.getFileName().toString(), Files.size(p), Files.getLastModifiedTime(p).toMillis());
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     public Optional<Path> resolve(String name) {

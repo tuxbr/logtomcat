@@ -2,6 +2,7 @@ package br.isgh.logtomcat.agent;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -64,6 +65,12 @@ class LogFilesTest {
     @Test
     void resolveAceitaValido() {
         assertTrue(files.resolve("catalina.out").isPresent());
+    }
+
+    @Test
+    void arquivoQueSomeDuranteAListagemEIgnorado() {
+        // simula a corrida da rotação: o arquivo sumiu entre a varredura e a leitura dos metadados
+        assertNull(LogFiles.info(tmp.resolve("logs").resolve("catalina.2026-12-16.log")));
     }
 
     @Test
