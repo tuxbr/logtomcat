@@ -85,13 +85,53 @@ class ServerControllerTest {
     }
 
     @Test
-    void tresOfflineRespondemEmMenosDe6s() throws Exception {
-        save("o1", CLOSED);
-        save("o2", "http://127.0.0.1:2");
-        save("o3", "http://127.0.0.1:3");
+    void tresAgentesLentosRespondemEmParalelo() throws Exception {
+        try (FakeAgent a1 = new FakeAgent(); FakeAgent a2 = new FakeAgent(); FakeAgent a3 = new FakeAgent()) {
+            int n = 1;
+            for (FakeAgent a : new FakeAgent[] {a1, a2, a3}) {
+                a.respond("/api/info", 200, INFO, "application/json", 2500);
+                save("l" + n++, a.baseUrl());
+            }
+            long t0 = System.nanoTime();
+            mvc.perform(get("/api/servers").session(admin)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].status").value("ONLINE"))
+                    .andExpect(jsonPath("$[2].status").value("ONLINE"));
+            assertThat((System.nanoTime() - t0) / 1_000_000).isLessThan(6000);
+        }
+    }
+
+    @Test
+    void corpoTravadoViraOfflineEm5s() throws Exception {
+        fake.stallBody("/api/info", 10_000);
+        Server s = save("stall", fake.baseUrl());
         long t0 = System.nanoTime();
-        mvc.perform(get("/api/servers").session(admin)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3));
-        assertThat((System.nanoTime() - t0) / 1_000_000).isLessThan(6000);
+        mvc.perform(get("/api/servers").session(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].status").value("OFFLINE"));
+        assertThat((System.nanoTime() - t0) / 1_000_000).isLessThan(5000);
+        mvc.perform(csrf(post("/api/servers/" + s.getId() + "/test")).session(admin))
+                .andExpect(jsonPath("$.ok").value(false)).andExpect(jsonPath("$.error").value("Agente inacessível"));
+    }
+
+    @Test
+    void tokenCorrompidoNaoQuebraALista() throws Exception {
+        fake.respond("/api/info", 200, INFO);
+        save("bom", fake.baseUrl());
+        Server ruim = servers.save(new Server("ruim", fake.baseUrl(), "9", "lixo-nao-cifrado"));
+        servers.save(new Server("urlruim", "http://exemplo invalido", "9", cipher.encrypt("t")));
+        mvc.perform(get("/api/servers").session(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.name=='bom')].status").value("ONLINE"))
+                .andExpect(jsonPath("$[?(@.name=='ruim')].status").value("OFFLINE"))
+                .andExpect(jsonPath("$[?(@.name=='urlruim')].status").value("OFFLINE"));
+        mvc.perform(csrf(post("/api/servers/" + ruim.getId() + "/test")).session(admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.ok").value(false))
+                .andExpect(jsonPath("$.error").value("Token não pôde ser decifrado (chave alterada?)"));
+    }
+
+    @Test
+    void nomeEComEspacosEhAparado() throws Exception {
+        mvc.perform(csrf(post("/api/servers")).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"  trim  \",\"baseUrl\":\"http://127.0.0.1:1\",\"token\":\"t\"}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.name").value("trim"));
     }
 
     @Test
@@ -119,6 +159,11 @@ class ServerControllerTest {
                 "{\"name\":\"n\",\"baseUrl\":\"nao e url\",\"token\":\"t\"}"}) {
             mvc.perform(csrf(post("/api/servers")).session(admin).contentType(MediaType.APPLICATION_JSON).content(json))
                     .andExpect(status().isBadRequest());
+        }
+        for (String url : new String[] {"http://h:1/x?a=1", "http://h:1/#f", "http://u:p@h:1"}) {
+            mvc.perform(csrf(post("/api/servers")).session(admin).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"name\":\"n\",\"baseUrl\":\"" + url + "\",\"token\":\"t\"}"))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_URL"));
         }
         assertThat(servers.count()).isZero();
     }

@@ -19,6 +19,7 @@ public final class Http {
     public static MockHttpSession login(MockMvc mvc, String user, String pass) throws Exception {
         return (MockHttpSession) mvc.perform(csrf(post("/api/auth/login")).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"username\":\"" + user + "\",\"password\":\"" + pass + "\"}"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
                 .andReturn().getRequest().getSession(false);
     }
 }

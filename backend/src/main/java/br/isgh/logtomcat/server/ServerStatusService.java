@@ -1,7 +1,6 @@
 package br.isgh.logtomcat.server;
 
 import br.isgh.logtomcat.agent.AgentClient;
-import br.isgh.logtomcat.agent.AgentUnavailableException;
 import jakarta.annotation.PreDestroy;
 import java.time.Clock;
 import java.time.Duration;
@@ -53,7 +52,7 @@ public class ServerStatusService {
         try {
             agent.info(s);
             st = "ONLINE";
-        } catch (AgentUnavailableException e) {
+        } catch (RuntimeException e) {
             st = "OFFLINE";
         }
         cache.put(s.getId(), new Cached(st, clock.millis()));
@@ -67,8 +66,20 @@ public class ServerStatusService {
             futures.put(s.getId(), CompletableFuture.supplyAsync(() -> status(s), pool));
         }
         Map<Long, String> out = new HashMap<>();
-        futures.forEach((id, f) -> out.put(id, f.join()));
+        futures.forEach((id, f) -> out.put(id, await(f)));
         return out;
+    }
+
+    private static String await(CompletableFuture<String> f) {
+        try {
+            return f.get(4, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return "OFFLINE";
+        } catch (Exception e) {
+            f.cancel(true);
+            return "OFFLINE";
+        }
     }
 
     public void evict(Long id) {

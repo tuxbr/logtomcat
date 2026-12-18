@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /** Agente falso para testes: respostas programaveis por caminho, atraso e modo SSE. */
 public class FakeAgent implements AutoCloseable {
-    private record Reply(int status, String body, String contentType, long delayMs, List<String> sseChunks) {}
+    private record Reply(int status, String body, String contentType, long delayMs, List<String> sseChunks, boolean stall) {}
 
     private final HttpServer server;
     private final Map<String, Reply> routes = new ConcurrentHashMap<>();
@@ -52,13 +52,19 @@ public class FakeAgent implements AutoCloseable {
     }
 
     public FakeAgent respond(String path, int status, String body, String contentType, long delayMs) {
-        routes.put(path, new Reply(status, body, contentType, delayMs, null));
+        routes.put(path, new Reply(status, body, contentType, delayMs, null, false));
         return this;
     }
 
     /** Modo SSE: escreve os chunks e mantem a conexao aberta ate o cliente desconectar. */
     public FakeAgent sse(String path, List<String> chunks) {
-        routes.put(path, new Reply(200, null, "text/event-stream", 0, chunks));
+        routes.put(path, new Reply(200, null, "text/event-stream", 0, chunks, false));
+        return this;
+    }
+
+    /** Envia os cabecalhos (Content-Length 100) e trava o corpo por stallMs. */
+    public FakeAgent stallBody(String path, long stallMs) {
+        routes.put(path, new Reply(200, "", "application/json", stallMs, null, true));
         return this;
     }
 
@@ -75,6 +81,17 @@ public class FakeAgent implements AutoCloseable {
         try (ex) {
             if (r == null) {
                 send(ex, 404, "{\"error\":\"NOT_FOUND\"}", "application/json");
+                return;
+            }
+            if (r.stall()) {
+                ex.getResponseHeaders().set("Content-Type", r.contentType());
+                ex.sendResponseHeaders(200, 100);
+                ex.getResponseBody().flush();
+                try {
+                    Thread.sleep(r.delayMs());
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
                 return;
             }
             if (r.delayMs() > 0) {

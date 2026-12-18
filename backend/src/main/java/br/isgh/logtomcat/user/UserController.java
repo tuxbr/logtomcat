@@ -37,11 +37,15 @@ public class UserController {
 
     @PostMapping
     public ResponseEntity<?> create(@Valid @RequestBody CreateRequest body) {
-        if (users.findByUsername(body.username()).isPresent()) {
+        String username = body.username().trim();
+        if (username.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("error", "VALIDATION", "fields", List.of("username")));
+        }
+        if (users.findByUsername(username).isPresent()) {
             return taken();
         }
         try {
-            AppUser u = users.saveAndFlush(new AppUser(body.username(), encoder.encode(body.password()), body.role()));
+            AppUser u = users.saveAndFlush(new AppUser(username, encoder.encode(body.password()), body.role()));
             return ResponseEntity.status(HttpStatus.CREATED).body(view(u));
         } catch (DataIntegrityViolationException e) {
             return taken();

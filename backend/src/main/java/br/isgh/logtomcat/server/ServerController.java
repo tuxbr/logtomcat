@@ -2,7 +2,7 @@ package br.isgh.logtomcat.server;
 
 import br.isgh.logtomcat.agent.AgentClient;
 import br.isgh.logtomcat.agent.AgentUnavailableException;
-import com.fasterxml.jackson.databind.JsonNode;
+import br.isgh.logtomcat.agent.TokenDecryptException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -52,10 +52,11 @@ public class ServerController {
         if (url == null) {
             return error(HttpStatus.BAD_REQUEST, "INVALID_URL");
         }
-        if (servers.existsByName(body.name())) {
+        String name = body.name().trim();
+        if (servers.existsByName(name)) {
             return error(HttpStatus.CONFLICT, "NAME_TAKEN");
         }
-        Server s = new Server(body.name(), url, blankToNull(body.tomcatVersion()), cipher.encrypt(body.token()));
+        Server s = new Server(name, url, blankToNull(body.tomcatVersion()), cipher.encrypt(body.token()));
         try {
             s = servers.saveAndFlush(s);
         } catch (DataIntegrityViolationException e) {
@@ -74,10 +75,11 @@ public class ServerController {
         if (url == null) {
             return error(HttpStatus.BAD_REQUEST, "INVALID_URL");
         }
-        if (servers.existsByNameAndIdNot(body.name(), id)) {
+        String name = body.name().trim();
+        if (servers.existsByNameAndIdNot(name, id)) {
             return error(HttpStatus.CONFLICT, "NAME_TAKEN");
         }
-        s.setName(body.name());
+        s.setName(name);
         s.setBaseUrl(url);
         s.setTomcatVersion(blankToNull(body.tomcatVersion()));
         if (body.token() != null && !body.token().isBlank()) {
@@ -111,26 +113,21 @@ public class ServerController {
         statusService.evict(id);
         Map<String, Object> out = new LinkedHashMap<>();
         try {
-            var r = agent.get(s, "/api/info", java.time.Duration.ofSeconds(3));
-            int code = r.statusCode();
-            if (code == 200) {
-                JsonNode info;
-                try (java.io.InputStream in = r.body()) {
-                    info = mapper.readTree(in);
-                }
+            var r = agent.fetchInfo(s);
+            if (r.status() == 200) {
                 out.put("ok", true);
-                out.put("info", info);
-            } else if (code == 401) {
-                r.body().close();
+                out.put("info", r.body());
+            } else if (r.status() == 401) {
                 out.put("ok", false);
                 out.put("error", "Token recusado pelo agente");
             } else {
-                r.body().close();
                 out.put("ok", false);
-                out.put("error", "Resposta inesperada: " + code);
+                out.put("error", "Resposta inesperada: " + r.status());
             }
-        } catch (AgentUnavailableException | java.io.IOException e) {
-            out.clear();
+        } catch (TokenDecryptException e) {
+            out.put("ok", false);
+            out.put("error", "Token não pôde ser decifrado (chave alterada?)");
+        } catch (AgentUnavailableException e) {
             out.put("ok", false);
             out.put("error", "Agente inacessível");
         }
@@ -150,7 +147,8 @@ public class ServerController {
         try {
             URI u = new URI(raw.trim());
             if (!u.isAbsolute() || u.getHost() == null
-                    || !("http".equalsIgnoreCase(u.getScheme()) || "https".equalsIgnoreCase(u.getScheme()))) {
+                    || !("http".equalsIgnoreCase(u.getScheme()) || "https".equalsIgnoreCase(u.getScheme()))
+                    || u.getRawQuery() != null || u.getRawFragment() != null || u.getRawUserInfo() != null) {
                 return null;
             }
             String s = raw.trim();
