@@ -41,6 +41,16 @@ export function highlight(line: string, term: string, regex: boolean): Segment[]
   return out;
 }
 
+/** Se a linha casa com o termo (literal ou regex, sem diferenciar maiúsculas). Termo vazio ou regex inválida casam tudo. */
+export function matches(line: string, term: string, regex: boolean): boolean {
+  if (!term) return true;
+  try {
+    return new RegExp(regex ? term : escapeRegex(term), 'i').test(line);
+  } catch {
+    return true;
+  }
+}
+
 /** Nome do arquivo do dia, na data local do navegador: catalina.AAAA-MM-DD.log. */
 export function todayLogName(d: Date = new Date()): string {
   const p = (n: number) => String(n).padStart(2, '0');

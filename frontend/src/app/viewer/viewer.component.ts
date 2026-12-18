@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal, viewChild } from '@angular/core';
 import { Observable, Subscription } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
@@ -11,9 +11,13 @@ import { MatSelectModule } from '@angular/material/select';
 import { ApiService } from '../core/api.service';
 import { LogFileInfo, ServerSummary } from '../core/models';
 import { LogLinesComponent } from './log-lines.component';
-import { pickDefaultFile, todayLogName } from './log-format';
+import { LiveEvent, LiveStreamService } from './live-stream.service';
+import { matches, pickDefaultFile, todayLogName } from './log-format';
 
 export type ViewMode = 'live' | 'tail' | 'filter';
+
+/** Máximo de linhas mantidas em memória no modo ao vivo (as mais antigas são descartadas). */
+export const MAX_LIVE_LINES = 20000;
 
 export const MSG_UNAVAILABLE = 'Servidor indisponível: o Tomcat pode estar fora do ar.';
 
@@ -35,13 +39,15 @@ export const MSG_UNAVAILABLE = 'Servidor indisponível: o Tomcat pode estar fora
 })
 export class ViewerComponent {
   private readonly api = inject(ApiService);
+  private readonly live = inject(LiveStreamService);
+  private readonly logLines = viewChild(LogLinesComponent);
 
   protected readonly servers = signal<ServerSummary[]>([]);
   protected readonly serverId = signal<number | null>(null);
   protected readonly files = signal<LogFileInfo[]>([]);
   protected readonly file = signal<string | null>(null);
 
-  protected readonly mode = signal<ViewMode>('tail');
+  protected readonly mode = signal<ViewMode>('live');
   protected readonly lineCount = signal(500);
   protected readonly text = signal('');
   protected readonly regex = signal(false);
@@ -54,6 +60,12 @@ export class ViewerComponent {
   protected readonly error = signal<string | null>(null);
   protected readonly unavailable = signal(false);
 
+  protected readonly paused = signal(false);
+  /** Linhas recebidas enquanto o modo ao vivo está pausado. */
+  protected readonly pending = signal<string[]>([]);
+  protected readonly autoScroll = signal(true);
+  protected readonly connectionLost = signal(false);
+
   protected readonly server = computed(() => this.servers().find((s) => s.id === this.serverId()) ?? null);
   protected readonly controlsDisabled = computed(
     () => this.server() === null || this.unavailable() || this.server()?.status === 'OFFLINE',
@@ -63,13 +75,25 @@ export class ViewerComponent {
     const f = this.file();
     return id !== null && f ? this.api.downloadUrl(id, f) : null;
   });
-  /** Termo destacado na lista: só faz sentido no modo filtro. */
-  protected readonly highlightTerm = computed(() => (this.mode() === 'filter' ? this.text() : ''));
+  /** Termo destacado na lista (modos filtro e ao vivo). */
+  protected readonly highlightTerm = computed(() => (this.mode() === 'tail' ? '' : this.text()));
+  /** No modo ao vivo o texto filtra só na tela; nos demais modos a lista já vem pronta. */
+  protected readonly visibleLines = computed(() => {
+    const all = this.lines();
+    const term = this.text();
+    if (this.mode() !== 'live' || !term) return all;
+    const regex = this.regex();
+    return all.filter((l) => matches(l, term, regex));
+  });
 
   private request?: Subscription;
+  private stream?: Subscription;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.request?.unsubscribe());
+    inject(DestroyRef).onDestroy(() => {
+      this.request?.unsubscribe();
+      this.closeStream();
+    });
     this.loadServers();
   }
 
@@ -82,6 +106,7 @@ export class ViewerComponent {
 
   protected selectServer(id: number): void {
     this.cancel();
+    this.closeStream();
     this.serverId.set(id);
     this.files.set([]);
     this.file.set(null);
@@ -102,18 +127,43 @@ export class ViewerComponent {
   }
 
   protected selectFile(name: string): void {
+    this.closeStream();
     this.file.set(name);
     this.lines.set([]);
     this.truncated.set(false);
-    if (this.mode() === 'tail') this.refresh();
+    if (this.mode() === 'live') this.startLive();
+    else if (this.mode() === 'tail') this.refresh();
   }
 
   protected setMode(mode: ViewMode): void {
+    this.closeStream();
     this.mode.set(mode);
     this.lines.set([]);
     this.truncated.set(false);
     this.error.set(null);
-    if (mode === 'tail') this.refresh();
+    if (mode === 'live') this.startLive();
+    else if (mode === 'tail') this.refresh();
+  }
+
+  protected togglePause(): void {
+    if (this.paused()) {
+      this.paused.set(false);
+      const buffered = this.pending();
+      this.pending.set([]);
+      this.lines.update((l) => capLines([...l, ...buffered]));
+    } else {
+      this.paused.set(true);
+    }
+  }
+
+  protected goToEnd(): void {
+    this.autoScroll.set(true);
+    this.logLines()?.scrollToEnd();
+  }
+
+  /** Reconecta após queda: busca o fim do arquivo de novo e abre outro stream. */
+  protected reconnect(): void {
+    this.startLive();
   }
 
   /** Busca de novo: últimas N linhas ou o filtro, conforme o modo. */
@@ -143,6 +193,64 @@ export class ViewerComponent {
   protected setLineCount(raw: string): void {
     const n = Math.trunc(Number(raw));
     this.lineCount.set(Number.isFinite(n) && n > 0 ? Math.min(n, 10000) : 500);
+  }
+
+  /** Modo ao vivo: carrega as últimas 500 linhas e só então conecta o stream. */
+  private startLive(): void {
+    const id = this.serverId();
+    const f = this.file();
+    if (id === null || !f || this.controlsDisabled()) return;
+    this.closeStream();
+    this.run(this.api.tail(id, f, 500), (r) => {
+      this.lines.set(capLines(r.lines));
+      this.truncated.set(false);
+      this.connect(id, f);
+    });
+  }
+
+  private connect(id: number, file: string): void {
+    this.closeStream(true);
+    this.stream = this.live.connect(id, file).subscribe((ev) => this.onLive(ev));
+  }
+
+  private onLive(ev: LiveEvent): void {
+    switch (ev.type) {
+      case 'lines':
+        this.append(ev.lines);
+        break;
+      case 'reset':
+        this.append(['— arquivo reiniciado —']);
+        break;
+      case 'rotated': {
+        const id = this.serverId();
+        this.file.set(ev.file);
+        if (!this.files().some((f) => f.name === ev.file)) {
+          this.files.update((l) => [{ name: ev.file, size: 0, lastModified: Date.now() }, ...l]);
+        }
+        this.append([`— novo arquivo: ${ev.file} —`]);
+        if (id !== null) this.connect(id, ev.file);
+        break;
+      }
+      case 'down':
+        this.connectionLost.set(true);
+        break;
+    }
+  }
+
+  private append(more: string[]): void {
+    if (this.paused()) this.pending.update((p) => capLines([...p, ...more]));
+    else this.lines.update((l) => capLines([...l, ...more]));
+  }
+
+  /** Fecha o stream (se houver) e zera o estado do modo ao vivo. */
+  private closeStream(keepView = false): void {
+    this.stream?.unsubscribe();
+    this.stream = undefined;
+    this.connectionLost.set(false);
+    if (keepView) return;
+    this.paused.set(false);
+    this.pending.set([]);
+    this.autoScroll.set(true);
   }
 
   private run<T>(call: Observable<T>, onOk: (value: T) => void): void {
@@ -192,4 +300,8 @@ export class ViewerComponent {
         this.error.set(`Erro ao consultar o log (HTTP ${err.status}).`);
     }
   }
+}
+
+function capLines(lines: string[]): string[] {
+  return lines.length > MAX_LIVE_LINES ? lines.slice(lines.length - MAX_LIVE_LINES) : lines;
 }

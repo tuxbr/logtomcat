@@ -1,4 +1,4 @@
-import { highlight, levelClass, pickDefaultFile, todayLogName } from './log-format';
+import { highlight, levelClass, matches, pickDefaultFile, todayLogName } from './log-format';
 
 describe('log-format', () => {
   it('levelClass', () => {
@@ -36,6 +36,15 @@ describe('log-format', () => {
   it('highlight sem termo ou com regex que casa vazio devolve a linha inteira', () => {
     expect(highlight('abc', '', false)).toEqual([{ text: 'abc', hit: false }]);
     expect(highlight('abc', 'x*', true)).toEqual([{ text: 'abc', hit: false }]);
+  });
+
+  it('matches: literal, regex, vazio e regex inválida', () => {
+    expect(matches('Erro a.b', 'A.B', false)).toBe(true);
+    expect(matches('Erro axb', 'a.b', false)).toBe(false);
+    expect(matches('SEVERE x', 'warn|severe', true)).toBe(true);
+    expect(matches('info', 'warn|severe', true)).toBe(false);
+    expect(matches('qualquer', '', false)).toBe(true);
+    expect(matches('qualquer', '(', true)).toBe(true);
   });
 
   it('todayLogName usa a data local', () =>

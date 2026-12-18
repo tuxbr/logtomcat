@@ -4,7 +4,9 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ServerSummary } from '../core/models';
 import { todayLogName } from './log-format';
-import { ViewerComponent } from './viewer.component';
+import { EVENT_SOURCE_FACTORY } from './live-stream.service';
+import { FakeEventSource } from './fake-event-source';
+import { MAX_LIVE_LINES, ViewerComponent } from './viewer.component';
 
 const SERVERS: ServerSummary[] = [
   { id: 1, name: 'srv-app01', baseUrl: 'http://a:8080/logagent', tomcatVersion: '10', status: 'ONLINE' },
@@ -15,15 +17,20 @@ const SERVERS: ServerSummary[] = [
 type Viewer = ViewerComponent & Record<string, any>;
 
 describe('ViewerComponent', () => {
+  // jsdom não implementa Element.scrollTo, usado pelo viewport virtual
+  Element.prototype.scrollTo ??= () => {};
+
   let http: HttpTestingController;
 
   async function setup() {
+    FakeEventSource.instances = [];
     TestBed.configureTestingModule({
       imports: [ViewerComponent],
       providers: [
         provideZonelessChangeDetection(),
         provideHttpClient(),
         provideHttpClientTesting(),
+        { provide: EVENT_SOURCE_FACTORY, useValue: (url: string) => new FakeEventSource(url) },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -61,6 +68,7 @@ describe('ViewerComponent', () => {
 
   it('modo últimas linhas chama tail com N e mostra as linhas', async () => {
     const { fixture, c, el } = await setup();
+    c['mode'].set('tail');
     c['selectServer'](1);
     http.expectOne('/api/servers/1/files').flush(files('catalina.out'));
     await fixture.whenStable();
@@ -83,7 +91,7 @@ describe('ViewerComponent', () => {
     await fixture.whenStable();
     expectTail(1, 'catalina.out').flush({ lines: [] });
 
-    c['mode'].set('filter');
+    c['setMode']('filter');
     c['text'].set('NullPointer|Timeout');
     c['regex'].set(true);
     c['from'].set('2026-12-18T14:00');
@@ -109,7 +117,7 @@ describe('ViewerComponent', () => {
     http.expectOne('/api/servers/1/files').flush(files('catalina.out'));
     await fixture.whenStable();
     expectTail(1, 'catalina.out').flush({ lines: [] });
-    c['mode'].set('filter');
+    c['setMode']('filter');
     c['text'].set('([');
     c['regex'].set(true);
     c['refresh']();
@@ -150,5 +158,141 @@ describe('ViewerComponent', () => {
     await fixture.whenStable();
     const a = el.querySelector('a[download]') as HTMLAnchorElement;
     expect(a.getAttribute('href')).toBe('/api/servers/1/files/catalina.out/download');
+  });
+
+  describe('modo ao vivo', () => {
+    async function openLive() {
+      const ctx = await setup();
+      ctx.c['selectServer'](1);
+      http.expectOne('/api/servers/1/files').flush(files('catalina.out'));
+      await ctx.fixture.whenStable();
+      expectTail(1, 'catalina.out').flush({ lines: ['antiga'] });
+      await ctx.fixture.whenStable();
+      return { ...ctx, es: FakeEventSource.instances[0] };
+    }
+    const lines = (es: FakeEventSource, ...l: string[]) => es.emit('lines', JSON.stringify(l));
+
+    it('é o modo padrão: carrega tail de 500 e depois conecta o stream', async () => {
+      const { c, es } = await openLive();
+      expect(c['mode']()).toBe('live');
+      expect(c['lines']()).toEqual(['antiga']);
+      expect(es.url).toBe('/api/servers/1/files/catalina.out/stream');
+      expect(FakeEventSource.open.length).toBe(1);
+    });
+
+    it('anexa linhas recebidas', async () => {
+      const { fixture, c, es } = await openLive();
+      lines(es, 'a', 'b');
+      await fixture.whenStable();
+      expect(c['lines']()).toEqual(['antiga', 'a', 'b']);
+    });
+
+    it('buffer limita a 20000 linhas descartando as mais antigas', async () => {
+      const { fixture, c, es } = await openLive();
+      const big = Array.from({ length: MAX_LIVE_LINES }, (_, i) => `l${i}`);
+      lines(es, ...big);
+      lines(es, 'ultima');
+      await fixture.whenStable();
+      const all = c['lines']() as string[];
+      expect(all.length).toBe(MAX_LIVE_LINES);
+      expect(all[0]).toBe('l1');
+      expect(all[all.length - 1]).toBe('ultima');
+    });
+
+    it('pausa acumula sem exibir e retomar exibe tudo', async () => {
+      const { fixture, c, es, el } = await openLive();
+      c['togglePause']();
+      lines(es, 'x', 'y');
+      await fixture.whenStable();
+      expect(c['lines']()).toEqual(['antiga']);
+      expect(c['pending']()).toEqual(['x', 'y']);
+      expect(el.textContent).toContain('Continuar');
+      c['togglePause']();
+      await fixture.whenStable();
+      expect(c['lines']()).toEqual(['antiga', 'x', 'y']);
+      expect(c['pending']()).toEqual([]);
+    });
+
+    it('reset insere a linha "— arquivo reiniciado —"', async () => {
+      const { fixture, c, es } = await openLive();
+      es.emit('reset', '{}');
+      await fixture.whenStable();
+      expect(c['lines']().at(-1)).toBe('— arquivo reiniciado —');
+    });
+
+    it('rotated troca o arquivo selecionado e reconecta sem novo tail', async () => {
+      const { fixture, c, es } = await openLive();
+      es.emit('rotated', JSON.stringify({ file: 'catalina.2026-12-19.log' }));
+      await fixture.whenStable();
+      expect(c['file']()).toBe('catalina.2026-12-19.log');
+      expect(c['files']().some((f: { name: string }) => f.name === 'catalina.2026-12-19.log')).toBe(true);
+      expect(c['lines']().at(-1)).toBe('— novo arquivo: catalina.2026-12-19.log —');
+      expect(es.closed).toBe(true);
+      expect(FakeEventSource.open.length).toBe(1);
+      expect(FakeEventSource.open[0].url).toBe('/api/servers/1/files/catalina.2026-12-19.log/stream');
+    });
+
+    it('down mostra "Conexão perdida" com botão Reconectar que busca o tail e reconecta', async () => {
+      const { fixture, c, es, el } = await openLive();
+      es.onerror?.();
+      await fixture.whenStable();
+      expect(el.textContent).toContain('Conexão perdida');
+      const btn = Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes('Reconectar'))!;
+      btn.click();
+      expectTail(1, 'catalina.out').flush({ lines: ['nova'] });
+      await fixture.whenStable();
+      expect(c['connectionLost']()).toBe(false);
+      expect(FakeEventSource.open.length).toBe(1);
+      expect(FakeEventSource.instances.length).toBe(2);
+      expect(c['lines']()).toEqual(['nova']);
+    });
+
+    it('texto no modo ao vivo filtra só na tela, sem reconectar', async () => {
+      const { fixture, c, es } = await openLive();
+      lines(es, 'erro grave', 'tudo bem', 'outro ERRO');
+      c['text'].set('erro');
+      await fixture.whenStable();
+      expect(c['visibleLines']()).toEqual(['erro grave', 'outro ERRO']);
+      expect(c['lines']().length).toBe(4);
+      expect(FakeEventSource.instances.length).toBe(1);
+      c['regex'].set(true);
+      c['text'].set('(');
+      expect(c['visibleLines']().length).toBe(4);
+    });
+
+    it('trocar arquivo ou modo fecha o stream anterior', async () => {
+      const { fixture, c, es } = await openLive();
+      c['selectFile']('catalina.out');
+      expect(es.closed).toBe(true);
+      expectTail(1, 'catalina.out').flush({ lines: [] });
+      await fixture.whenStable();
+      expect(FakeEventSource.open.length).toBe(1);
+      c['setMode']('tail');
+      expect(FakeEventSource.open.length).toBe(0);
+      expectTail(1, 'catalina.out').flush({ lines: [] });
+    });
+
+    it('trocar de servidor ou destruir o componente fecha o stream', async () => {
+      const { fixture, c } = await openLive();
+      c['selectServer'](2);
+      expect(FakeEventSource.open.length).toBe(0);
+      c['selectServer'](1);
+      http.expectOne('/api/servers/1/files').flush(files('catalina.out'));
+      await fixture.whenStable();
+      expectTail(1, 'catalina.out').flush({ lines: [] });
+      expect(FakeEventSource.open.length).toBe(1);
+      fixture.destroy();
+      expect(FakeEventSource.open.length).toBe(0);
+    });
+
+    it('"Ir para o fim" aparece quando o usuário rola para cima e religa a rolagem', async () => {
+      const { fixture, c, el } = await openLive();
+      c['autoScroll'].set(false);
+      await fixture.whenStable();
+      const btn = Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes('Ir para o fim'))!;
+      btn.click();
+      await fixture.whenStable();
+      expect(c['autoScroll']()).toBe(true);
+    });
   });
 });
