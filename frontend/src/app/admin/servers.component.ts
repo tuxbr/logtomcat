@@ -1,9 +1,217 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCardModule } from '@angular/material/card';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatTableModule } from '@angular/material/table';
+import { ApiService } from '../core/api.service';
+import { CONFIRM } from '../core/dialogs';
+import { ServerInput, ServerSummary } from '../core/models';
+import { adminErrorMessage } from './admin-errors';
 
-/** Implementada na Tarefa 14. */
 @Component({
   selector: 'app-servers',
+  imports: [MatTableModule, MatButtonModule, MatCardModule, MatFormFieldModule, MatInputModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<h2>Servidores</h2>`,
+  template: `
+    <header>
+      <h2>Servidores</h2>
+      <button mat-flat-button type="button" (click)="startNew()">Novo servidor</button>
+    </header>
+
+    @if (editing()) {
+      <mat-card class="form">
+        <mat-card-header>
+          <mat-card-title>{{ editingId() === null ? 'Novo servidor' : 'Editar servidor' }}</mat-card-title>
+        </mat-card-header>
+        <mat-card-content>
+          <mat-form-field appearance="outline">
+            <mat-label>Nome</mat-label>
+            <input matInput [value]="name()" (input)="name.set(val($event))" />
+          </mat-form-field>
+          <mat-form-field appearance="outline" class="url">
+            <mat-label>URL do agente</mat-label>
+            <input matInput placeholder="http://servidor:8080/logagent" [value]="baseUrl()" (input)="baseUrl.set(val($event))" />
+          </mat-form-field>
+          <mat-form-field appearance="outline" class="small">
+            <mat-label>Versão do Tomcat</mat-label>
+            <input matInput [value]="tomcatVersion()" (input)="tomcatVersion.set(val($event))" />
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Token do agente</mat-label>
+            <input matInput type="password" autocomplete="new-password" [value]="token()" (input)="token.set(val($event))" />
+            @if (editingId() !== null) {
+              <mat-hint>Deixe vazio para manter o token atual</mat-hint>
+            }
+          </mat-form-field>
+        </mat-card-content>
+        <mat-card-actions>
+          <button mat-flat-button type="button" (click)="save()" [disabled]="!canSave()">Salvar</button>
+          <button mat-button type="button" (click)="cancel()">Cancelar</button>
+        </mat-card-actions>
+      </mat-card>
+    }
+
+    @if (message(); as msg) {
+      <p class="msg" role="alert">{{ msg }}</p>
+    }
+
+    <table mat-table [dataSource]="servers()">
+      <ng-container matColumnDef="status">
+        <th mat-header-cell *matHeaderCellDef>Status</th>
+        <td mat-cell *matCellDef="let s">
+          <span class="dot" [class.online]="s.status === 'ONLINE'"></span>
+          {{ s.status === 'ONLINE' ? 'Online' : 'Offline' }}
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="name">
+        <th mat-header-cell *matHeaderCellDef>Nome</th>
+        <td mat-cell *matCellDef="let s">{{ s.name }}</td>
+      </ng-container>
+      <ng-container matColumnDef="baseUrl">
+        <th mat-header-cell *matHeaderCellDef>URL</th>
+        <td mat-cell *matCellDef="let s">{{ s.baseUrl }}</td>
+      </ng-container>
+      <ng-container matColumnDef="tomcatVersion">
+        <th mat-header-cell *matHeaderCellDef>Tomcat</th>
+        <td mat-cell *matCellDef="let s">{{ s.tomcatVersion }}</td>
+      </ng-container>
+      <ng-container matColumnDef="test">
+        <th mat-header-cell *matHeaderCellDef>Conexão</th>
+        <td mat-cell *matCellDef="let s">{{ testResults()[s.id] }}</td>
+      </ng-container>
+      <ng-container matColumnDef="actions">
+        <th mat-header-cell *matHeaderCellDef></th>
+        <td mat-cell *matCellDef="let s" class="actions">
+          <button mat-button type="button" (click)="test(s)">Testar conexão</button>
+          <button mat-button type="button" (click)="startEdit(s)">Editar</button>
+          <button mat-button type="button" (click)="remove(s)">Excluir</button>
+        </td>
+      </ng-container>
+      <tr mat-header-row *matHeaderRowDef="columns"></tr>
+      <tr mat-row *matRowDef="let row; columns: columns"></tr>
+    </table>
+  `,
+  styles: `
+    header { display: flex; align-items: center; justify-content: space-between; }
+    .form { margin-bottom: 16px; }
+    mat-card-content { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; }
+    .url { width: 360px; }
+    .small { width: 150px; }
+    .msg { background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); padding: 6px 10px; border-radius: 4px; }
+    .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: #9e9e9e; }
+    .dot.online { background: #2e7d32; }
+    .actions { white-space: nowrap; text-align: right; }
+  `,
 })
-export class ServersComponent {}
+export class ServersComponent {
+  private readonly api = inject(ApiService);
+  private readonly confirm = inject(CONFIRM);
+
+  protected readonly columns = ['status', 'name', 'baseUrl', 'tomcatVersion', 'test', 'actions'];
+  protected readonly servers = signal<ServerSummary[]>([]);
+  protected readonly testResults = signal<Record<number, string>>({});
+  protected readonly message = signal<string | null>(null);
+
+  protected readonly editing = signal(false);
+  /** null = novo servidor. */
+  protected readonly editingId = signal<number | null>(null);
+  protected readonly name = signal('');
+  protected readonly baseUrl = signal('');
+  protected readonly tomcatVersion = signal('');
+  protected readonly token = signal('');
+  protected readonly saving = signal(false);
+
+  protected readonly canSave = computed(
+    () =>
+      !this.saving() &&
+      this.name().trim() !== '' &&
+      this.baseUrl().trim() !== '' &&
+      (this.editingId() !== null || this.token().trim() !== ''),
+  );
+
+  constructor() {
+    this.load();
+  }
+
+  protected val(e: Event): string {
+    return (e.target as HTMLInputElement).value;
+  }
+
+  protected startNew(): void {
+    this.fill(null, '', '', '');
+  }
+
+  protected startEdit(s: ServerSummary): void {
+    this.fill(s.id, s.name, s.baseUrl, s.tomcatVersion ?? '');
+  }
+
+  protected cancel(): void {
+    this.editing.set(false);
+    this.message.set(null);
+  }
+
+  protected save(): void {
+    if (!this.canSave()) return;
+    const body: ServerInput = {
+      name: this.name().trim(),
+      baseUrl: this.baseUrl().trim(),
+      tomcatVersion: this.tomcatVersion().trim(),
+      token: this.token().trim(),
+    };
+    const id = this.editingId();
+    const call = id === null ? this.api.createServer(body) : this.api.updateServer(id, body);
+    this.saving.set(true);
+    this.message.set(null);
+    call.subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.editing.set(false);
+        this.token.set('');
+        this.load();
+      },
+      error: (err: unknown) => {
+        this.saving.set(false);
+        this.message.set(adminErrorMessage(err));
+      },
+    });
+  }
+
+  protected test(s: ServerSummary): void {
+    this.setTestResult(s.id, 'Testando…');
+    this.api.testServer(s.id).subscribe({
+      next: (r) =>
+        this.setTestResult(s.id, r.ok ? `OK: ${r.info?.serverInfo ?? 'agente respondeu'}` : `Falhou: ${r.error ?? 'erro'}`),
+      error: () => this.setTestResult(s.id, 'Falhou: erro ao testar'),
+    });
+  }
+
+  protected remove(s: ServerSummary): void {
+    if (!this.confirm(`Excluir o servidor ${s.name}?`)) return;
+    this.api.deleteServer(s.id).subscribe({
+      next: () => this.load(),
+      error: (err: unknown) => this.message.set(adminErrorMessage(err)),
+    });
+  }
+
+  private fill(id: number | null, name: string, baseUrl: string, version: string): void {
+    this.editingId.set(id);
+    this.name.set(name);
+    this.baseUrl.set(baseUrl);
+    this.tomcatVersion.set(version);
+    this.token.set('');
+    this.message.set(null);
+    this.editing.set(true);
+  }
+
+  private setTestResult(id: number, text: string): void {
+    this.testResults.update((m) => ({ ...m, [id]: text }));
+  }
+
+  private load(): void {
+    this.api.listServers().subscribe({
+      next: (list) => this.servers.set(list),
+      error: () => this.message.set('Não foi possível carregar os servidores.'),
+    });
+  }
+}

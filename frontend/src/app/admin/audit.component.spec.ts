@@ -1,0 +1,86 @@
+import { TestBed } from '@angular/core/testing';
+import { provideZonelessChangeDetection } from '@angular/core';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
+import { AuditPage } from '../core/models';
+import { AuditComponent } from './audit.component';
+
+type C = AuditComponent & Record<string, any>;
+
+const page = (n: number, total = 120): AuditPage => ({
+  content: [
+    { at: '2026-12-18T14:05:43Z', username: 'ana', serverName: 'srv-app01', file: 'catalina.out', action: 'TAIL' },
+    { at: '2026-12-18T14:00:00Z', username: 'ana', serverName: 'srv-app01', file: null, action: 'LIST' },
+  ],
+  totalElements: total,
+  page: n,
+  size: 50,
+});
+
+describe('AuditComponent', () => {
+  let http: HttpTestingController;
+  const expectAudit = (): TestRequest => http.expectOne((r) => r.url === '/api/audit');
+
+  async function setup() {
+    TestBed.configureTestingModule({
+      imports: [AuditComponent],
+      providers: [provideZonelessChangeDetection(), provideHttpClient(), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(AuditComponent);
+    fixture.detectChanges();
+    http.expectOne('/api/servers').flush([
+      { id: 1, name: 'srv-app01', baseUrl: 'http://a', status: 'ONLINE' },
+      { id: 2, name: 'srv-app02', baseUrl: 'http://b', status: 'ONLINE' },
+    ]);
+    const first = expectAudit();
+    expect(first.request.params.get('page')).toBe('0');
+    expect(first.request.params.get('size')).toBe('50');
+    first.flush(page(0));
+    await fixture.whenStable();
+    return { fixture, c: fixture.componentInstance as C, el: fixture.nativeElement as HTMLElement };
+  }
+
+  afterEach(() => http.verify());
+
+  it('mostra os eventos com ação traduzida', async () => {
+    const { el } = await setup();
+    expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(2);
+    expect(el.textContent).toContain('Últimas linhas');
+    expect(el.textContent).toContain('Listagem');
+    expect(el.textContent).toContain('srv-app01');
+  });
+
+  it('filtra por usuário e servidor e pagina', async () => {
+    const { fixture, c } = await setup();
+    c['username'].set('ana');
+    c['serverId'].set(2);
+    c['applyFilter']();
+    let req = expectAudit();
+    expect(req.request.params.get('username')).toBe('ana');
+    expect(req.request.params.get('serverId')).toBe('2');
+    expect(req.request.params.get('page')).toBe('0');
+    req.flush(page(0));
+    await fixture.whenStable();
+
+    c['onPage']({ pageIndex: 1, pageSize: 50, length: 120 });
+    req = expectAudit();
+    expect(req.request.params.get('page')).toBe('1');
+    expect(req.request.params.get('username')).toBe('ana');
+    req.flush(page(1));
+    await fixture.whenStable();
+    expect(c['page']()).toBe(1);
+    expect(c['total']()).toBe(120);
+  });
+
+  it('limpar filtro remove usuário e servidor', async () => {
+    const { c } = await setup();
+    c['username'].set('ana');
+    c['serverId'].set(1);
+    c['clearFilter']();
+    const req = expectAudit();
+    expect(req.request.params.has('username')).toBe(false);
+    expect(req.request.params.has('serverId')).toBe(false);
+    req.flush(page(0));
+  });
+});

@@ -1,0 +1,22 @@
+import { HttpErrorResponse } from '@angular/common/http';
+
+/** Traduz os códigos de erro do backend para mensagens das telas de administração. */
+export function adminErrorMessage(err: unknown): string {
+  if (!(err instanceof HttpErrorResponse)) return 'Erro inesperado.';
+  const code: string | undefined = err.error?.error;
+  switch (code) {
+    case 'NAME_TAKEN':
+      return 'Já existe um servidor com esse nome.';
+    case 'USERNAME_TAKEN':
+      return 'Usuário já existe.';
+    case 'INVALID_URL':
+      return 'URL inválida: use http:// ou https://, sem parâmetros nem usuário/senha.';
+    case 'CANNOT_CHANGE_SELF':
+      return 'Você não pode desativar nem rebaixar a si mesmo.';
+    case 'VALIDATION':
+      return 'Verifique os campos obrigatórios.';
+  }
+  if (err.status === 404) return 'Registro não encontrado. Recarregue a página.';
+  if (err.status === 403) return 'Sem permissão para esta ação.';
+  return `Erro ao salvar (HTTP ${err.status}).`;
+}
