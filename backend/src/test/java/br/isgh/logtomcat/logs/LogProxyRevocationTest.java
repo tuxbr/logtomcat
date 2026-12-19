@@ -298,17 +298,32 @@ class LogProxyRevocationTest {
         users.save(joao);
         Grants.profileGroup(groups, "gdev", ServerAction.GRANTABLE, List.of(server), List.of(dev));
         InputStream in = openStream(login("joao"));
+        java.util.concurrent.atomic.AtomicLong bytes = new java.util.concurrent.atomic.AtomicLong();
+        CompletableFuture<Void> stream = CompletableFuture.runAsync(() -> {
+            try (in) {
+                byte[] buf = new byte[256];
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    bytes.addAndGet(n);
+                }
+            } catch (java.io.IOException e) {
+                // reset tambem encerra o stream
+            }
+        });
+        Thread.sleep(300); // esvazia o que ja estava em buffer antes da mudanca
         GROUP_EVENTS.clear();
 
         admin(login("admin"), "PUT", "/api/users/" + joao.getId(), "{\"profileIds\":[" + dev.getId() + "]}");
 
         assertThat(GROUP_EVENTS).as("revogacao foi reavaliada").anyMatch(u -> u.contains("joao"));
-        Thread.sleep(300);
-        // o agente falso manda ping a cada 50 ms: com o stream aberto, chegam mais bytes
-        int next = CompletableFuture.supplyAsync(() -> {
-            try { return in.read(); } catch (java.io.IOException e) { return -1; }
-        }).get(5, TimeUnit.SECONDS);
-        assertThat(next).as("stream segue aberto e com dados").isNotEqualTo(-1);
+        long depois = bytes.get();
+        // o agente falso manda ping a cada 50 ms: com o stream aberto, o contador cresce
+        long limite = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (bytes.get() <= depois && System.nanoTime() < limite) {
+            Thread.sleep(25);
+        }
+        assertThat(bytes.get()).as("chegaram dados depois da mudanca").isGreaterThan(depois);
+        assertThat(stream).as("stream segue aberto").isNotDone();
         in.close();
     }
 }
