@@ -8,7 +8,9 @@
                 (click)="selectServer(s.id)">
           <span class="dot" [class.online]="s.status === 'ONLINE'" [attr.aria-label]="s.status === 'ONLINE' ? 'online' : 'offline'"></span>
           <span class="srv-name">{{ s.name }}</span>
-          @if (s.tomcatVersion) {
+          @if (s.type === 'DOCKER') {
+            <span class="srv-ver">Docker</span>
+          } @else if (s.tomcatVersion) {
             <span class="srv-ver">Tomcat {{ s.tomcatVersion }}</span>
           }
         </button>
@@ -26,7 +28,7 @@
         <h1 class="srv-title">{{ s.name }}</h1>
         <p class="srv-meta">
           <span class="state" [class.online]="s.status === 'ONLINE'">{{ s.status === 'ONLINE' ? 'Online' : 'Offline' }}</span>
-          @if (s.tomcatVersion) { <span>Tomcat {{ s.tomcatVersion }}</span> }
+          @if (s.type === 'DOCKER') { <span>Docker</span> } @else if (s.tomcatVersion) { <span>Tomcat {{ s.tomcatVersion }}</span> }
         </p>
       } @else {
         <h1 class="srv-title muted">Nenhum servidor escolhido</h1>
@@ -36,7 +38,7 @@
     @if (server()) {
     <div class="tools">
       <mat-form-field appearance="outline" subscriptSizing="dynamic" class="file">
-        <mat-label>Arquivo</mat-label>
+        <mat-label>{{ server()?.type === 'DOCKER' ? 'Container' : 'Arquivo' }}</mat-label>
         <mat-select [value]="file()" (selectionChange)="selectFile($event.value)" [disabled]="controlsDisabled()">
           @for (f of files(); track f.name) {
             <mat-option [value]="f.name">{{ f.name }}</mat-option>
@@ -141,7 +143,7 @@
       </div>
     } @else if (!server()) {
       <div class="screen-empty">
-        <p class="screen-empty-title">Escolha um servidor para ver o catalina.log</p>
+        <p class="screen-empty-title">Escolha um servidor para ver os logs</p>
         <p>O arquivo do dia abre ao vivo. Use Últimas linhas para olhar o que já passou, ou Filtro para buscar por texto e horário.</p>
       </div>
     }

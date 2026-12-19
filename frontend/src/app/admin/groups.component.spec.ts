@@ -29,8 +29,8 @@ const GROUPS: AccessGroup[] = [
 ];
 
 const SERVERS: ServerSummary[] = [
-  { id: 1, name: 'srv-app01', baseUrl: 'http://a', status: 'ONLINE', actions: ['VIEW', 'SEARCH', 'STREAM', 'DOWNLOAD'] },
-  { id: 2, name: 'srv-app02', baseUrl: 'http://b', status: 'ONLINE', actions: ['VIEW', 'SEARCH', 'STREAM', 'DOWNLOAD'] },
+  { id: 1, name: 'srv-app01', baseUrl: 'http://a', type: 'TOMCAT', status: 'ONLINE', actions: ['VIEW', 'SEARCH', 'STREAM', 'DOWNLOAD'] },
+  { id: 2, name: 'srv-app02', baseUrl: 'http://b', type: 'TOMCAT', status: 'ONLINE', actions: ['VIEW', 'SEARCH', 'STREAM', 'DOWNLOAD'] },
 ];
 
 const USERS: AppUserRow[] = [

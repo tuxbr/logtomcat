@@ -10,8 +10,8 @@ type C = ServersComponent & Record<string, any>;
 
 const ALL: ServerAction[] = ['VIEW', 'SEARCH', 'STREAM', 'DOWNLOAD'];
 const LIST: ServerSummary[] = [
-  { id: 1, name: 'srv-app01', baseUrl: 'http://a:8080/logagent', tomcatVersion: '10', status: 'ONLINE', actions: ALL },
-  { id: 2, name: 'srv-app02', baseUrl: 'http://b:8080/logagent', tomcatVersion: '9', status: 'OFFLINE', actions: ALL },
+  { id: 1, name: 'srv-app01', baseUrl: 'http://a:8080/logagent', tomcatVersion: '10', type: 'TOMCAT', status: 'ONLINE', actions: ALL },
+  { id: 2, name: 'srv-app02', baseUrl: 'http://b:8080/logagent', type: 'DOCKER', status: 'OFFLINE', actions: ALL },
 ];
 
 const GROUPS = [{ id: 1, name: 'Infra' }];
@@ -67,6 +67,7 @@ describe('ServersComponent', () => {
     expect(req.request.body).toEqual({
       name: 'srv-novo',
       baseUrl: 'http://c:8080/logagent',
+      type: 'TOMCAT',
       tomcatVersion: '',
       token: 'segredo',
       groupIds: [],
@@ -113,11 +114,60 @@ describe('ServersComponent', () => {
     expect(req.request.body).toEqual({
       name: 'srv-app01',
       baseUrl: 'http://a:8080/logagent',
+      type: 'TOMCAT',
       tomcatVersion: '10',
       token: '',
       groupIds: [1],
     });
     req.flush(LIST[0]);
+    http.expectOne('/api/servers').flush(LIST);
+    await fixture.whenStable();
+  });
+
+  it('o formulário tem o select Tipo, padrão Tomcat, e a lista mostra a coluna Tipo', async () => {
+    const { fixture, c, el } = await setup();
+    c['startNew']();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(c['type']()).toBe('TOMCAT');
+    expect(el.textContent).toContain('Tipo');
+    expect(el.textContent).toContain('Versão do Tomcat');
+    const headers = Array.from(el.querySelectorAll('tr.mat-mdc-header-row th')).map((th) => th.textContent?.trim());
+    expect(headers).toContain('Tipo');
+    const rows = el.querySelectorAll('tr.mat-mdc-row');
+    expect(rows[0].textContent).toContain('Tomcat');
+    expect(rows[1].textContent).toContain('Docker');
+  });
+
+  it('com Docker o campo de versão some e o envio leva type DOCKER sem versão', async () => {
+    const { fixture, c, el } = await setup();
+    c['startNew']();
+    c['tomcatVersion'].set('10');
+    c['type'].set('DOCKER');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(el.textContent).not.toContain('Versão do Tomcat');
+    c['name'].set('srv-docker');
+    c['baseUrl'].set('http://d:8080/logagent');
+    c['token'].set('t');
+    c['save']();
+    const req = http.expectOne('/api/servers');
+    expect(req.request.body.type).toBe('DOCKER');
+    expect(req.request.body.tomcatVersion).toBe('');
+    req.flush(LIST[1]);
+    http.expectOne('/api/servers').flush(LIST);
+    await fixture.whenStable();
+  });
+
+  it('editar um servidor Docker envia type DOCKER no PUT', async () => {
+    const { fixture, c } = await setup();
+    c['startEdit'](LIST[1]);
+    expect(c['type']()).toBe('DOCKER');
+    c['save']();
+    const req = http.expectOne('/api/servers/2');
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body.type).toBe('DOCKER');
+    req.flush(LIST[1]);
     http.expectOne('/api/servers').flush(LIST);
     await fixture.whenStable();
   });

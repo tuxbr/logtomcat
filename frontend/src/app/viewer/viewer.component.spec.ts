@@ -11,9 +11,10 @@ import { MAX_LIVE_LINES, ViewerComponent } from './viewer.component';
 
 const ALL: ServerAction[] = ['VIEW', 'SEARCH', 'STREAM', 'DOWNLOAD'];
 const SERVERS: ServerSummary[] = [
-  { id: 1, name: 'srv-app01', baseUrl: 'http://a:8080/logagent', tomcatVersion: '10', status: 'ONLINE', actions: ALL },
-  { id: 2, name: 'srv-app02', baseUrl: 'http://b:8080/logagent', tomcatVersion: '9', status: 'OFFLINE', actions: ALL },
+  { id: 1, name: 'srv-app01', baseUrl: 'http://a:8080/logagent', tomcatVersion: '10', type: 'TOMCAT', status: 'ONLINE', actions: ALL },
+  { id: 2, name: 'srv-app02', baseUrl: 'http://b:8080/logagent', tomcatVersion: '9', type: 'TOMCAT', status: 'OFFLINE', actions: ALL },
 ];
+const DOCKER: ServerSummary = { id: 3, name: 'srv-dk', baseUrl: 'http://d:8080/logagent', type: 'DOCKER', status: 'ONLINE', actions: ALL };
 
 /** Acesso aos membros protegidos do componente nos testes. */
 type Viewer = ViewerComponent & Record<string, any>;
@@ -66,6 +67,32 @@ describe('ViewerComponent', () => {
     await fixture.whenStable();
     expect(c['file']()).toBe('catalina.out');
     expectTail(1, 'catalina.out').flush({ lines: [] });
+  });
+
+  it('servidor Docker mostra "Docker" no cabeçalho e o rótulo Container', async () => {
+    const { fixture, c, el } = await setup();
+    c['servers'].set([...SERVERS, DOCKER]);
+    c['serverId'].set(3);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const meta = el.querySelector('.srv-meta')?.textContent ?? '';
+    expect(meta).toContain('Docker');
+    expect(meta).not.toContain('Tomcat');
+    expect(el.querySelector('.file mat-label')?.textContent).toContain('Container');
+    expect(el.textContent).not.toContain('Tomcat null');
+    http.match(() => true);
+  });
+
+  it('servidor Tomcat continua com Arquivo e Tomcat 10.1 e o vazio pede escolher um servidor', async () => {
+    const { fixture, c, el } = await setup();
+    expect(el.textContent).toContain('Escolha um servidor para ver os logs');
+    c['servers'].set([{ ...SERVERS[0], tomcatVersion: '10.1' }]);
+    c['serverId'].set(1);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(el.querySelector('.srv-meta')?.textContent).toContain('Tomcat 10.1');
+    expect(el.querySelector('.file mat-label')?.textContent).toContain('Arquivo');
+    http.match(() => true);
   });
 
   it('modo últimas linhas chama tail com N e mostra as linhas', async () => {

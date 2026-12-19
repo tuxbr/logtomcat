@@ -20,10 +20,13 @@ export const ACTION_LABEL: Record<ServerAction, string> = {
 /** Ações concedíveis a um grupo, na ordem de exibição (VIEW é implícita). */
 export const GRANTABLE_ACTIONS: ServerAction[] = ['SEARCH', 'STREAM', 'DOWNLOAD'];
 
+export type ServerType = 'TOMCAT' | 'DOCKER';
+
 export interface ServerSummary {
   id: number;
   name: string;
   baseUrl: string;
+  type: ServerType;
   tomcatVersion?: string;
   status: 'ONLINE' | 'OFFLINE';
   actions: ServerAction[];
@@ -34,6 +37,7 @@ export interface ServerSummary {
 export interface ServerInput {
   name: string;
   baseUrl: string;
+  type: ServerType;
   tomcatVersion?: string;
   /** Vazio em uma edição mantém o token atual. */
   token?: string;

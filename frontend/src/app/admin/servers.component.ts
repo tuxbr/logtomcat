@@ -7,7 +7,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { ApiService } from '../core/api.service';
 import { CONFIRM } from '../core/dialogs';
-import { AccessGroup, ServerInput, ServerSummary } from '../core/models';
+import { AccessGroup, ServerInput, ServerSummary, ServerType } from '../core/models';
 import { adminErrorMessage } from './admin-errors';
 
 @Component({
@@ -26,7 +26,7 @@ import { adminErrorMessage } from './admin-errors';
     <header class="page-head">
       <div>
         <h1 class="page-title">Servidores</h1>
-        <p class="page-lede">Cada servidor é um Tomcat com o agente instalado. Depois de cadastrar, use Testar conexão.</p>
+        <p class="page-lede">Cada servidor é um Tomcat ou um host Docker com o agente instalado. Depois de cadastrar, use Testar conexão.</p>
       </div>
       <button mat-flat-button type="button" (click)="startNew()">Novo servidor</button>
     </header>
@@ -46,9 +46,18 @@ import { adminErrorMessage } from './admin-errors';
             <input matInput placeholder="http://servidor:8080/logagent" [value]="baseUrl()" (input)="baseUrl.set(val($event))" />
           </mat-form-field>
           <mat-form-field appearance="outline" class="small">
-            <mat-label>Versão do Tomcat</mat-label>
-            <input matInput [value]="tomcatVersion()" (input)="tomcatVersion.set(val($event))" />
+            <mat-label>Tipo</mat-label>
+            <mat-select [value]="type()" (selectionChange)="setType($event.value)">
+              <mat-option value="TOMCAT">Tomcat</mat-option>
+              <mat-option value="DOCKER">Docker</mat-option>
+            </mat-select>
           </mat-form-field>
+          @if (type() === 'TOMCAT') {
+            <mat-form-field appearance="outline" class="small">
+              <mat-label>Versão do Tomcat</mat-label>
+              <input matInput [value]="tomcatVersion()" (input)="tomcatVersion.set(val($event))" />
+            </mat-form-field>
+          }
           <mat-form-field appearance="outline">
             <mat-label>Token do agente</mat-label>
             <input matInput type="password" autocomplete="new-password" [value]="token()" (input)="token.set(val($event))" />
@@ -93,6 +102,10 @@ import { adminErrorMessage } from './admin-errors';
         <th mat-header-cell *matHeaderCellDef>URL</th>
         <td mat-cell *matCellDef="let s">{{ s.baseUrl }}</td>
       </ng-container>
+      <ng-container matColumnDef="type">
+        <th mat-header-cell *matHeaderCellDef>Tipo</th>
+        <td mat-cell *matCellDef="let s">{{ s.type === 'DOCKER' ? 'Docker' : 'Tomcat' }}</td>
+      </ng-container>
       <ng-container matColumnDef="tomcatVersion">
         <th mat-header-cell *matHeaderCellDef>Tomcat</th>
         <td mat-cell *matCellDef="let s">{{ s.tomcatVersion }}</td>
@@ -135,7 +148,7 @@ export class ServersComponent {
   private readonly api = inject(ApiService);
   private readonly confirm = inject(CONFIRM);
 
-  protected readonly columns = ['status', 'name', 'baseUrl', 'tomcatVersion', 'groups', 'test', 'actions'];
+  protected readonly columns = ['status', 'name', 'baseUrl', 'type', 'tomcatVersion', 'groups', 'test', 'actions'];
   protected readonly servers = signal<ServerSummary[]>([]);
   protected readonly testResults = signal<Record<number, string>>({});
   protected readonly message = signal<string | null>(null);
@@ -145,6 +158,7 @@ export class ServersComponent {
   protected readonly editingId = signal<number | null>(null);
   protected readonly name = signal('');
   protected readonly baseUrl = signal('');
+  protected readonly type = signal<ServerType>('TOMCAT');
   protected readonly tomcatVersion = signal('');
   protected readonly token = signal('');
   protected readonly groupIds = signal<number[]>([]);
@@ -172,12 +186,17 @@ export class ServersComponent {
   }
 
   protected startNew(): void {
-    this.fill(null, '', '', '');
+    this.fill(null, '', '', 'TOMCAT', '');
   }
 
   protected startEdit(s: ServerSummary): void {
-    this.fill(s.id, s.name, s.baseUrl, s.tomcatVersion ?? '');
+    this.fill(s.id, s.name, s.baseUrl, s.type, s.tomcatVersion ?? '');
     this.groupIds.set((s.groups ?? []).map((g) => g.id));
+  }
+
+  protected setType(t: ServerType): void {
+    this.type.set(t);
+    if (t === 'DOCKER') this.tomcatVersion.set('');
   }
 
   protected cancel(): void {
@@ -190,7 +209,8 @@ export class ServersComponent {
     const body: ServerInput = {
       name: this.name().trim(),
       baseUrl: this.baseUrl().trim(),
-      tomcatVersion: this.tomcatVersion().trim(),
+      type: this.type(),
+      tomcatVersion: this.type() === 'DOCKER' ? '' : this.tomcatVersion().trim(),
       token: this.token().trim(),
       groupIds: this.groupIds(),
     };
@@ -229,10 +249,11 @@ export class ServersComponent {
     });
   }
 
-  private fill(id: number | null, name: string, baseUrl: string, version: string): void {
+  private fill(id: number | null, name: string, baseUrl: string, type: ServerType, version: string): void {
     this.editingId.set(id);
     this.name.set(name);
     this.baseUrl.set(baseUrl);
+    this.type.set(type);
     this.tomcatVersion.set(version);
     this.token.set('');
     this.groupIds.set([]);
