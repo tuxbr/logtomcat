@@ -13,6 +13,7 @@ import br.isgh.logtomcat.support.FakeAgent;
 import br.isgh.logtomcat.support.Grants;
 import br.isgh.logtomcat.user.AppUser;
 import br.isgh.logtomcat.support.Users;
+import br.isgh.logtomcat.profile.Profile;
 import br.isgh.logtomcat.profile.ProfileRepository;
 import br.isgh.logtomcat.user.UserRepository;
 import java.io.InputStream;
@@ -59,6 +60,7 @@ class LogProxyRevocationTest {
         groups.deleteAll();
         servers.deleteAll();
         users.deleteAll();
+        profiles.findAll().stream().filter(p -> !p.isSystemProfile()).forEach(profiles::delete);
         joao = Users.leitor(users, "joao", "senha123", encoder);
         maria = Users.leitor(users, "maria", "senha123", encoder);
         Users.admin(users, profiles, "admin", "senha123", encoder);
@@ -259,5 +261,42 @@ class LogProxyRevocationTest {
                 + "\"serverIds\":[" + server.getId() + "],\"userIds\":[" + maria.getId() + "]}");
 
         stream.get(5, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void perderPerfilFechaStreamQueSoElePermitia() throws Exception {
+        groups.deleteAll();
+        Profile dev = profiles.save(new Profile("dev", null));
+        joao = users.findWithProfilesByUsername("joao").orElseThrow();
+        joao.getProfiles().add(dev);
+        users.save(joao);
+        Grants.profileGroup(groups, "gdev", ServerAction.GRANTABLE, List.of(server), List.of(dev));
+        CompletableFuture<Void> stream = drain(openStream(login("joao")));
+        Thread.sleep(200);
+        assertThat(stream).isNotDone();
+
+        admin(login("admin"), "PUT", "/api/users/" + joao.getId(), "{\"profileIds\":[]}");
+
+        stream.get(5, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void perderPerfilQueNaoLiberavaMantemStream() throws Exception {
+        groups.deleteAll();
+        Profile dev = profiles.save(new Profile("dev", null));
+        Profile qa = profiles.save(new Profile("qa", null));
+        joao = users.findWithProfilesByUsername("joao").orElseThrow();
+        joao.getProfiles().addAll(List.of(dev, qa));
+        users.save(joao);
+        Grants.profileGroup(groups, "gdev", ServerAction.GRANTABLE, List.of(server), List.of(dev));
+        InputStream in = openStream(login("joao"));
+        CompletableFuture<Void> stream = drain(in);
+        Thread.sleep(200);
+
+        admin(login("admin"), "PUT", "/api/users/" + joao.getId(), "{\"profileIds\":[" + dev.getId() + "]}");
+
+        Thread.sleep(500);
+        assertThat(stream).as("dev ainda libera o servidor").isNotDone();
+        in.close();
     }
 }

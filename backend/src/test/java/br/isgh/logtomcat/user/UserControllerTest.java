@@ -9,7 +9,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import br.isgh.logtomcat.audit.AdminAuditEvent;
+import br.isgh.logtomcat.audit.AdminAuditRepository;
+import br.isgh.logtomcat.profile.Profile;
 import br.isgh.logtomcat.profile.ProfileRepository;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import br.isgh.logtomcat.support.Http;
 import br.isgh.logtomcat.support.Users;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,6 +39,8 @@ class UserControllerTest {
     @Autowired UserRepository users;
     @Autowired ProfileRepository profiles;
     @Autowired PasswordEncoder encoder;
+    @Autowired UserService userService;
+    @Autowired AdminAuditRepository adminAudit;
 
     Long adminId;
     Long adminProfileId;
@@ -38,6 +49,7 @@ class UserControllerTest {
     @BeforeEach
     void seed() throws Exception {
         users.deleteAll();
+        profiles.findAll().stream().filter(p -> !p.isSystemProfile()).forEach(profiles::delete);
         adminId = Users.admin(users, profiles, "admin", "senha123", encoder).getId();
         adminProfileId = profiles.findBySystemProfileTrue().orElseThrow().getId();
         Users.leitor(users, "leitor", "senha123", encoder);
@@ -208,5 +220,98 @@ class UserControllerTest {
         mvc.perform(csrf(post("/api/users")).session(admin).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"username\":\"  fulano \",\"password\":\"12345678\",\"profileIds\":[]}"))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.username").value("fulano"));
+    }
+
+    private static String codeOf(Throwable t) {
+        while (t instanceof java.util.concurrent.ExecutionException && t.getCause() != null) {
+            t = t.getCause();
+        }
+        return t instanceof UserException e ? e.code() : t.toString();
+    }
+
+    @Test
+    void desativarOutroAdminComDoisAtivosFunciona() throws Exception {
+        Long b = Users.admin(users, profiles, "b", "senha123", encoder).getId();
+        mvc.perform(csrf(put("/api/users/" + b)).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"active\":false}")).andExpect(status().isOk());
+    }
+
+    @Test
+    void ultimoAdminAtivoNaoPerdePerfilNemEhDesativado() throws Exception {
+        Long b = Users.admin(users, profiles, "b", "senha123", encoder).getId();
+        users.findById(b).ifPresent(u -> { u.setActive(false); users.save(u); });
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                userService.update(adminId, new UserController.UpdateRequest(Set.of(), null), "sistema"))
+                .isInstanceOf(UserException.class).extracting(e -> ((UserException) e).code()).isEqualTo("LAST_ADMIN");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                userService.update(adminId, new UserController.UpdateRequest(null, false), "sistema"))
+                .isInstanceOf(UserException.class).extracting(e -> ((UserException) e).code()).isEqualTo("LAST_ADMIN");
+        mvc.perform(csrf(put("/api/users/" + adminId)).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"active\":true}")).andExpect(status().isOk());
+    }
+
+    @Test
+    void doisAdminsRemovendoUmAoOutroMantemUm() throws Exception {
+        users.deleteAll();
+        Long a = Users.admin(users, profiles, "a", "senha123", encoder).getId();
+        Long b = Users.admin(users, profiles, "b", "senha123", encoder).getId();
+        CountDownLatch gate = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> f1 = pool.submit(() -> {
+                gate.await();
+                return userService.update(b, new UserController.UpdateRequest(Set.of(), null), "a");
+            });
+            Future<?> f2 = pool.submit(() -> {
+                gate.await();
+                return userService.update(a, new UserController.UpdateRequest(Set.of(), null), "b");
+            });
+            gate.countDown();
+            List<String> results = new java.util.ArrayList<>();
+            for (Future<?> f : List.of(f1, f2)) {
+                try {
+                    f.get(30, java.util.concurrent.TimeUnit.SECONDS);
+                    results.add("OK");
+                } catch (java.util.concurrent.ExecutionException e) {
+                    results.add(codeOf(e));
+                }
+            }
+            assertThat(results).containsExactlyInAnyOrder("OK", "LAST_ADMIN");
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(users.findAll().stream().filter(u -> u.isActive() && u.isAdmin()).count()).isEqualTo(1);
+    }
+
+    @Test
+    void mudancaDePerfisAudita() throws Exception {
+        Profile dev = profiles.save(new Profile("Dev", null));
+        Profile teste = profiles.save(new Profile("Teste", null));
+        Long id = users.findByUsername("leitor").get().getId();
+        userService.update(id, new UserController.UpdateRequest(Set.of(teste.getId()), null), "admin");
+        long before = adminAudit.count();
+        userService.update(id, new UserController.UpdateRequest(Set.of(dev.getId()), null), "admin");
+        List<AdminAuditEvent> all = adminAudit.findAll().stream().sorted(java.util.Comparator.comparing(AdminAuditEvent::getId)).toList();
+        List<AdminAuditEvent> last = all.subList((int) before, all.size());
+        assertThat(last).extracting(AdminAuditEvent::getAction, AdminAuditEvent::getTargetType,
+                AdminAuditEvent::getTargetName, AdminAuditEvent::getDetails, AdminAuditEvent::getActor)
+                .containsExactlyInAnyOrder(
+                        org.assertj.core.groups.Tuple.tuple("USER_PROFILE_ADDED", "USER", "leitor", "Dev", "admin"),
+                        org.assertj.core.groups.Tuple.tuple("USER_PROFILE_REMOVED", "USER", "leitor", "Teste", "admin"));
+    }
+
+    @Test
+    void criacaoAuditaUmPorPerfil() throws Exception {
+        long before = adminAudit.count();
+        create("novo", "12345678", String.valueOf(adminProfileId));
+        assertThat(adminAudit.count() - before).isEqualTo(1);
+    }
+
+    @Test
+    void profileIdsNuloNaLista400() throws Exception {
+        Long id = users.findByUsername("leitor").get().getId();
+        mvc.perform(csrf(put("/api/users/" + id)).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"profileIds\":[null]}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("VALIDATION"));
     }
 }

@@ -20,7 +20,7 @@ public class AppUserDetailsService implements UserDetailsService {
         return users.findWithProfilesByUsername(username)
                 .map(u -> User.withUsername(u.getUsername())
                         .password(u.getPasswordHash())
-                        .authorities("ROLE_" + (u.isAdmin() ? "ADMIN" : "LEITOR"))
+                        .authorities(u.authority())
                         .disabled(!u.isActive())
                         .build())
                 .orElseThrow(() -> new UsernameNotFoundException(username));

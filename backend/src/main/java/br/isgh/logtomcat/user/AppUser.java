@@ -37,5 +37,7 @@ public class AppUser {
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }
     public Set<Profile> getProfiles() { return profiles; }
+    /** Autoridade da sessao: ROLE_ADMIN para quem tem o perfil Administrador, ROLE_LEITOR para os demais. */
+    public String authority() { return isAdmin() ? "ROLE_ADMIN" : "ROLE_LEITOR"; }
     public boolean isAdmin() { return profiles.stream().anyMatch(Profile::isSystemProfile); }
 }

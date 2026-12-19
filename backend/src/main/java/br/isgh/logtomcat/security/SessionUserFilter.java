@@ -32,7 +32,7 @@ public class SessionUserFilter extends OncePerRequestFilter {
         if (auth != null && auth.isAuthenticated() && !(auth instanceof AnonymousAuthenticationToken)) {
             AppUser u = users.findWithProfilesByUsername(auth.getName()).orElse(null);
             boolean ok = u != null && u.isActive()
-                    && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_" + (u.isAdmin() ? "ADMIN" : "LEITOR")));
+                    && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals(u.authority()));
             if (!ok) {
                 var session = request.getSession(false);
                 if (session != null) {

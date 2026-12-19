@@ -144,7 +144,8 @@ public class OpenStreams implements DisposableBean {
         closeServer(event.serverId());
     }
 
-    @EventListener
+    /** Depois do commit quando publicado numa transacao, na hora quando nao ha transacao. */
+    @TransactionalEventListener(fallbackExecution = true)
     void onUserAccessChanged(UserAccessChangedEvent event) {
         closeUser(event.username());
     }
