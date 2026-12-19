@@ -46,12 +46,16 @@
 
       <mat-button-toggle-group class="modes" [value]="mode()" (change)="setMode($event.value)"
                                [disabled]="controlsDisabled()" [hideSingleSelectionIndicator]="true" aria-label="Modo">
-        <mat-button-toggle value="live">Ao vivo</mat-button-toggle>
+        @if (can().has('STREAM')) {
+          <mat-button-toggle value="live">Ao vivo</mat-button-toggle>
+        }
         <mat-button-toggle value="tail">Últimas linhas</mat-button-toggle>
-        <mat-button-toggle value="filter">Filtro</mat-button-toggle>
+        @if (can().has('SEARCH')) {
+          <mat-button-toggle value="filter">Filtro</mat-button-toggle>
+        }
       </mat-button-toggle-group>
 
-      @if (downloadHref(); as href) {
+      @if (can().has('DOWNLOAD') && downloadHref(); as href) {
         <a mat-stroked-button class="download" [href]="href" download>Baixar arquivo</a>
       }
     </div>
@@ -127,7 +131,12 @@
     }
     <app-log-lines class="lines" [lines]="visibleLines()" [term]="highlightTerm()" [regex]="regex()"
                    [autoScroll]="autoScroll() && !paused()" (userScrolledUp)="autoScroll.set(!$event)" />
-    @if (!server()) {
+    @if (serversLoaded() && servers().length === 0) {
+      <div class="screen-empty">
+        <p class="screen-empty-title">Você ainda não tem acesso a nenhum servidor.</p>
+        <p>Peça ao administrador para incluí-lo em um grupo.</p>
+      </div>
+    } @else if (!server()) {
       <div class="screen-empty">
         <p class="screen-empty-title">Escolha um servidor para ver o catalina.log</p>
         <p>O arquivo do dia abre ao vivo. Use Últimas linhas para olhar o que já passou, ou Filtro para buscar por texto e horário.</p>

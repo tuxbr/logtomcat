@@ -9,7 +9,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { ApiService } from '../core/api.service';
-import { LogFileInfo, ServerSummary } from '../core/models';
+import { LogFileInfo, ServerAction, ServerSummary } from '../core/models';
 import { LogLinesComponent } from './log-lines.component';
 import { LiveEvent, LiveStreamService } from './live-stream.service';
 import { isCurrentFile, matches, pickDefaultFile, todayLogName } from './log-format';
@@ -21,11 +21,14 @@ export const MAX_LIVE_LINES = 20000;
 
 export const MSG_UNAVAILABLE = 'Servidor indisponível: o Tomcat pode estar fora do ar.';
 
+const MSG_FORBIDDEN_ACTION = 'Você não tem mais permissão para esta ação.';
+
 /** Mensagem do modo ao vivo por código do evento "error" do stream; os demais caem na de conexão perdida. */
 const LIVE_ERRORS: Record<string, string> = {
   TOO_MANY_STREAMS: 'Limite de conexões ao vivo deste servidor atingido. Feche outras abas ao vivo ou tente mais tarde.',
   BUSY: 'Painel sobrecarregado no momento. Tente novamente em instantes.',
   NOT_FOUND: 'Arquivo não encontrado. Ele pode ter sido rotacionado.',
+  FORBIDDEN_ACTION: MSG_FORBIDDEN_ACTION,
 };
 const MSG_CONNECTION_LOST = `Conexão perdida. ${MSG_UNAVAILABLE}`;
 
@@ -51,6 +54,8 @@ export class ViewerComponent {
   private readonly logLines = viewChild(LogLinesComponent);
 
   protected readonly servers = signal<ServerSummary[]>([]);
+  /** Vira true quando /api/servers responde; evita mostrar o estado sem acesso durante o carregamento. */
+  protected readonly serversLoaded = signal(false);
   protected readonly serverId = signal<number | null>(null);
   protected readonly files = signal<LogFileInfo[]>([]);
   protected readonly file = signal<string | null>(null);
@@ -77,6 +82,7 @@ export class ViewerComponent {
   protected readonly connectionMessage = signal(MSG_CONNECTION_LOST);
 
   protected readonly server = computed(() => this.servers().find((s) => s.id === this.serverId()) ?? null);
+  protected readonly can = computed(() => new Set<ServerAction>(this.server()?.actions ?? []));
   protected readonly onlineCount = computed(() => this.servers().filter((s) => s.status === 'ONLINE').length);
   protected readonly controlsDisabled = computed(
     () => this.server() === null || this.unavailable() || this.server()?.status === 'OFFLINE',
@@ -110,7 +116,12 @@ export class ViewerComponent {
 
   protected loadServers(): void {
     this.api.listServers().subscribe({
-      next: (list) => this.servers.set(list),
+      next: (list) => {
+        this.servers.set(list);
+        this.serversLoaded.set(true);
+        // as ações podem ter mudado: se o modo atual deixou de valer, volta para "Últimas linhas"
+        if (this.server() && !this.modeAllowed(this.mode())) this.setMode('tail');
+      },
       error: () => this.error.set('Não foi possível carregar a lista de servidores.'),
     });
   }
@@ -125,6 +136,7 @@ export class ViewerComponent {
     this.truncated.set(false);
     this.error.set(null);
     this.unavailable.set(false);
+    this.fallbackMode();
 
     if (this.server()?.status === 'OFFLINE') {
       this.unavailable.set(true);
@@ -144,12 +156,24 @@ export class ViewerComponent {
     this.lines.set([]);
     this.truncated.set(false);
     // ao vivo só faz sentido no arquivo atual; um datado antigo abre em "Últimas linhas"
+    this.fallbackMode();
     if (this.mode() === 'live' && !isCurrentFile(name, this.files())) this.mode.set('tail');
     if (this.mode() === 'live') this.startLive();
     else if (this.mode() === 'tail') this.refresh();
   }
 
+  private modeAllowed(mode: ViewMode): boolean {
+    const can = this.can();
+    return mode === 'live' ? can.has('STREAM') : mode === 'filter' ? can.has('SEARCH') : true;
+  }
+
+  /** Se o modo atual não é permitido para o servidor, cai em "Últimas linhas" antes de qualquer requisição. */
+  private fallbackMode(): void {
+    if (!this.modeAllowed(this.mode())) this.mode.set('tail');
+  }
+
   protected setMode(mode: ViewMode): void {
+    if (!this.modeAllowed(mode)) return;
     this.cancel();
     this.closeStream();
     this.mode.set(mode);
@@ -258,6 +282,7 @@ export class ViewerComponent {
       case 'down':
         this.connectionMessage.set((ev.reason && LIVE_ERRORS[ev.reason]) || MSG_CONNECTION_LOST);
         this.connectionLost.set(true);
+        if (ev.reason === 'FORBIDDEN_ACTION') this.loadServers();
         break;
     }
   }
@@ -320,6 +345,14 @@ export class ViewerComponent {
         break;
       case 400:
         this.error.set(`Filtro inválido: ${err.error?.message ?? 'verifique os campos'}`);
+        break;
+      case 403:
+        if (err.error?.error === 'FORBIDDEN_ACTION') {
+          this.error.set(MSG_FORBIDDEN_ACTION);
+          this.loadServers();
+        } else {
+          this.error.set(`Erro ao consultar o log (HTTP ${err.status}).`);
+        }
         break;
       case 404:
         this.error.set('Arquivo não encontrado. Ele pode ter sido rotacionado.');

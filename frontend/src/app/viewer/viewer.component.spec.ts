@@ -377,4 +377,112 @@ describe('ViewerComponent', () => {
       expect(c['lines']().at(-1)).toBe('fim');
     });
   });
+
+  describe('ações do grupo', () => {
+    const only = (...actions: ServerAction[]): ServerSummary[] => [{ ...SERVERS[0], actions }, SERVERS[1]];
+    const toggles = (el: HTMLElement) => Array.from(el.querySelectorAll('mat-button-toggle')).map((t) => t.textContent?.trim());
+
+    async function setupWith(list: ServerSummary[]) {
+      FakeEventSource.instances = [];
+      TestBed.configureTestingModule({
+        imports: [ViewerComponent],
+        providers: [
+          provideZonelessChangeDetection(),
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          { provide: EVENT_SOURCE_FACTORY, useValue: (url: string) => new FakeEventSource(url) },
+        ],
+      });
+      http = TestBed.inject(HttpTestingController);
+      const fixture = TestBed.createComponent(ViewerComponent);
+      fixture.detectChanges();
+      http.expectOne('/api/servers').flush(list);
+      await fixture.whenStable();
+      return { fixture, c: fixture.componentInstance as Viewer, el: fixture.nativeElement as HTMLElement };
+    }
+
+    it('sem STREAM abre em Últimas linhas e esconde Ao vivo', async () => {
+      const { fixture, c, el } = await setupWith(only('VIEW'));
+      c['selectServer'](1);
+      http.expectOne('/api/servers/1/files').flush(files('catalina.out'));
+      await fixture.whenStable();
+      expectTail(1, 'catalina.out').flush({ lines: ['a'] });
+      await fixture.whenStable();
+      expect(c['mode']()).toBe('tail');
+      expect(FakeEventSource.instances.length).toBe(0);
+      expect(toggles(el)).not.toContain('Ao vivo');
+      expect(el.textContent).not.toContain('Baixar arquivo');
+    });
+
+    it('sem SEARCH esconde Filtro', async () => {
+      const { fixture, c, el } = await setupWith(only('VIEW', 'STREAM', 'DOWNLOAD'));
+      c['selectServer'](1);
+      http.expectOne('/api/servers/1/files').flush(files('catalina.out'));
+      await fixture.whenStable();
+      expectTail(1, 'catalina.out').flush({ lines: [] });
+      await fixture.whenStable();
+      expect(toggles(el)).not.toContain('Filtro');
+      expect(toggles(el)).toContain('Ao vivo');
+    });
+
+    it('com todas as ações mostra tudo', async () => {
+      const { fixture, c, el } = await setupWith(SERVERS);
+      c['selectServer'](1);
+      http.expectOne('/api/servers/1/files').flush(files('catalina.out'));
+      await fixture.whenStable();
+      expectTail(1, 'catalina.out').flush({ lines: [] });
+      await fixture.whenStable();
+      expect(toggles(el)).toEqual(['Ao vivo', 'Últimas linhas', 'Filtro']);
+      expect(el.textContent).toContain('Baixar arquivo');
+    });
+
+    it('lista vazia mostra estado sem acesso', async () => {
+      const { el } = await setupWith([]);
+      expect(el.textContent).toContain('Você ainda não tem acesso a nenhum servidor.');
+      expect(el.textContent).toContain('Peça ao administrador para incluí-lo em um grupo.');
+    });
+
+    it('não mostra estado sem acesso enquanto carrega', () => {
+      FakeEventSource.instances = [];
+      TestBed.configureTestingModule({
+        imports: [ViewerComponent],
+        providers: [provideZonelessChangeDetection(), provideHttpClient(), provideHttpClientTesting()],
+      });
+      http = TestBed.inject(HttpTestingController);
+      const fixture = TestBed.createComponent(ViewerComponent);
+      fixture.detectChanges();
+      expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Você ainda não tem acesso');
+      http.expectOne('/api/servers').flush([]);
+    });
+
+    it('403 FORBIDDEN_ACTION mostra mensagem e recarrega servidores', async () => {
+      const { fixture, c, el } = await setupWith(SERVERS);
+      c['selectServer'](1);
+      http.expectOne('/api/servers/1/files').flush(files('catalina.out'));
+      await fixture.whenStable();
+      expectTail(1, 'catalina.out').flush({ lines: [] });
+      await fixture.whenStable();
+      c['setMode']('filter');
+      c['refresh']();
+      http
+        .expectOne((r) => r.url.endsWith('/search'))
+        .flush({ error: 'FORBIDDEN_ACTION' }, { status: 403, statusText: 'Forbidden' });
+      await fixture.whenStable();
+      expect(el.textContent).toContain('Você não tem mais permissão para esta ação.');
+      http.expectOne('/api/servers').flush(SERVERS);
+    });
+
+    it('evento FORBIDDEN_ACTION do stream mostra mensagem e recarrega servidores', async () => {
+      const { fixture, c, el } = await setupWith(SERVERS);
+      c['selectServer'](1);
+      http.expectOne('/api/servers/1/files').flush(files('catalina.out'));
+      await fixture.whenStable();
+      expectTail(1, 'catalina.out').flush({ lines: [] });
+      await fixture.whenStable();
+      FakeEventSource.instances[0].serverError(JSON.stringify({ error: 'FORBIDDEN_ACTION' }));
+      await fixture.whenStable();
+      expect(el.textContent).toContain('Você não tem mais permissão para esta ação.');
+      http.expectOne('/api/servers').flush(SERVERS);
+    });
+  });
 });
