@@ -1,0 +1,21 @@
+# Um host com Docker Compose: um agente que le os logs dos containers listados.
+services:
+  logagent-docker:
+    image: logagent-docker
+    restart: unless-stopped
+    environment:
+      LOGAGENT_AUTH_TOKEN: troque-por-um-token-longo
+      LOGAGENT_CONTAINERS: chatbot-api,portal
+      LOGAGENT_TIMEZONE: America/Sao_Paulo
+      # LOGAGENT_ALLOWED_IPS: 172.18.0.0/16
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    # GID do grupo dono do socket no host: stat -c '%g' /var/run/docker.sock
+    group_add:
+      - "999"
+    # sem "ports": so o backend, na mesma rede Docker, acessa o agente
+    networks: [logs]
+
+networks:
+  logs:
+    external: true

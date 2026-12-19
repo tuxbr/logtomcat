@@ -14,7 +14,7 @@
   <name>logtomcat-docker-agent</name>
   <properties>
     <java.version>25</java.version>
-    <docker-java.version>3.4.1</docker-java.version>
+    <docker-java.version>3.5.3</docker-java.version>
   </properties>
   <dependencies>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-webmvc</artifactId></dependency>
@@ -26,6 +26,13 @@
   <build>
     <plugins>
       <plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-failsafe-plugin</artifactId>
+        <executions>
+          <execution><goals><goal>integration-test</goal><goal>verify</goal></goals></execution>
+        </executions>
+      </plugin>
     </plugins>
   </build>
 </project>

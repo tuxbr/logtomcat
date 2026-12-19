@@ -1,0 +1,24 @@
+# Docker Swarm: um agente, 1 replica, obrigatoriamente em um manager.
+version: "3.8"
+services:
+  logagent-docker:
+    image: logagent-docker
+    environment:
+      LOGAGENT_AUTH_TOKEN: troque-por-um-token-longo
+      LOGAGENT_SERVICES: chatbot_api
+      LOGAGENT_CONTAINERS: ""
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    # GID do grupo dono do socket nos managers (stack deploy aceita group_add no Docker 25+)
+    group_add:
+      - "999"
+    networks: [logs]
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+
+networks:
+  logs:
+    external: true
