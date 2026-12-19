@@ -20,6 +20,20 @@ public class AdminAuditService {
     public static final String GROUP_USER_ADDED = "GROUP_USER_ADDED";
     public static final String GROUP_USER_REMOVED = "GROUP_USER_REMOVED";
 
+    public static final String PROFILE = "PROFILE";
+    public static final String USER = "USER";
+    public static final String SERVER = "SERVER";
+    public static final String PROFILE_CREATED = "PROFILE_CREATED";
+    public static final String PROFILE_DELETED = "PROFILE_DELETED";
+    public static final String PROFILE_RENAMED = "PROFILE_RENAMED";
+    public static final String USER_PROFILE_ADDED = "USER_PROFILE_ADDED";
+    public static final String USER_PROFILE_REMOVED = "USER_PROFILE_REMOVED";
+    public static final String GROUP_PROFILE_ADDED = "GROUP_PROFILE_ADDED";
+    public static final String GROUP_PROFILE_REMOVED = "GROUP_PROFILE_REMOVED";
+    public static final String SERVER_GRANT_ADDED = "SERVER_GRANT_ADDED";
+    public static final String SERVER_GRANT_REMOVED = "SERVER_GRANT_REMOVED";
+    public static final String SERVER_GRANT_CHANGED = "SERVER_GRANT_CHANGED";
+
     private static final int MAX_DETAILS = 1000;
 
     private final AdminAuditRepository repo;

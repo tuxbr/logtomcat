@@ -1,0 +1,188 @@
+package br.isgh.logtomcat.profile;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import br.isgh.logtomcat.audit.AdminAuditEvent;
+import br.isgh.logtomcat.audit.AdminAuditRepository;
+import br.isgh.logtomcat.group.AccessGroupRepository;
+import br.isgh.logtomcat.group.GroupAccessChangedEvent;
+import br.isgh.logtomcat.support.Http;
+import br.isgh.logtomcat.support.Users;
+import br.isgh.logtomcat.user.AppUser;
+import br.isgh.logtomcat.user.UserRepository;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@RecordApplicationEvents
+class ProfileControllerTest {
+    @Autowired MockMvc mvc;
+    @Autowired UserRepository users;
+    @Autowired ProfileRepository profiles;
+    @Autowired AccessGroupRepository groups;
+    @Autowired AdminAuditRepository audits;
+    @Autowired PasswordEncoder encoder;
+    @Autowired ApplicationEvents events;
+
+    MockHttpSession admin;
+    MockHttpSession leitor;
+    AppUser joao;
+
+    @BeforeEach
+    void seed() throws Exception {
+        audits.deleteAll();
+        groups.deleteAll();
+        users.deleteAll();
+        profiles.findAll().stream().filter(p -> !p.isSystemProfile()).forEach(profiles::delete);
+        Users.admin(users, profiles, "admin", "senha123", encoder);
+        Users.leitor(users, "leitor", "senha123", encoder);
+        joao = Users.leitor(users, "joao", "senha123", encoder);
+        admin = Http.login(mvc, "admin", "senha123");
+        leitor = Http.login(mvc, "leitor", "senha123");
+    }
+
+    private ResultActions send(MockHttpServletRequestBuilder b, String json) throws Exception {
+        return mvc.perform(Http.csrf(b).session(admin).contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    private String body(String name, String description) {
+        return "{\"name\":\"" + name + "\",\"description\":" + (description == null ? "null" : "\"" + description + "\"")
+                + "}";
+    }
+
+    private long create(String name) throws Exception {
+        String res = send(post("/api/profiles"), body(name, null)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return ((Number) com.jayway.jsonpath.JsonPath.read(res, "$.id")).longValue();
+    }
+
+    private List<AdminAuditEvent> audit() {
+        return audits.findAll().stream().sorted(Comparator.comparing(AdminAuditEvent::getId)).toList();
+    }
+
+    private void give(String username, long profileId) {
+        AppUser u = users.findWithProfilesByUsername(username).orElseThrow();
+        u.getProfiles().add(profiles.findById(profileId).orElseThrow());
+        users.save(u);
+    }
+
+    @Test
+    void leitorNaoAcessaPerfis() throws Exception {
+        mvc.perform(get("/api/profiles").session(leitor)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void criaPerfilEAudita() throws Exception {
+        send(post("/api/profiles"), body(" Dev ", "Time de dev")).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("Dev"))
+                .andExpect(jsonPath("$.system").value(false))
+                .andExpect(jsonPath("$.userCount").value(0));
+        assertThat(audit()).singleElement().satisfies(e -> {
+            assertThat(e.getAction()).isEqualTo("PROFILE_CREATED");
+            assertThat(e.getActor()).isEqualTo("admin");
+            assertThat(e.getTargetType()).isEqualTo("PROFILE");
+            assertThat(e.getTargetName()).isEqualTo("Dev");
+        });
+    }
+
+    @Test
+    void listaOrdenadaComContagemDeUsuarios() throws Exception {
+        long dev = create("Dev");
+        give("joao", dev);
+        give("leitor", dev);
+        mvc.perform(get("/api/profiles").session(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].name").value("Administrador"))
+                .andExpect(jsonPath("$[0].system").value(true))
+                .andExpect(jsonPath("$[0].userCount").value(1))
+                .andExpect(jsonPath("$[1].name").value("Dev"))
+                .andExpect(jsonPath("$[1].userCount").value(2));
+    }
+
+    @Test
+    void nomeRepetidoIgnorandoCaixa() throws Exception {
+        create("Dev");
+        send(post("/api/profiles"), body("dev", null)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("PROFILE_NAME_TAKEN"));
+        long other = create("Ops");
+        send(put("/api/profiles/" + other), body("DEV", null)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("PROFILE_NAME_TAKEN"));
+    }
+
+    @Test
+    void naoRenomeiaNemExcluiAdministrador() throws Exception {
+        long id = profiles.findBySystemProfileTrue().orElseThrow().getId();
+        send(put("/api/profiles/" + id), body("Outro", null)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("SYSTEM_PROFILE"));
+        mvc.perform(Http.csrf(delete("/api/profiles/" + id)).session(admin)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("SYSTEM_PROFILE"));
+        send(put("/api/profiles/" + id), body("Administrador", "Nova descricao")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.description").value("Nova descricao"));
+        assertThat(audit()).isEmpty();
+    }
+
+    @Test
+    void perfilComNomeAdministradorNaoDaAdmin() throws Exception {
+        long dev = create("Dev");
+        give("joao", dev);
+        send(put("/api/profiles/" + dev), body("ADMIN", null)).andExpect(status().isOk());
+        MockHttpSession s = Http.login(mvc, "joao", "senha123");
+        mvc.perform(post("/api/auth/login").cookie(new jakarta.servlet.http.Cookie("XSRF-TOKEN", "tok"))
+                .header("X-XSRF-TOKEN", "tok").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"joao\",\"password\":\"senha123\"}"))
+                .andExpect(jsonPath("$.role").value("LEITOR"));
+        mvc.perform(get("/api/users").session(s)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void renomearGravaAntigoENovo() throws Exception {
+        long dev = create("Dev");
+        send(put("/api/profiles/" + dev), body("Desenvolvimento", null)).andExpect(status().isOk());
+        assertThat(audit()).hasSize(2);
+        AdminAuditEvent e = audit().get(1);
+        assertThat(e.getAction()).isEqualTo("PROFILE_RENAMED");
+        assertThat(e.getTargetName()).isEqualTo("Desenvolvimento");
+        assertThat(e.getDetails()).isEqualTo("Dev \u2192 Desenvolvimento");
+    }
+
+    @Test
+    void excluirPublicaEventoComMembros() throws Exception {
+        long dev = create("Dev");
+        give("joao", dev);
+        events.clear();
+        mvc.perform(Http.csrf(delete("/api/profiles/" + dev)).session(admin)).andExpect(status().isNoContent());
+        assertThat(events.stream(GroupAccessChangedEvent.class).toList())
+                .containsExactly(new GroupAccessChangedEvent(Set.of("joao")));
+        assertThat(profiles.findById(dev)).isEmpty();
+        assertThat(users.findWithProfilesByUsername("joao").orElseThrow().getProfiles()).isEmpty();
+        assertThat(audit().get(audit().size() - 1).getAction()).isEqualTo("PROFILE_DELETED");
+    }
+
+    @Test
+    void excluirSemMembrosNaoPublicaEvento() throws Exception {
+        long dev = create("Dev");
+        events.clear();
+        mvc.perform(Http.csrf(delete("/api/profiles/" + dev)).session(admin)).andExpect(status().isNoContent());
+        assertThat(events.stream(GroupAccessChangedEvent.class).toList()).isEmpty();
+    }
+}

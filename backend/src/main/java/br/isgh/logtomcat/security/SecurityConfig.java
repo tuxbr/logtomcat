@@ -67,7 +67,7 @@ public class SecurityConfig {
             .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .authorizeHttpRequests(a -> a
                 .requestMatchers("/api/auth/login", "/api/health").permitAll()
-                .requestMatchers("/api/users/**", "/api/audit/**", "/api/groups/**").hasRole("ADMIN")
+                .requestMatchers("/api/users/**", "/api/audit/**", "/api/groups/**", "/api/profiles/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/servers/**").authenticated()
                 .requestMatchers("/api/servers/**").hasRole("ADMIN")
                 .requestMatchers("/api/**").authenticated()

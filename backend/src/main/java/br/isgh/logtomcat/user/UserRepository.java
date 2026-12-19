@@ -23,4 +23,7 @@ public interface UserRepository extends JpaRepository<AppUser, Long> {
 
     @Query("select distinct u.username from AppUser u join u.profiles p where p.id in :ids")
     List<String> findUsernamesByProfileIds(@Param("ids") Collection<Long> ids);
+
+    @Query("select p.id, count(u) from AppUser u join u.profiles p group by p.id")
+    List<Object[]> countUsersByProfile();
 }
