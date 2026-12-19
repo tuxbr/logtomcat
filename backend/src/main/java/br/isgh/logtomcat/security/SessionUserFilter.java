@@ -12,7 +12,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/** Revalida a cada requisicao o usuario da sessao: inativado, removido ou com papel alterado perde o acesso na hora. */
+/** Revalida a cada requisicao o usuario da sessao: inativado, removido ou com perfil Administrador alterado perde o acesso na hora. */
 public class SessionUserFilter extends OncePerRequestFilter {
     private final UserRepository users;
 
@@ -30,9 +30,9 @@ public class SessionUserFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth != null && auth.isAuthenticated() && !(auth instanceof AnonymousAuthenticationToken)) {
-            AppUser u = users.findByUsername(auth.getName()).orElse(null);
+            AppUser u = users.findWithProfilesByUsername(auth.getName()).orElse(null);
             boolean ok = u != null && u.isActive()
-                    && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_" + u.getRole().name()));
+                    && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_" + (u.isAdmin() ? "ADMIN" : "LEITOR")));
             if (!ok) {
                 var session = request.getSession(false);
                 if (session != null) {

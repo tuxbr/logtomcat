@@ -12,7 +12,8 @@ import br.isgh.logtomcat.server.TokenCipher;
 import br.isgh.logtomcat.support.FakeAgent;
 import br.isgh.logtomcat.support.Grants;
 import br.isgh.logtomcat.user.AppUser;
-import br.isgh.logtomcat.user.Role;
+import br.isgh.logtomcat.support.Users;
+import br.isgh.logtomcat.profile.ProfileRepository;
 import br.isgh.logtomcat.user.UserRepository;
 import java.io.InputStream;
 import java.net.CookieManager;
@@ -41,6 +42,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 class LogProxyRevocationTest {
     @LocalServerPort int port;
     @Autowired UserRepository users;
+    @Autowired ProfileRepository profiles;
     @Autowired ServerRepository servers;
     @Autowired AccessGroupRepository groups;
     @Autowired TokenCipher cipher;
@@ -57,9 +59,9 @@ class LogProxyRevocationTest {
         groups.deleteAll();
         servers.deleteAll();
         users.deleteAll();
-        joao = users.save(new AppUser("joao", encoder.encode("senha123"), Role.LEITOR));
-        maria = users.save(new AppUser("maria", encoder.encode("senha123"), Role.LEITOR));
-        users.save(new AppUser("admin", encoder.encode("senha123"), Role.ADMIN));
+        joao = Users.leitor(users, "joao", "senha123", encoder);
+        maria = Users.leitor(users, "maria", "senha123", encoder);
+        Users.admin(users, profiles, "admin", "senha123", encoder);
         fake.sse("/api/files/catalina.out/stream", List.of("event: lines\ndata: [\"a\"]\n\n"));
         server = servers.save(new Server("a", fake.baseUrl(), "9", cipher.encrypt("tok")));
         Grants.grant(groups, "todos", ServerAction.GRANTABLE, List.of(server), List.of(joao, maria));
@@ -144,8 +146,8 @@ class LogProxyRevocationTest {
     }
 
     @Test
-    void mudarPapelEncerraOStreamAberto() throws Exception {
-        assertStreamDoJoaoTerminaEDaMariaContinua("PUT", "/api/users/" + joao.getId(), "{\"role\":\"ADMIN\"}");
+    void ganharPerfilAdministradorEncerraOStreamAberto() throws Exception {
+        assertStreamDoJoaoTerminaEDaMariaContinua("PUT", "/api/users/" + joao.getId(), "{\"profileIds\":[" + profiles.findBySystemProfileTrue().orElseThrow().getId() + "]}");
     }
 
     @Test

@@ -6,7 +6,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import br.isgh.logtomcat.support.Http;
 import br.isgh.logtomcat.user.AppUser;
-import br.isgh.logtomcat.user.Role;
+import br.isgh.logtomcat.support.Users;
+import br.isgh.logtomcat.profile.ProfileRepository;
 import br.isgh.logtomcat.user.UserRepository;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,6 +24,7 @@ import org.springframework.test.web.servlet.MockMvc;
 class AuditControllerTest {
     @Autowired MockMvc mvc;
     @Autowired UserRepository users;
+    @Autowired ProfileRepository profiles;
     @Autowired AuditRepository audits;
     @Autowired AdminAuditRepository adminAudits;
     @Autowired PasswordEncoder encoder;
@@ -35,8 +37,8 @@ class AuditControllerTest {
         audits.deleteAll();
         adminAudits.deleteAll();
         users.deleteAll();
-        users.save(new AppUser("admin", encoder.encode("senha123"), Role.ADMIN));
-        users.save(new AppUser("leitor", encoder.encode("senha123"), Role.LEITOR));
+        Users.admin(users, profiles, "admin", "senha123", encoder);
+        Users.leitor(users, "leitor", "senha123", encoder);
         admin = Http.login(mvc, "admin", "senha123");
         leitor = Http.login(mvc, "leitor", "senha123");
         LocalDateTime base = LocalDateTime.of(2026, 12, 18, 10, 0, 0);

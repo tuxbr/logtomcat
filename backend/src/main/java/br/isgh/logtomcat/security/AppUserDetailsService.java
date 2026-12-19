@@ -17,10 +17,10 @@ public class AppUserDetailsService implements UserDetailsService {
 
     @Override
     public UserDetails loadUserByUsername(String username) {
-        return users.findByUsername(username)
+        return users.findWithProfilesByUsername(username)
                 .map(u -> User.withUsername(u.getUsername())
                         .password(u.getPasswordHash())
-                        .authorities("ROLE_" + u.getRole().name())
+                        .authorities("ROLE_" + (u.isAdmin() ? "ADMIN" : "LEITOR"))
                         .disabled(!u.isActive())
                         .build())
                 .orElseThrow(() -> new UsernameNotFoundException(username));

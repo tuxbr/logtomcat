@@ -13,7 +13,8 @@ import br.isgh.logtomcat.support.FakeAgent;
 import br.isgh.logtomcat.support.Grants;
 import br.isgh.logtomcat.support.TruncatedAgent;
 import br.isgh.logtomcat.user.AppUser;
-import br.isgh.logtomcat.user.Role;
+import br.isgh.logtomcat.support.Users;
+import br.isgh.logtomcat.profile.ProfileRepository;
 import br.isgh.logtomcat.user.UserRepository;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -47,6 +48,7 @@ class LogProxyControllerTest {
 
     @LocalServerPort int port;
     @Autowired UserRepository users;
+    @Autowired ProfileRepository profiles;
     @Autowired ServerRepository servers;
     @Autowired AccessGroupRepository groups;
     @Autowired AuditRepository audits;
@@ -64,8 +66,8 @@ class LogProxyControllerTest {
         groups.deleteAll();
         servers.deleteAll();
         users.deleteAll();
-        joao = users.save(new AppUser("joao", encoder.encode("senha123"), Role.LEITOR));
-        users.save(new AppUser("admin", encoder.encode("senha123"), Role.ADMIN));
+        joao = Users.leitor(users, "joao", "senha123", encoder);
+        Users.admin(users, profiles, "admin", "senha123", encoder);
         fake = new FakeAgent();
         cookies = new CookieManager();
         client = login(cookies, "joao", "senha123");

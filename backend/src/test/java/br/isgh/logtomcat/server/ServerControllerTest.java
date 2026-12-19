@@ -16,7 +16,8 @@ import br.isgh.logtomcat.support.FakeAgent;
 import br.isgh.logtomcat.support.Grants;
 import br.isgh.logtomcat.support.Http;
 import br.isgh.logtomcat.user.AppUser;
-import br.isgh.logtomcat.user.Role;
+import br.isgh.logtomcat.support.Users;
+import br.isgh.logtomcat.profile.ProfileRepository;
 import br.isgh.logtomcat.user.UserRepository;
 import java.util.List;
 import java.util.Set;
@@ -39,6 +40,7 @@ class ServerControllerTest {
 
     @Autowired MockMvc mvc;
     @Autowired UserRepository users;
+    @Autowired ProfileRepository profiles;
     @Autowired AccessGroupRepository groups;
     @Autowired ServerRepository servers;
     @Autowired TokenCipher cipher;
@@ -54,8 +56,8 @@ class ServerControllerTest {
         groups.deleteAll();
         servers.deleteAll();
         users.deleteAll();
-        users.save(new AppUser("admin", encoder.encode("senha123"), Role.ADMIN));
-        leitorUser = users.save(new AppUser("leitor", encoder.encode("senha123"), Role.LEITOR));
+        Users.admin(users, profiles, "admin", "senha123", encoder);
+        leitorUser = Users.leitor(users, "leitor", "senha123", encoder);
         admin = Http.login(mvc, "admin", "senha123");
         leitor = Http.login(mvc, "leitor", "senha123");
         fake = new FakeAgent();

@@ -10,7 +10,7 @@ import br.isgh.logtomcat.server.TokenCipher;
 import br.isgh.logtomcat.support.FakeAgent;
 import br.isgh.logtomcat.support.Grants;
 import br.isgh.logtomcat.user.AppUser;
-import br.isgh.logtomcat.user.Role;
+import br.isgh.logtomcat.support.Users;
 import br.isgh.logtomcat.user.UserRepository;
 import br.isgh.logtomcat.web.AsyncHandoffFilter;
 import java.util.List;
@@ -47,7 +47,7 @@ class LogProxyHandoffTest {
         groups.deleteAll();
         servers.deleteAll();
         users.deleteAll();
-        AppUser joao = users.save(new AppUser("joao", "x", Role.LEITOR));
+        AppUser joao = Users.leitor(users, "joao", "x", org.springframework.security.crypto.password.NoOpPasswordEncoder.getInstance());
         Server s = servers.save(new Server("a", baseUrl, "9", cipher.encrypt("tok")));
         Grants.grant(groups, "todos", ServerAction.GRANTABLE, List.of(s), List.of(joao));
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/servers/" + s.getId() + "/files/" + name + "/" + op);

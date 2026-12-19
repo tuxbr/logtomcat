@@ -2,7 +2,6 @@ package br.isgh.logtomcat.group;
 
 import br.isgh.logtomcat.server.Server;
 import br.isgh.logtomcat.user.AppUser;
-import br.isgh.logtomcat.user.Role;
 import br.isgh.logtomcat.user.UserRepository;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -23,9 +22,9 @@ public class ServerAccessService {
 
     @Transactional(readOnly = true)
     public UserAccess forUser(String username) {
-        AppUser user = users.findByUsername(username).filter(AppUser::isActive).orElse(null);
+        AppUser user = users.findWithProfilesByUsername(username).filter(AppUser::isActive).orElse(null);
         if (user == null) return UserAccess.none();
-        if (user.getRole() == Role.ADMIN) return new UserAccess(true, Map.of());
+        if (user.isAdmin()) return new UserAccess(true, Map.of());
 
         Map<Long, Set<ServerAction>> grants = new HashMap<>();
         for (AccessGroup group : groups.findByMember(username)) {

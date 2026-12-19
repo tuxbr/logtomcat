@@ -8,7 +8,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import br.isgh.logtomcat.user.AppUser;
-import br.isgh.logtomcat.user.Role;
+import br.isgh.logtomcat.profile.ProfileRepository;
+import br.isgh.logtomcat.support.Users;
 import br.isgh.logtomcat.user.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,13 +30,14 @@ class AuthControllerTest {
 
     @Autowired MockMvc mvc;
     @Autowired UserRepository users;
+    @Autowired ProfileRepository profiles;
     @Autowired PasswordEncoder encoder;
 
     @BeforeEach
     void seed() {
         users.deleteAll();
-        users.save(new AppUser("admin", encoder.encode("senha"), Role.ADMIN));
-        AppUser inativo = new AppUser("inativo", encoder.encode("senha"), Role.LEITOR);
+        Users.admin(users, profiles, "admin", "senha", encoder);
+        AppUser inativo = new AppUser("inativo", encoder.encode("senha"));
         inativo.setActive(false);
         users.save(inativo);
     }
@@ -51,6 +53,35 @@ class AuthControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.username").value("admin"))
                 .andExpect(jsonPath("$.role").value("ADMIN"));
+    }
+
+    @Test
+    void loginDeAdminPorPerfilDevolveRoleAdmin() throws Exception {
+        mvc.perform(login("admin", "senha"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("ADMIN"))
+                .andExpect(jsonPath("$.profiles.length()").value(1))
+                .andExpect(jsonPath("$.profiles[0]").value("Administrador"));
+    }
+
+    @Test
+    void loginSemPerfilDevolveRoleLeitor() throws Exception {
+        Users.leitor(users, "leitor", "senha", encoder);
+        mvc.perform(login("leitor", "senha"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("LEITOR"))
+                .andExpect(jsonPath("$.profiles.length()").value(0));
+    }
+
+    @Test
+    void perderPerfilAdministradorDerrubaSessao() throws Exception {
+        MockHttpSession session = (MockHttpSession) mvc.perform(login("admin", "senha"))
+                .andExpect(status().isOk()).andReturn().getRequest().getSession(false);
+        mvc.perform(get("/api/auth/me").session(session)).andExpect(status().isOk());
+        AppUser u = users.findWithProfilesByUsername("admin").orElseThrow();
+        u.getProfiles().clear();
+        users.save(u);
+        mvc.perform(get("/api/auth/me").session(session)).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -134,7 +165,7 @@ class AuthControllerTest {
 
     @Test
     void rotaAdminNegadaParaLeitor() throws Exception {
-        users.save(new AppUser("leitor", encoder.encode("senha"), Role.LEITOR));
+        Users.leitor(users, "leitor", "senha", encoder);
         MockHttpSession session = (MockHttpSession) mvc.perform(login("leitor", "senha"))
                 .andExpect(status().isOk()).andReturn().getRequest().getSession(false);
         mvc.perform(get("/api/users").session(session)).andExpect(status().isForbidden());
@@ -143,16 +174,16 @@ class AuthControllerTest {
     @Test
     void bootstrapCriaAdminSoQuandoVazio() throws Exception {
         users.deleteAll();
-        new AdminBootstrap(users, encoder, "novo", "pw").run(null);
+        new AdminBootstrap(users, profiles, encoder, "novo", "pw").run(null);
         assertThat(users.findByUsername("novo")).isPresent();
-        assertThat(users.findByUsername("novo").get().getRole()).isEqualTo(Role.ADMIN);
+        assertThat(users.findWithProfilesByUsername("novo").get().isAdmin()).isTrue();
 
-        new AdminBootstrap(users, encoder, "outro", "pw").run(null);
+        new AdminBootstrap(users, profiles, encoder, "outro", "pw").run(null);
         assertThat(users.findByUsername("outro")).isEmpty();
         assertThat(users.count()).isEqualTo(1);
 
         users.deleteAll();
-        new AdminBootstrap(users, encoder, "", "").run(null);
+        new AdminBootstrap(users, profiles, encoder, "", "").run(null);
         assertThat(users.count()).isZero();
     }
 }

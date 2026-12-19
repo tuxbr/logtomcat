@@ -10,7 +10,7 @@ import br.isgh.logtomcat.server.TokenCipher;
 import br.isgh.logtomcat.support.FakeAgent;
 import br.isgh.logtomcat.support.Grants;
 import br.isgh.logtomcat.user.AppUser;
-import br.isgh.logtomcat.user.Role;
+import br.isgh.logtomcat.support.Users;
 import br.isgh.logtomcat.user.UserRepository;
 import java.io.InputStream;
 import java.net.CookieManager;
@@ -59,7 +59,7 @@ class LogProxyShutdownTest {
         AccessGroupRepository groups = ctx.getBean(AccessGroupRepository.class);
         TokenCipher cipher = ctx.getBean(TokenCipher.class);
         PasswordEncoder encoder = ctx.getBean(PasswordEncoder.class);
-        AppUser joao = users.save(new AppUser("joao", encoder.encode("senha123"), Role.LEITOR));
+        AppUser joao = Users.leitor(users, "joao", "senha123", encoder);
         fake.sse("/api/files/big.log/stream", List.of("data: oi\n\n"));
         Server s = servers.save(new Server("a", fake.baseUrl(), "9", cipher.encrypt("tok")));
         Grants.grant(groups, "todos", ServerAction.GRANTABLE, List.of(s), List.of(joao));

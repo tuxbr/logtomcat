@@ -1,6 +1,9 @@
 package br.isgh.logtomcat.user;
 
+import br.isgh.logtomcat.profile.Profile;
 import jakarta.persistence.*;
+import java.util.HashSet;
+import java.util.Set;
 
 @Entity
 @Table(name = "app_user")
@@ -12,26 +15,27 @@ public class AppUser {
     private String username;
     @Column(name = "password_hash", nullable = false, length = 100)
     private String passwordHash;
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 10)
-    private Role role;
     @Column(nullable = false)
     private boolean active = true;
 
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(name = "user_profile", joinColumns = @JoinColumn(name = "user_id"),
+            inverseJoinColumns = @JoinColumn(name = "profile_id"))
+    private Set<Profile> profiles = new HashSet<>();
+
     protected AppUser() {}
 
-    public AppUser(String username, String passwordHash, Role role) {
+    public AppUser(String username, String passwordHash) {
         this.username = username;
         this.passwordHash = passwordHash;
-        this.role = role;
     }
 
     public Long getId() { return id; }
     public String getUsername() { return username; }
     public String getPasswordHash() { return passwordHash; }
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
-    public Role getRole() { return role; }
-    public void setRole(Role role) { this.role = role; }
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }
+    public Set<Profile> getProfiles() { return profiles; }
+    public boolean isAdmin() { return profiles.stream().anyMatch(Profile::isSystemProfile); }
 }

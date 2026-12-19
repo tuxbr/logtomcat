@@ -7,7 +7,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import br.isgh.logtomcat.support.Http;
 import br.isgh.logtomcat.user.AppUser;
-import br.isgh.logtomcat.user.Role;
+import br.isgh.logtomcat.support.Users;
+import br.isgh.logtomcat.profile.ProfileRepository;
 import br.isgh.logtomcat.user.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,7 @@ import org.springframework.test.web.servlet.MockMvc;
 class SpaFallbackControllerTest {
     @Autowired MockMvc mvc;
     @Autowired UserRepository users;
+    @Autowired ProfileRepository profiles;
     @Autowired PasswordEncoder encoder;
 
     MockHttpSession admin;
@@ -30,7 +32,7 @@ class SpaFallbackControllerTest {
     @BeforeEach
     void seed() throws Exception {
         users.deleteAll();
-        users.save(new AppUser("admin", encoder.encode("senha123"), Role.ADMIN));
+        Users.admin(users, profiles, "admin", "senha123", encoder);
         admin = Http.login(mvc, "admin", "senha123");
     }
 

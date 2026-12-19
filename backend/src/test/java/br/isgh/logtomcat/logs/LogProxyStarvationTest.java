@@ -10,7 +10,7 @@ import br.isgh.logtomcat.server.TokenCipher;
 import br.isgh.logtomcat.support.FakeAgent;
 import br.isgh.logtomcat.support.Grants;
 import br.isgh.logtomcat.user.AppUser;
-import br.isgh.logtomcat.user.Role;
+import br.isgh.logtomcat.support.Users;
 import br.isgh.logtomcat.user.UserRepository;
 import java.io.InputStream;
 import java.net.CookieManager;
@@ -52,7 +52,7 @@ class LogProxyStarvationTest {
         groups.deleteAll();
         servers.deleteAll();
         users.deleteAll();
-        joao = users.save(new AppUser("joao", encoder.encode("senha123"), Role.LEITOR));
+        joao = Users.leitor(users, "joao", "senha123", encoder);
         fake.sse("/api/files/big.log/stream", List.of());
         fake.respond("/api/files", 200, "[]");
         Server s = servers.save(new Server("a", fake.baseUrl(), "9", cipher.encrypt("tok")));

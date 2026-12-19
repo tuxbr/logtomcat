@@ -7,7 +7,8 @@ import br.isgh.logtomcat.server.Server;
 import br.isgh.logtomcat.server.ServerRepository;
 import br.isgh.logtomcat.server.TokenCipher;
 import br.isgh.logtomcat.user.AppUser;
-import br.isgh.logtomcat.user.Role;
+import br.isgh.logtomcat.support.Users;
+import br.isgh.logtomcat.profile.ProfileRepository;
 import br.isgh.logtomcat.user.UserRepository;
 import java.util.EnumSet;
 import java.util.List;
@@ -24,6 +25,7 @@ class ServerAccessServiceTest {
     @Autowired AccessGroupRepository groups;
     @Autowired ServerRepository servers;
     @Autowired UserRepository users;
+    @Autowired ProfileRepository profiles;
     @Autowired TokenCipher cipher;
     @Autowired PasswordEncoder encoder;
 
@@ -36,8 +38,8 @@ class ServerAccessServiceTest {
         groups.deleteAll();
         servers.deleteAll();
         users.deleteAll();
-        users.save(new AppUser("admin", encoder.encode("senha123"), Role.ADMIN));
-        leitor = users.save(new AppUser("leitor", encoder.encode("senha123"), Role.LEITOR));
+        Users.admin(users, profiles, "admin", "senha123", encoder);
+        leitor = Users.leitor(users, "leitor", "senha123", encoder);
         s1 = servers.save(new Server("s1", "http://s1", "9", cipher.encrypt("tok")));
         s2 = servers.save(new Server("s2", "http://s2", "9", cipher.encrypt("tok")));
     }

@@ -10,7 +10,7 @@ import br.isgh.logtomcat.server.TokenCipher;
 import br.isgh.logtomcat.support.FakeAgent;
 import br.isgh.logtomcat.support.Grants;
 import br.isgh.logtomcat.user.AppUser;
-import br.isgh.logtomcat.user.Role;
+import br.isgh.logtomcat.support.Users;
 import br.isgh.logtomcat.user.UserRepository;
 import java.io.InputStream;
 import java.net.CookieManager;
@@ -55,7 +55,7 @@ class LogProxyBusyTest {
         groups.deleteAll();
         servers.deleteAll();
         users.deleteAll();
-        joao = users.save(new AppUser("joao", encoder.encode("senha123"), Role.LEITOR));
+        joao = Users.leitor(users, "joao", "senha123", encoder);
         CookieManager jar = new CookieManager();
         HttpClient client = HttpClient.newBuilder().cookieHandler(jar).version(HttpClient.Version.HTTP_1_1).build();
         client.send(HttpRequest.newBuilder(URI.create(url("/api/auth/me"))).GET().build(),

@@ -4,6 +4,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import br.isgh.logtomcat.profile.Profile;
+import br.isgh.logtomcat.user.UserRepository;
+import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -27,15 +30,17 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/auth")
 public class AuthController {
     public record LoginRequest(@NotBlank String username, @NotBlank String password) {}
-    public record UserInfo(String username, String role) {}
+    public record UserInfo(String username, String role, List<String> profiles) {}
 
+    private final UserRepository users;
     private final AuthenticationManager authManager;
     private final SecurityContextRepository repository;
     private final CsrfTokenRepository csrfRepository;
     private final SecurityContextHolderStrategy holder = SecurityContextHolder.getContextHolderStrategy();
 
     public AuthController(AuthenticationManager authManager, SecurityContextRepository repository,
-                          CsrfTokenRepository csrfRepository) {
+                          CsrfTokenRepository csrfRepository, UserRepository users) {
+        this.users = users;
         this.csrfRepository = csrfRepository;
         this.authManager = authManager;
         this.repository = repository;
@@ -79,9 +84,12 @@ public class AuthController {
         return ResponseEntity.noContent().build();
     }
 
-    private static UserInfo toInfo(Authentication auth) {
+    private UserInfo toInfo(Authentication auth) {
         String role = auth.getAuthorities().stream().map(GrantedAuthority::getAuthority)
                 .filter(a -> a.startsWith("ROLE_")).map(a -> a.substring(5)).findFirst().orElse("");
-        return new UserInfo(auth.getName(), role);
+        List<String> profiles = users.findWithProfilesByUsername(auth.getName())
+                .map(u -> u.getProfiles().stream().map(Profile::getName).sorted().toList())
+                .orElse(List.of());
+        return new UserInfo(auth.getName(), role, profiles);
     }
 }

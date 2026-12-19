@@ -2,7 +2,6 @@ package br.isgh.logtomcat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import br.isgh.logtomcat.user.Role;
 import br.isgh.logtomcat.user.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,6 +17,16 @@ class FlywayMigrationTest {
     @Autowired UserRepository users;
 
     @Test
+    void v3CriaPerfilAdministradorEConverteAdmins() {
+        assertThat(jdbc.queryForList("select name from profile where system_profile = true", String.class))
+                .containsExactly("Administrador");
+        assertThat(jdbc.queryForObject(
+                "select count(*) from information_schema.columns where table_name = 'app_user' and column_name = 'role'",
+                Integer.class)).isZero();
+        assertThat(users.findWithProfilesByUsername("root")).get().satisfies(u -> assertThat(u.isAdmin()).isTrue());
+    }
+
+    @Test
     void migracoesRodaramNaSubidaECriaramOAdmin() {
         Integer applied = jdbc.queryForObject(
                 "select count(*) from \"flyway_schema_history\" where \"success\" = true", Integer.class);
@@ -27,9 +36,8 @@ class FlywayMigrationTest {
             assertThat(jdbc.queryForObject("select count(*) from " + table, Integer.class)).isNotNull();
         }
         assertThat(jdbc.queryForObject("select count(*) from access_group", Integer.class)).isZero();
-        assertThat(users.findAll()).singleElement().satisfies(u -> {
+        assertThat(users.findWithProfilesByUsername("root")).get().satisfies(u -> {
             assertThat(u.getUsername()).isEqualTo("root");
-            assertThat(u.getRole()).isEqualTo(Role.ADMIN);
         });
     }
 }
