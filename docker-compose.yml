@@ -16,8 +16,8 @@ services:
       # DB_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD}
     volumes:
       - logtomcat-data:/app/data
-    # Streams SSE abertos seguram o desligamento ate 10 s (timeout-per-shutdown-phase);
-    # 20 s evita o SIGKILL do Docker antes do fim do encerramento gracioso.
+    # Streams abertos sao encerrados no SIGTERM; o timeout de desligamento do Spring e 5 s.
+    # 20 s e so folga acima disso.
     stop_grace_period: 20s
     restart: unless-stopped
     # depends_on: [db]

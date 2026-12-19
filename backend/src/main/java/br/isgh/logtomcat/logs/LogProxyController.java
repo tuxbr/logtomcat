@@ -52,8 +52,10 @@ public class LogProxyController {
     private final ServerRepository servers;
     private final AgentClient agent;
     private final AuditService audit;
+    private final OpenStreams openStreams;
 
-    public LogProxyController(ServerRepository servers, AgentClient agent, AuditService audit) {
+    public LogProxyController(ServerRepository servers, AgentClient agent, AuditService audit, OpenStreams openStreams) {
+        this.openStreams = openStreams;
         this.servers = servers;
         this.agent = agent;
         this.audit = audit;
@@ -140,8 +142,9 @@ public class LogProxyController {
         InputStream in = r.body();
         if (status >= 200 && status < 300) {
             req.setAttribute(UPSTREAM_ATTR, in);
+            openStreams.register(in);
             return ResponseEntity.status(status).headers(successHeaders(kind, r))
-                    .body(copy(in, kind == Kind.DOWNLOAD, req, res));
+                    .body(copy(in, kind == Kind.DOWNLOAD, req, res, openStreams));
         }
         if (passThrough(status)) {
             byte[] body;
@@ -165,6 +168,7 @@ public class LogProxyController {
     public void busy(HttpServletRequest req, HttpServletResponse res) throws IOException {
         Object upstream = req.getAttribute(UPSTREAM_ATTR);
         if (upstream instanceof InputStream in) {
+            openStreams.unregister(in);
             closeQuietly(in);
         }
         if (res.isCommitted()) {
@@ -216,7 +220,8 @@ public class LogProxyController {
      * </ul>
      */
     private static StreamingResponseBody copy(InputStream in, boolean abortOnUpstreamFailure,
-                                              HttpServletRequest req, HttpServletResponse res) {
+                                              HttpServletRequest req, HttpServletResponse res,
+                                              OpenStreams openStreams) {
         // O Spring 7 entrega ao StreamingResponseBody um OutputStream cujo flush() nao faz nada; sem flush real cada
         // evento SSE ficaria preso no buffer do Tomcat. Por isso escreve-se direto no stream do servlet.
         return afterRequestThread(req, ignored -> {
@@ -244,6 +249,8 @@ public class LogProxyController {
                         return;
                     }
                 }
+            } finally {
+                openStreams.unregister(in);
             }
         });
     }

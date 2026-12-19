@@ -1,6 +1,6 @@
 spring:
   lifecycle:
-    timeout-per-shutdown-phase: 10s
+    timeout-per-shutdown-phase: 5s
   threads:
     virtual:
       enabled: true

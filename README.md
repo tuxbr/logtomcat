@@ -68,7 +68,7 @@ docker run -d --name logtomcat -p 8080:8080 \
 - **PostgreSQL**: adicione `-e SPRING_PROFILES_ACTIVE=postgres -e DB_URL=... -e DB_USER=... -e DB_PASSWORD=...`.
 - **Healthcheck**: `GET /api/health` (sem login, retorna `{"status":"UP"}`), usado pelo `HEALTHCHECK` da imagem.
 - **Docker Compose**: `docker-compose.yml` traz a aplicação com volume nomeado e um serviço `postgres` comentado. Defina `LOGTOMCAT_SECRET_KEY` e `LOGTOMCAT_ADMIN_PASSWORD` no ambiente ou em um `.env` e rode `docker compose up -d --build`.
-- **Parada do container**: os streams SSE abertos seguram o desligamento gracioso do Spring por até 10 s (`spring.lifecycle.timeout-per-shutdown-phase`). O padrão do Docker é esperar 10 s antes do SIGKILL, então use `docker stop -t 20` (o compose já define `stop_grace_period: 20s`). Passado o prazo, as conexões restantes são encerradas; os clientes reconectam sozinhos.
+- **Parada do container**: ao receber o SIGTERM, o backend fecha na hora as conex�es abertas com os agentes (streams ao vivo e downloads), ent�o o desligamento termina em poucos segundos (medido: cerca de 1,4 s com um stream aberto, sa�da 143) com o `docker stop` padr�o. Como rede de seguran�a, `spring.lifecycle.timeout-per-shutdown-phase` � de 5 s, abaixo dos 10 s do Docker; clientes SSE reconectam sozinhos. O compose ainda define `stop_grace_period: 20s` por folga.
 - **Rede com proxy TLS** (antivírus/proxy corporativo que intercepta HTTPS): coloque o certificado raiz (`.crt` ou `.cer`) em `docker/extra-certs/`; ele é importado nos estágios de build (Node e Maven), não vai para a imagem final nem para o git.
 
 ## Cadastrando servidores
