@@ -29,6 +29,16 @@ const ADMIN_ACTION_LABEL: Record<string, string> = {
   GROUP_SERVER_REMOVED: 'Servidor retirado',
   GROUP_USER_ADDED: 'Usuário incluído',
   GROUP_USER_REMOVED: 'Usuário retirado',
+  PROFILE_CREATED: 'Perfil criado',
+  PROFILE_DELETED: 'Perfil excluído',
+  PROFILE_RENAMED: 'Perfil renomeado',
+  USER_PROFILE_ADDED: 'Perfil concedido',
+  USER_PROFILE_REMOVED: 'Perfil retirado',
+  GROUP_PROFILE_ADDED: 'Perfil incluído',
+  GROUP_PROFILE_REMOVED: 'Perfil retirado do grupo',
+  SERVER_GRANT_ADDED: 'Acesso direto concedido',
+  SERVER_GRANT_REMOVED: 'Acesso direto retirado',
+  SERVER_GRANT_CHANGED: 'Acesso direto alterado',
 };
 
 @Component({
@@ -131,7 +141,7 @@ const ADMIN_ACTION_LABEL: Record<string, string> = {
         <td mat-cell *matCellDef="let e">{{ adminLabel(e.action) }}</td>
       </ng-container>
       <ng-container matColumnDef="targetName">
-        <th mat-header-cell *matHeaderCellDef>Grupo</th>
+        <th mat-header-cell *matHeaderCellDef>Alvo</th>
         <td mat-cell *matCellDef="let e">{{ e.targetName }}</td>
       </ng-container>
       <ng-container matColumnDef="details">

@@ -1,5 +1,7 @@
 # Acesso aos servidores por grupo — design
 
+> Evoluído por 2026-12-19-perfis-e-acesso-direto-design.md (perfis, Administrador como perfil, acesso direto). ADMIN/LEITOR dão lugar a perfis e os servidores ganham acesso direto.
+
 Data: 2026-12-19
 Substitui os não-objetivos "Permissões por servidor ou grupo" e "Todos os leitores veem todos os servidores" de
 `2026-12-18-painel-logs-tomcat-design.md`.

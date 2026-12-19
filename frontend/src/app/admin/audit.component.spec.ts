@@ -131,6 +131,33 @@ describe('AuditComponent', () => {
       expect(text).toContain('OUTRA');
     });
 
+    it('traduz ações de perfil e acesso direto', async () => {
+      const { fixture, el } = await setup();
+      await openTab(fixture, el);
+      const codes: Record<string, string> = {
+        PROFILE_CREATED: 'Perfil criado',
+        PROFILE_DELETED: 'Perfil excluído',
+        PROFILE_RENAMED: 'Perfil renomeado',
+        USER_PROFILE_ADDED: 'Perfil concedido',
+        USER_PROFILE_REMOVED: 'Perfil retirado',
+        GROUP_PROFILE_ADDED: 'Perfil incluído',
+        GROUP_PROFILE_REMOVED: 'Perfil retirado do grupo',
+        SERVER_GRANT_ADDED: 'Acesso direto concedido',
+        SERVER_GRANT_REMOVED: 'Acesso direto retirado',
+        SERVER_GRANT_CHANGED: 'Acesso direto alterado',
+      };
+      expectAdmin().flush({
+        content: Object.keys(codes).map((action, i) => ({
+          at: '2026-12-18T14:05:43Z', actor: 'admin', action, targetType: 'PROFILE', targetName: `alvo${i}`, details: null,
+        })),
+        totalElements: 10, page: 0, size: 50,
+      });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const cells = Array.from(el.querySelectorAll('tr.mat-mdc-row')).map((r) => r.querySelectorAll('td')[2].textContent!.trim());
+      expect(cells).toEqual(Object.values(codes));
+    });
+
     it('filtra por quem fez', async () => {
       const { fixture, c, el } = await setup();
       await openTab(fixture, el);

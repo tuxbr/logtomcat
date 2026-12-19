@@ -88,21 +88,32 @@ Restrinja o acesso ao agente por IP (somente o backend) conforme descrito em [ag
 
 ## Grupos e permissões
 
-O acesso aos servidores é dado por **grupos**. Um grupo reúne servidores e ações; o admin gerencia os grupos e seus membros na tela "Grupos".
+O acesso aos servidores vem de **perfis**, **grupos** e **acesso direto**. O admin gerencia tudo nas telas "Perfis", "Grupos", "Usuários" e "Servidores".
 
-- **Ver** (listar arquivos e ver as últimas linhas) está sempre incluído em qualquer grupo.
-- As ações opcionais, que o admin liga ou desliga por grupo, são **Buscar** (filtro e busca), **Ao vivo** (acompanhamento em tempo real) e **Baixar** (download).
-- A permissão de um usuário é a **união** de todos os grupos a que ele pertence.
-- O **ADMIN** vê e faz tudo, independentemente de grupos.
-- Um **LEITOR** sem grupo não vê nenhum servidor.
-- Remover um usuário de um grupo, tirar um servidor ou uma ação de um grupo, ou excluir um servidor encerra na hora os streams ao vivo e os downloads abertos que dependiam dessa permissão.
-- Todas as mudanças em grupos ficam registradas em Auditoria, na aba "Administração".
+- Um **perfil** é um papel nomeado que o admin dá a um usuário. Um usuário pode ter vários perfis.
+- Um **grupo** reúne servidores, usuários e perfis, e define as ações liberadas nesses servidores.
+- O **acesso direto** é dado na tela do servidor, a um usuário ou a um perfil, sem passar por grupo.
+- **Ver** (listar arquivos e ver as últimas linhas) está sempre incluído em qualquer fonte de acesso.
+- As ações opcionais, que o admin liga ou desliga, são **Buscar** (filtro e busca), **Ao vivo** (acompanhamento em tempo real) e **Baixar** (download).
+
+O acesso de um usuário a um servidor é a **soma** de quatro fontes:
+
+1. grupos de que ele é membro direto;
+2. grupos que incluem algum perfil dele;
+3. acessos diretos ao próprio usuário, na tela do servidor;
+4. acessos diretos a algum perfil dele, na tela do servidor.
+
+Um usuário sem nenhuma dessas fontes para um servidor não o vê.
+
+Remover um usuário ou perfil de um grupo, tirar um servidor ou uma ação de um grupo, retirar ou reduzir um acesso direto, trocar os perfis de um usuário, desativar um usuário ou excluir um perfil ou servidor encerra na hora os streams ao vivo e os downloads abertos que dependiam dessa permissão.
+
+Todas as mudanças em perfis, grupos e acessos diretos ficam registradas em Auditoria, na aba "Administração".
 
 > **Atenção ao atualizar:** depois do deploy desta versão, os LEITORes atuais ficam **sem acesso** até o admin criar os grupos e incluí-los. A migração V2 cria as tabelas de grupos vazias; nada é concedido automaticamente.
 
 ## Perfis
 
-- **ADMIN**: gerencia usuários, servidores e grupos e vê a auditoria.
-- **LEITOR**: consulta logs dos servidores liberados pelos seus grupos.
+- **Administrador**: perfil do sistema. Quem o tem gerencia usuários, perfis, servidores e grupos, vê a auditoria e vê todos os servidores com todas as ações, sem depender de grupos nem de acesso direto. Ele não pode ser excluído nem renomeado, nem incluído em grupos ou em acessos diretos. A aplicação sempre mantém pelo menos um administrador ativo.
+- **Demais perfis**: criados pelo admin, sem poder administrativo. Só dão o acesso concedido a eles por grupos ou por acesso direto.
 
-Todo acesso a logs (listar, tail, busca, stream, download) é registrado na auditoria.
+Todo acesso permitido a logs (listar, tail, busca, stream, download) é registrado na auditoria.
