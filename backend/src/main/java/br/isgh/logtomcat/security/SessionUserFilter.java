@@ -7,13 +7,20 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.Set;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/** Revalida a cada requisicao o usuario da sessao: inativado, removido ou com perfil Administrador alterado perde o acesso na hora. */
+/**
+ * Revalida a cada requisicao o usuario da sessao: inativado, removido ou com perfil Administrador alterado perde o acesso
+ * na hora. Usuario marcado para trocar a senha so alcanca, na API, o proprio usuario, o logout e a troca de senha.
+ */
 public class SessionUserFilter extends OncePerRequestFilter {
+    private static final Set<String> ALLOWED_WHILE_PASSWORD_CHANGE =
+            Set.of("/api/auth/me", "/api/auth/logout", "/api/auth/password", "/api/health");
+
     private final UserRepository users;
 
     public SessionUserFilter(UserRepository users) {
@@ -40,6 +47,13 @@ public class SessionUserFilter extends OncePerRequestFilter {
                 }
                 SecurityContextHolder.clearContext();
                 response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                return;
+            }
+            String uri = request.getRequestURI();
+            if (u.isMustChangePassword() && uri.startsWith("/api/") && !ALLOWED_WHILE_PASSWORD_CHANGE.contains(uri)) {
+                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                response.setContentType("application/json");
+                response.getWriter().write("{\"error\":\"PASSWORD_CHANGE_REQUIRED\"}");
                 return;
             }
         }
