@@ -1,5 +1,6 @@
 package br.isgh.logtomcat.group;
 
+import br.isgh.logtomcat.profile.Profile;
 import br.isgh.logtomcat.server.Server;
 import br.isgh.logtomcat.user.AppUser;
 import jakarta.persistence.*;
@@ -34,6 +35,11 @@ public class AccessGroup {
             inverseJoinColumns = @JoinColumn(name = "user_id"))
     private Set<AppUser> users = new HashSet<>();
 
+    @ManyToMany
+    @JoinTable(name = "access_group_profile", joinColumns = @JoinColumn(name = "group_id"),
+            inverseJoinColumns = @JoinColumn(name = "profile_id"))
+    private Set<Profile> profiles = new HashSet<>();
+
     protected AccessGroup() {}
 
     public AccessGroup(String name, String description) {
@@ -49,4 +55,5 @@ public class AccessGroup {
     public Set<ServerAction> getActions() { return actions; }
     public Set<Server> getServers() { return servers; }
     public Set<AppUser> getUsers() { return users; }
+    public Set<Profile> getProfiles() { return profiles; }
 }

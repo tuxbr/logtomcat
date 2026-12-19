@@ -1,5 +1,6 @@
 package br.isgh.logtomcat.group;
 
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -12,8 +13,10 @@ public interface AccessGroupRepository extends JpaRepository<AccessGroup, Long> 
     boolean existsByNameIgnoreCaseAndIdNot(String name, Long id);
 
     @EntityGraph(attributePaths = {"servers", "actions"})
-    @Query("select distinct g from AccessGroup g join g.users u where u.username = :username")
-    List<AccessGroup> findByMember(@Param("username") String username);
+    @Query("select distinct g from AccessGroup g left join g.users u left join g.profiles p "
+            + "where u.username = :username or p.id in :profileIds")
+    List<AccessGroup> findByMemberOrProfiles(@Param("username") String username,
+                                             @Param("profileIds") Collection<Long> profileIds);
 
     @EntityGraph(attributePaths = {"servers", "actions", "users"})
     List<AccessGroup> findAllByOrderByNameAsc();
