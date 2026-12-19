@@ -24,6 +24,7 @@ class AuditControllerTest {
     @Autowired MockMvc mvc;
     @Autowired UserRepository users;
     @Autowired AuditRepository audits;
+    @Autowired AdminAuditRepository adminAudits;
     @Autowired PasswordEncoder encoder;
 
     MockHttpSession admin;
@@ -32,6 +33,7 @@ class AuditControllerTest {
     @BeforeEach
     void seed() throws Exception {
         audits.deleteAll();
+        adminAudits.deleteAll();
         users.deleteAll();
         users.save(new AppUser("admin", encoder.encode("senha123"), Role.ADMIN));
         users.save(new AppUser("leitor", encoder.encode("senha123"), Role.LEITOR));
@@ -89,5 +91,28 @@ class AuditControllerTest {
     @Test
     void leitorRecebe403() throws Exception {
         mvc.perform(get("/api/audit").session(leitor)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void auditoriaAdminPaginaEFiltraPorActor() throws Exception {
+        LocalDateTime base = LocalDateTime.of(2026, 12, 18, 10, 0, 0);
+        adminAudits.save(new AdminAuditEvent(base, "admin", "GROUP_CREATED", "GROUP", "Infra", null));
+        adminAudits.save(new AdminAuditEvent(base.plusMinutes(1), "outro", "GROUP_DELETED", "GROUP", "Infra", null));
+        adminAudits.save(new AdminAuditEvent(base.plusMinutes(2), "admin", "GROUP_USER_ADDED", "GROUP", "Infra", "joao"));
+
+        mvc.perform(get("/api/audit/admin").param("actor", "admin").session(admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(50))
+                .andExpect(jsonPath("$.content[0].action").value("GROUP_USER_ADDED"))
+                .andExpect(jsonPath("$.content[0].at").value("2026-12-18T10:02:00Z"))
+                .andExpect(jsonPath("$.content[0].details").value("joao"))
+                .andExpect(jsonPath("$.content[0].targetType").value("GROUP"))
+                .andExpect(jsonPath("$.content[1].action").value("GROUP_CREATED"));
+        mvc.perform(get("/api/audit/admin").param("page", "1").param("size", "2").session(admin))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.content.length()").value(1));
+        mvc.perform(get("/api/audit/admin").session(leitor)).andExpect(status().isForbidden());
     }
 }

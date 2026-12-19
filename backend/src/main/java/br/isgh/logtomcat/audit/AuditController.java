@@ -18,10 +18,35 @@ public class AuditController {
     public record EventView(String at, String username, String serverName, String file, String action) {}
     public record PageView(List<EventView> content, long totalElements, int page, int size) {}
 
-    private final AuditRepository repo;
+    public record AdminEventView(String at, String actor, String action, String targetType, String targetName,
+                                 String details) {}
+    public record AdminPageView(List<AdminEventView> content, long totalElements, int page, int size) {}
 
-    public AuditController(AuditRepository repo) {
+    private final AuditRepository repo;
+    private final AdminAuditRepository adminRepo;
+
+    public AuditController(AuditRepository repo, AdminAuditRepository adminRepo) {
         this.repo = repo;
+        this.adminRepo = adminRepo;
+    }
+
+    @GetMapping("/admin")
+    public AdminPageView listAdmin(@RequestParam(required = false) String actor,
+                                   @RequestParam(defaultValue = "0") int page,
+                                   @RequestParam(defaultValue = "50") int size) {
+        int p = Math.max(page, 0);
+        int sz = Math.min(Math.max(size, 1), 200);
+        List<Specification<AdminAuditEvent>> filters = new ArrayList<>();
+        if (actor != null && !actor.isEmpty()) {
+            filters.add((root, q, cb) -> cb.equal(root.get("actor"), actor));
+        }
+        Page<AdminAuditEvent> result = adminRepo.findAll(Specification.allOf(filters),
+                PageRequest.of(p, sz, Sort.by(Sort.Order.desc("at"), Sort.Order.desc("id"))));
+        List<AdminEventView> content = result.getContent().stream()
+                .map(e -> new AdminEventView(e.getAt().toInstant(ZoneOffset.UTC).toString(), e.getActor(),
+                        e.getAction(), e.getTargetType(), e.getTargetName(), e.getDetails()))
+                .toList();
+        return new AdminPageView(content, result.getTotalElements(), p, sz);
     }
 
     @GetMapping

@@ -35,6 +35,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
  */
 @Component
 public class OpenStreams implements DisposableBean {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(OpenStreams.class);
 
     /** Conexao registrada; {@link #reading()} e {@link #idle()} marcam a espera por bytes do agente. */
     public static final class Upstream {
@@ -121,14 +122,20 @@ public class OpenStreams implements DisposableBean {
     @TransactionalEventListener(fallbackExecution = true)
     void onGroupAccessChanged(GroupAccessChangedEvent event) {
         for (String username : event.usernames()) {
-            UserAccess granted = access.forUser(username);
-            open.values().removeIf(u -> {
-                if (!u.username.equals(username) || granted.can(u.serverId, u.action)) {
-                    return false;
-                }
-                closeQuietly(u.in);
-                return true;
-            });
+            try {
+                UserAccess granted = access.forUser(username);
+                open.values().removeIf(u -> {
+                    if (!u.username.equals(username) || granted.can(u.serverId, u.action)) {
+                        return false;
+                    }
+                    closeQuietly(u.in);
+                    return true;
+                });
+            } catch (RuntimeException e) {
+                // nao da para saber o acesso atual: fecha tudo do usuario e segue com os demais
+                log.warn("Falha ao reavaliar o acesso de {}; conexoes fechadas", username, e);
+                closeUser(username);
+            }
         }
     }
 

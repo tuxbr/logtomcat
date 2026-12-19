@@ -1,0 +1,44 @@
+package br.isgh.logtomcat.audit;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+/** Grava as acoes administrativas; participa da transacao de quem chama, entao some junto com um rollback. */
+@Service
+public class AdminAuditService {
+    public static final String GROUP = "GROUP";
+    public static final String GROUP_CREATED = "GROUP_CREATED";
+    public static final String GROUP_DELETED = "GROUP_DELETED";
+    public static final String GROUP_RENAMED = "GROUP_RENAMED";
+    public static final String GROUP_ACTION_ADDED = "GROUP_ACTION_ADDED";
+    public static final String GROUP_ACTION_REMOVED = "GROUP_ACTION_REMOVED";
+    public static final String GROUP_SERVER_ADDED = "GROUP_SERVER_ADDED";
+    public static final String GROUP_SERVER_REMOVED = "GROUP_SERVER_REMOVED";
+    public static final String GROUP_USER_ADDED = "GROUP_USER_ADDED";
+    public static final String GROUP_USER_REMOVED = "GROUP_USER_REMOVED";
+
+    private static final int MAX_DETAILS = 1000;
+
+    private final AdminAuditRepository repo;
+    private final Clock clock;
+
+    @Autowired
+    public AdminAuditService(AdminAuditRepository repo) {
+        this(repo, Clock.systemUTC());
+    }
+
+    AdminAuditService(AdminAuditRepository repo, Clock clock) {
+        this.repo = repo;
+        this.clock = clock;
+    }
+
+    /** O instante e gravado em UTC; details (pode ser nulo) e cortado em 1000 caracteres. */
+    public void record(String actor, String action, String targetType, String targetName, String details) {
+        String d = details != null && details.length() > MAX_DETAILS ? details.substring(0, MAX_DETAILS) : details;
+        repo.save(new AdminAuditEvent(LocalDateTime.now(clock.withZone(ZoneOffset.UTC)), actor, action, targetType,
+                targetName, d));
+    }
+}

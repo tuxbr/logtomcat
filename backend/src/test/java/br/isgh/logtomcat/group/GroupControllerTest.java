@@ -1,0 +1,211 @@
+package br.isgh.logtomcat.group;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import br.isgh.logtomcat.audit.AdminAuditEvent;
+import br.isgh.logtomcat.audit.AdminAuditRepository;
+import br.isgh.logtomcat.server.Server;
+import br.isgh.logtomcat.server.ServerRepository;
+import br.isgh.logtomcat.server.TokenCipher;
+import br.isgh.logtomcat.support.Http;
+import br.isgh.logtomcat.user.AppUser;
+import br.isgh.logtomcat.user.Role;
+import br.isgh.logtomcat.user.UserRepository;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@RecordApplicationEvents
+class GroupControllerTest {
+    @Autowired MockMvc mvc;
+    @Autowired UserRepository users;
+    @Autowired ServerRepository servers;
+    @Autowired AccessGroupRepository groups;
+    @Autowired AdminAuditRepository audits;
+    @Autowired ServerAccessService access;
+    @Autowired TokenCipher cipher;
+    @Autowired PasswordEncoder encoder;
+    @Autowired ApplicationEvents events;
+
+    MockHttpSession admin;
+    MockHttpSession leitor;
+    AppUser joao;
+    AppUser maria;
+    Server s1;
+    Server s2;
+
+    @BeforeEach
+    void seed() throws Exception {
+        audits.deleteAll();
+        groups.deleteAll();
+        servers.deleteAll();
+        users.deleteAll();
+        users.save(new AppUser("admin", encoder.encode("senha123"), Role.ADMIN));
+        users.save(new AppUser("leitor", encoder.encode("senha123"), Role.LEITOR));
+        joao = users.save(new AppUser("joao", encoder.encode("senha123"), Role.LEITOR));
+        maria = users.save(new AppUser("maria", encoder.encode("senha123"), Role.LEITOR));
+        s1 = servers.save(new Server("s1", "http://127.0.0.1:1", "9", cipher.encrypt("tok")));
+        s2 = servers.save(new Server("s2", "http://127.0.0.1:1", "9", cipher.encrypt("tok")));
+        admin = Http.login(mvc, "admin", "senha123");
+        leitor = Http.login(mvc, "leitor", "senha123");
+    }
+
+    private String body(String name, String actions, List<Long> serverIds, List<Long> userIds) {
+        return "{\"name\":\"" + name + "\",\"actions\":" + actions + ",\"serverIds\":" + serverIds
+                + ",\"userIds\":" + userIds + "}";
+    }
+
+    private ResultActions send(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder b,
+                               String json) throws Exception {
+        return mvc.perform(Http.csrf(b).session(admin).contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    private long create(String name, String actions, List<Long> serverIds, List<Long> userIds) throws Exception {
+        String res = send(post("/api/groups"), body(name, actions, serverIds, userIds))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return ((Number) com.jayway.jsonpath.JsonPath.read(res, "$.id")).longValue();
+    }
+
+    private List<AdminAuditEvent> audit() {
+        return audits.findAll().stream().sorted(Comparator.comparing(AdminAuditEvent::getId)).toList();
+    }
+
+    private List<String> auditPairs() {
+        return audit().stream().map(e -> e.getAction() + (e.getDetails() == null ? "" : " " + e.getDetails())).toList();
+    }
+
+    @Test
+    void leitorNaoAcessaApiDeGrupos() throws Exception {
+        mvc.perform(get("/api/groups").session(leitor)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void criaGrupoEGravaAuditoria() throws Exception {
+        send(post("/api/groups"), body(" Infra ", "[\"SEARCH\"]", List.of(s1.getId()), List.of(joao.getId())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("Infra"))
+                .andExpect(jsonPath("$.actions[0]").value("SEARCH"))
+                .andExpect(jsonPath("$.servers[0].name").value("s1"))
+                .andExpect(jsonPath("$.users[0].name").value("joao"));
+        assertThat(auditPairs()).containsExactly("GROUP_CREATED", "GROUP_ACTION_ADDED SEARCH",
+                "GROUP_SERVER_ADDED s1", "GROUP_USER_ADDED joao");
+        assertThat(audit()).allSatisfy(e -> {
+            assertThat(e.getActor()).isEqualTo("admin");
+            assertThat(e.getTargetName()).isEqualTo("Infra");
+            assertThat(e.getTargetType()).isEqualTo("GROUP");
+        });
+        mvc.perform(get("/api/groups").session(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].name").value("Infra"))
+                .andExpect(jsonPath("$[0].users[0].name").value("joao"));
+    }
+
+    @Test
+    void nomeRepetidoIgnorandoCaixaEEspacos() throws Exception {
+        create("Infra", "[\"SEARCH\"]", List.of(), List.of());
+        send(post("/api/groups"), body(" infra ", "[\"SEARCH\"]", List.of(), List.of()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("GROUP_NAME_TAKEN"));
+    }
+
+    @Test
+    void idsRepetidosEListasVazias() throws Exception {
+        send(post("/api/groups"), body("A", "[\"SEARCH\"]", List.of(s1.getId(), s1.getId()), List.of()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.servers.length()").value(1));
+        assertThat(auditPairs().stream().filter(a -> a.startsWith("GROUP_SERVER_ADDED"))).hasSize(1);
+        send(post("/api/groups"), body("B", "[]", List.of(), List.of())).andExpect(status().isCreated());
+    }
+
+    @Test
+    void rejeitaVIEWEIdsInexistentes() throws Exception {
+        send(post("/api/groups"), body("A", "[\"VIEW\"]", List.of(), List.of()))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_ACTION"));
+        send(post("/api/groups"), body("A", "[\"SEARCH\"]", List.of(999L), List.of()))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("UNKNOWN_SERVER"));
+        send(post("/api/groups"), body("A", "[\"SEARCH\"]", List.of(), List.of(999L)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("UNKNOWN_USER"));
+        send(post("/api/groups"), "{\"name\":\"\",\"actions\":[],\"serverIds\":[],\"userIds\":[]}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("VALIDATION"));
+        assertThat(groups.count()).isZero();
+        assertThat(audits.count()).isZero();
+    }
+
+    @Test
+    void putGeraUmEventoPorDiferenca() throws Exception {
+        long id = create("Infra", "[\"SEARCH\"]", List.of(s1.getId()), List.of(joao.getId()));
+        audits.deleteAll();
+        send(put("/api/groups/" + id), body("Infra", "[\"STREAM\"]", List.of(s1.getId(), s2.getId()),
+                List.of(maria.getId()))).andExpect(status().isOk());
+        assertThat(auditPairs()).containsExactlyInAnyOrder("GROUP_ACTION_REMOVED SEARCH",
+                "GROUP_ACTION_ADDED STREAM", "GROUP_SERVER_ADDED s2", "GROUP_USER_REMOVED joao",
+                "GROUP_USER_ADDED maria");
+    }
+
+    @Test
+    void renomearGravaAntigoENovo() throws Exception {
+        long id = create("Infra", "[\"SEARCH\"]", List.of(), List.of());
+        audits.deleteAll();
+        send(put("/api/groups/" + id), body("Infra2", "[\"SEARCH\"]", List.of(), List.of()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Infra2"));
+        assertThat(audit()).hasSize(1);
+        assertThat(audit().get(0).getAction()).isEqualTo("GROUP_RENAMED");
+        assertThat(audit().get(0).getDetails()).isEqualTo("Infra \u2192 Infra2");
+        assertThat(audit().get(0).getTargetName()).isEqualTo("Infra2");
+    }
+
+    @Test
+    void renomearParaNomeDeOutroGrupoRetorna409() throws Exception {
+        create("A", "[]", List.of(), List.of());
+        long id = create("B", "[]", List.of(), List.of());
+        send(put("/api/groups/" + id), body("a", "[]", List.of(), List.of()))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("GROUP_NAME_TAKEN"));
+        send(put("/api/groups/99999"), body("Z", "[]", List.of(), List.of())).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void excluirGravaEventoEApagaVinculos() throws Exception {
+        long id = create("Infra", "[\"SEARCH\"]", List.of(s1.getId()), List.of(joao.getId()));
+        assertThat(access.forUser("joao").canSee(s1.getId())).isTrue();
+        audits.deleteAll();
+        mvc.perform(Http.csrf(delete("/api/groups/" + id)).session(admin)).andExpect(status().isNoContent());
+        assertThat(auditPairs()).containsExactly("GROUP_DELETED");
+        assertThat(audit().get(0).getTargetName()).isEqualTo("Infra");
+        assertThat(access.forUser("joao").grants()).isEmpty();
+        mvc.perform(Http.csrf(delete("/api/groups/" + id)).session(admin)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void putPublicaEventoComAfetados() throws Exception {
+        long id = create("Infra", "[\"SEARCH\"]", List.of(s1.getId()), List.of(joao.getId()));
+        events.clear();
+        send(put("/api/groups/" + id), body("Infra", "[\"SEARCH\"]", List.of(s1.getId()), List.of()))
+                .andExpect(status().isOk());
+        assertThat(events.stream(GroupAccessChangedEvent.class).toList())
+                .containsExactly(new GroupAccessChangedEvent(Set.of("joao")));
+
+        events.clear();
+        send(put("/api/groups/" + id), body("Infra", "[\"SEARCH\"]", List.of(s1.getId(), s2.getId()), List.of()))
+                .andExpect(status().isOk());
+        assertThat(events.stream(GroupAccessChangedEvent.class).toList()).isEmpty();
+    }
+}

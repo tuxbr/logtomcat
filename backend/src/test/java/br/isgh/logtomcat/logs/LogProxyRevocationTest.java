@@ -225,4 +225,18 @@ class LogProxyRevocationTest {
         doJoao.get(5, TimeUnit.SECONDS);
         daMaria.get(5, TimeUnit.SECONDS);
     }
+
+    @Test
+    void removerDoGrupoViaApiFechaStreamAberto() throws Exception {
+        groups.deleteAll();
+        AccessGroup g = Grants.grant(groups, "g", ServerAction.GRANTABLE, List.of(server), List.of(joao, maria));
+        CompletableFuture<Void> stream = drain(openStream(login("joao")));
+        Thread.sleep(200);
+        assertThat(stream).isNotDone();
+
+        admin(login("admin"), "PUT", "/api/groups/" + g.getId(), "{\"name\":\"g\",\"actions\":[\"SEARCH\",\"STREAM\",\"DOWNLOAD\"],"
+                + "\"serverIds\":[" + server.getId() + "],\"userIds\":[" + maria.getId() + "]}");
+
+        stream.get(5, TimeUnit.SECONDS);
+    }
 }
