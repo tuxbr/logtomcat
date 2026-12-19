@@ -68,9 +68,7 @@ public class UserController {
         if (u == null) {
             return ResponseEntity.notFound().build();
         }
-        u.setPasswordHash(encoder.encode(body.password()));
-        u.setMustChangePassword(Boolean.TRUE.equals(body.mustChangePassword()));
-        users.save(u);
+        users.updatePassword(id, encoder.encode(body.password()), Boolean.TRUE.equals(body.mustChangePassword()), null);
         events.publishEvent(new UserAccessChangedEvent(u.getUsername()));
         return ResponseEntity.noContent().build();
     }

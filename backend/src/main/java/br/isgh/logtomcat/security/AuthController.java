@@ -7,10 +7,12 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import br.isgh.logtomcat.user.AppUser;
+import br.isgh.logtomcat.user.UserAccessChangedEvent;
 import br.isgh.logtomcat.profile.Profile;
 import br.isgh.logtomcat.user.UserRepository;
 import java.util.List;
 import java.util.Map;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -43,12 +45,15 @@ public class AuthController {
     private final SecurityContextRepository repository;
     private final CsrfTokenRepository csrfRepository;
     private final PasswordEncoder encoder;
+    private final ApplicationEventPublisher events;
     private final SecurityContextHolderStrategy holder = SecurityContextHolder.getContextHolderStrategy();
 
     public AuthController(AuthenticationManager authManager, SecurityContextRepository repository,
-                          CsrfTokenRepository csrfRepository, UserRepository users, PasswordEncoder encoder) {
+                          CsrfTokenRepository csrfRepository, UserRepository users, PasswordEncoder encoder,
+                          ApplicationEventPublisher events) {
         this.users = users;
         this.encoder = encoder;
+        this.events = events;
         this.csrfRepository = csrfRepository;
         this.authManager = authManager;
         this.repository = repository;
@@ -98,9 +103,10 @@ public class AuthController {
         if (encoder.matches(body.newPassword(), u.getPasswordHash())) {
             return ResponseEntity.badRequest().body(Map.of("error", "SAME_PASSWORD"));
         }
-        u.setPasswordHash(encoder.encode(body.newPassword()));
-        u.setMustChangePassword(false);
-        users.save(u);
+        if (users.updatePassword(u.getId(), encoder.encode(body.newPassword()), false, u.getPasswordHash()) == 0) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", "PASSWORD_CHANGED"));
+        }
+        events.publishEvent(new UserAccessChangedEvent(u.getUsername()));
         return ResponseEntity.noContent().build();
     }
 

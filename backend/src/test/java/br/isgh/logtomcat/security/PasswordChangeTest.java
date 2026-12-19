@@ -11,6 +11,7 @@ import br.isgh.logtomcat.profile.ProfileRepository;
 import br.isgh.logtomcat.support.Http;
 import br.isgh.logtomcat.support.Users;
 import br.isgh.logtomcat.user.AppUser;
+import br.isgh.logtomcat.user.UserAccessChangedEvent;
 import br.isgh.logtomcat.user.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,13 +24,17 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 @SpringBootTest
 @AutoConfigureMockMvc
 @ExtendWith(OutputCaptureExtension.class)
+@RecordApplicationEvents
 class PasswordChangeTest {
+    @Autowired ApplicationEvents events;
     @Autowired MockMvc mvc;
     @Autowired UserRepository users;
     @Autowired ProfileRepository profiles;
@@ -90,6 +95,20 @@ class PasswordChangeTest {
         MockHttpSession admin = Http.login(mvc, "admin", "senha123");
         change(admin, "senha123", "outrasenha1").andExpect(status().isNoContent());
         assertThat(encoder.matches("outrasenha1", users.findByUsername("admin").orElseThrow().getPasswordHash())).isTrue();
+    }
+
+    @Test
+    void trocaFechaStreamsDoUsuario() throws Exception {
+        MockHttpSession admin = Http.login(mvc, "admin", "senha123");
+        change(admin, "senha123", "outrasenha1").andExpect(status().isNoContent());
+        assertThat(events.stream(UserAccessChangedEvent.class).map(UserAccessChangedEvent::username))
+                .containsExactly("admin");
+    }
+
+    @Test
+    void marcadoPodeSair() throws Exception {
+        MockHttpSession ana = Http.login(mvc, "ana", "senha123");
+        mvc.perform(csrf(post("/api/auth/logout")).session(ana)).andExpect(status().isNoContent());
     }
 
     @Test

@@ -5,8 +5,10 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface UserRepository extends JpaRepository<AppUser, Long> {
     @Override
@@ -29,4 +31,15 @@ public interface UserRepository extends JpaRepository<AppUser, Long> {
 
     @Query("select count(u) from AppUser u join u.profiles p where p.systemProfile = true and u.active = true")
     long countActiveAdmins();
+
+    /**
+     * Grava so a senha e a marca de troca, sem regravar o resto da linha: uma desativacao ou mudanca de perfil feita
+     * enquanto o bcrypt rodava nao e desfeita. Com {@code expectedHash}, so grava se a senha nao mudou nesse meio tempo.
+     */
+    @Modifying(clearAutomatically = true)
+    @Transactional
+    @Query("update AppUser u set u.passwordHash = :hash, u.mustChangePassword = :mustChange where u.id = :id"
+            + " and (:expectedHash is null or u.passwordHash = :expectedHash)")
+    int updatePassword(@Param("id") Long id, @Param("hash") String hash, @Param("mustChange") boolean mustChange,
+                       @Param("expectedHash") String expectedHash);
 }
