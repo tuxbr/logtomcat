@@ -102,7 +102,7 @@ O acesso aos servidores é dado por **grupos**. Um grupo reúne servidores e aç
 
 ## Perfis
 
-- **ADMIN**: gerencia usuários e servidores e vê a auditoria.
-- **LEITOR**: consulta logs dos servidores cadastrados.
+- **ADMIN**: gerencia usuários, servidores e grupos e vê a auditoria.
+- **LEITOR**: consulta logs dos servidores liberados pelos seus grupos.
 
 Todo acesso a logs (listar, tail, busca, stream, download) é registrado na auditoria.
