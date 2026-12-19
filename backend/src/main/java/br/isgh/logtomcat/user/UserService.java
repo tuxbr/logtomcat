@@ -60,8 +60,12 @@ public class UserService {
 
     public UserController.UserView update(Long id, UserController.UpdateRequest req, String actor) {
         boolean mayRemoveAdmin = req.profileIds() != null || Boolean.FALSE.equals(req.active());
-        // Antes de carregar o usuario: assim ele e o resto da leitura ja vem do estado mais novo, depois de esperar a trava.
-        List<AppUser> lockedAdmins = mayRemoveAdmin ? users.lockActiveAdmins() : List.of();
+        // Mutex na linha do perfil de sistema, antes de ler qualquer coisa: o fato decisivo (o vinculo user_profile) nao
+        // e uma linha de app_user, entao travar os usuarios nao serializaria no PostgreSQL. Depois da espera, as
+        // consultas seguintes (READ COMMITTED) ja veem o que a outra transacao gravou.
+        if (mayRemoveAdmin) {
+            profiles.lockSystemProfile();
+        }
 
         AppUser u = users.findWithProfilesById(id).orElseThrow(() -> new UserException("NOT_FOUND", HttpStatus.NOT_FOUND));
         Set<Profile> chosen = req.profileIds() == null ? null : resolve(req.profileIds());
@@ -70,8 +74,7 @@ public class UserService {
         if (u.getUsername().equals(actor) && (deactivates || losesSystem)) {
             throw new UserException("CANNOT_CHANGE_SELF", HttpStatus.BAD_REQUEST);
         }
-        boolean activeAdmin = lockedAdmins.stream().anyMatch(a -> a.getId().equals(id));
-        if (activeAdmin && (deactivates || losesSystem) && lockedAdmins.size() <= 1) {
+        if (u.isActive() && u.isAdmin() && (deactivates || losesSystem) && users.countActiveAdmins() <= 1) {
             throw new UserException("LAST_ADMIN", HttpStatus.CONFLICT);
         }
 

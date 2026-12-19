@@ -250,6 +250,8 @@ class UserControllerTest {
                 .content("{\"active\":true}")).andExpect(status().isOk());
     }
 
+    // O H2 nao reproduz o comportamento de snapshot do PostgreSQL; o que serializa as duas chamadas e o mutex na
+    // linha do perfil de sistema (ProfileRepository.lockSystemProfile).
     @Test
     void doisAdminsRemovendoUmAoOutroMantemUm() throws Exception {
         users.deleteAll();

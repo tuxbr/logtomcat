@@ -50,6 +50,14 @@ class LogProxyRevocationTest {
     @Autowired PasswordEncoder encoder;
     @Autowired ApplicationEventPublisher events;
 
+    static final java.util.List<Set<String>> GROUP_EVENTS = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    @org.springframework.boot.test.context.TestConfiguration
+    static class Recorder {
+        @org.springframework.context.event.EventListener
+        void on(GroupAccessChangedEvent e) { GROUP_EVENTS.add(e.usernames()); }
+    }
+
     FakeAgent fake = new FakeAgent();
     AppUser joao;
     AppUser maria;
@@ -290,13 +298,17 @@ class LogProxyRevocationTest {
         users.save(joao);
         Grants.profileGroup(groups, "gdev", ServerAction.GRANTABLE, List.of(server), List.of(dev));
         InputStream in = openStream(login("joao"));
-        CompletableFuture<Void> stream = drain(in);
-        Thread.sleep(200);
+        GROUP_EVENTS.clear();
 
         admin(login("admin"), "PUT", "/api/users/" + joao.getId(), "{\"profileIds\":[" + dev.getId() + "]}");
 
-        Thread.sleep(500);
-        assertThat(stream).as("dev ainda libera o servidor").isNotDone();
+        assertThat(GROUP_EVENTS).as("revogacao foi reavaliada").anyMatch(u -> u.contains("joao"));
+        Thread.sleep(300);
+        // o agente falso manda ping a cada 50 ms: com o stream aberto, chegam mais bytes
+        int next = CompletableFuture.supplyAsync(() -> {
+            try { return in.read(); } catch (java.io.IOException e) { return -1; }
+        }).get(5, TimeUnit.SECONDS);
+        assertThat(next).as("stream segue aberto e com dados").isNotEqualTo(-1);
         in.close();
     }
 }
