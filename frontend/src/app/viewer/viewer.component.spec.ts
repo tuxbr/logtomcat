@@ -484,5 +484,43 @@ describe('ViewerComponent', () => {
       expect(el.textContent).toContain('Você não tem mais permissão para esta ação.');
       http.expectOne('/api/servers').flush(SERVERS);
     });
+
+    it('403 de busca com SEARCH retirado cai em tail e mantém o aviso', async () => {
+      const { fixture, c, el } = await setupWith(SERVERS);
+      c['selectServer'](1);
+      http.expectOne('/api/servers/1/files').flush(files('catalina.out'));
+      await fixture.whenStable();
+      expectTail(1, 'catalina.out').flush({ lines: [] });
+      await fixture.whenStable();
+      c['setMode']('filter');
+      c['refresh']();
+      http
+        .expectOne((r) => r.url.endsWith('/search'))
+        .flush({ error: 'FORBIDDEN_ACTION' }, { status: 403, statusText: 'Forbidden' });
+      http.expectOne('/api/servers').flush(only('VIEW', 'STREAM', 'DOWNLOAD'));
+      await fixture.whenStable();
+      expect(c['mode']()).toBe('tail');
+      expectTail(1, 'catalina.out').flush({ lines: ['x'] });
+      await fixture.whenStable();
+      expect(el.textContent).toContain('Você não tem mais permissão para esta ação.');
+    });
+
+    it('evento FORBIDDEN_ACTION com STREAM retirado fecha o stream e mantém o aviso', async () => {
+      const { fixture, c, el } = await setupWith(SERVERS);
+      c['selectServer'](1);
+      http.expectOne('/api/servers/1/files').flush(files('catalina.out'));
+      await fixture.whenStable();
+      expectTail(1, 'catalina.out').flush({ lines: [] });
+      await fixture.whenStable();
+      FakeEventSource.instances[0].serverError(JSON.stringify({ error: 'FORBIDDEN_ACTION' }));
+      http.expectOne('/api/servers').flush(only('VIEW', 'SEARCH', 'DOWNLOAD'));
+      await fixture.whenStable();
+      expectTail(1, 'catalina.out').flush({ lines: [] });
+      await fixture.whenStable();
+      expect(c['mode']()).toBe('tail');
+      expect(FakeEventSource.instances.length).toBe(1);
+      expect(FakeEventSource.open.length).toBe(0);
+      expect(el.textContent).toContain('Você não tem mais permissão para esta ação.');
+    });
   });
 });

@@ -115,6 +115,9 @@
   } @else if (unavailable()) {
     <p class="msg error" role="alert">Servidor indisponível: o Tomcat pode estar fora do ar.</p>
   }
+  @if (notice(); as n) {
+    <p class="msg error" role="alert">{{ n }}</p>
+  }
   @if (connectionLost()) {
     <p class="msg error" role="alert">
       {{ connectionMessage() }}

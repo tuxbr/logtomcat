@@ -72,6 +72,8 @@ export class ViewerComponent {
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly unavailable = signal(false);
+  /** Aviso de permissão retirada; fica fora de error/connectionLost para sobreviver ao fallback de modo. */
+  protected readonly notice = signal<string | null>(null);
 
   protected readonly paused = signal(false);
   /** Linhas recebidas enquanto o modo ao vivo está pausado. */
@@ -130,6 +132,7 @@ export class ViewerComponent {
     this.cancel();
     this.closeStream();
     this.serverId.set(id);
+    this.notice.set(null);
     this.files.set([]);
     this.file.set(null);
     this.lines.set([]);
@@ -153,6 +156,7 @@ export class ViewerComponent {
     this.cancel();
     this.closeStream();
     this.file.set(name);
+    this.notice.set(null);
     this.lines.set([]);
     this.truncated.set(false);
     // ao vivo só faz sentido no arquivo atual; um datado antigo abre em "Últimas linhas"
@@ -280,9 +284,13 @@ export class ViewerComponent {
         break;
       }
       case 'down':
+        if (ev.reason === 'FORBIDDEN_ACTION') {
+          this.notice.set(LIVE_ERRORS['FORBIDDEN_ACTION']);
+          this.loadServers();
+          break;
+        }
         this.connectionMessage.set((ev.reason && LIVE_ERRORS[ev.reason]) || MSG_CONNECTION_LOST);
         this.connectionLost.set(true);
-        if (ev.reason === 'FORBIDDEN_ACTION') this.loadServers();
         break;
     }
   }
@@ -348,7 +356,7 @@ export class ViewerComponent {
         break;
       case 403:
         if (err.error?.error === 'FORBIDDEN_ACTION') {
-          this.error.set(MSG_FORBIDDEN_ACTION);
+          this.notice.set(MSG_FORBIDDEN_ACTION);
           this.loadServers();
         } else {
           this.error.set(`Erro ao consultar o log (HTTP ${err.status}).`);
