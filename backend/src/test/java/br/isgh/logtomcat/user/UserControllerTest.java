@@ -316,4 +316,55 @@ class UserControllerTest {
                 .content("{\"profileIds\":[null]}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("VALIDATION"));
     }
+
+    private Long inicial() {
+        return Users.initialAdmin(users, profiles, "inicial", "senha123", encoder).getId();
+    }
+
+    private org.springframework.test.web.servlet.ResultActions putUser(Long id, String json) throws Exception {
+        return mvc.perform(csrf(put("/api/users/" + id)).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content(json));
+    }
+
+    @Test
+    void tirarAdministradorDoInicialDaInitialAdmin() throws Exception {
+        Long id = inicial();
+        putUser(id, "{\"profileIds\":[]}").andExpect(status().isConflict())
+                .andExpect(content().json("{\"error\":\"INITIAL_ADMIN\"}"));
+        assertThat(users.findWithProfilesById(id).orElseThrow().isAdmin()).isTrue();
+    }
+
+    @Test
+    void desativarInicialDaInitialAdmin() throws Exception {
+        Long id = inicial();
+        putUser(id, "{\"active\":false}").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("INITIAL_ADMIN"));
+        assertThat(users.findById(id).orElseThrow().isActive()).isTrue();
+    }
+
+    @Test
+    void inicialPodeGanharEPerderOutrosPerfis() throws Exception {
+        Long id = inicial();
+        Long dev = profiles.save(new Profile("Dev", null)).getId();
+        putUser(id, "{\"profileIds\":[" + adminProfileId + "," + dev + "]}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.profiles.length()").value(2));
+        putUser(id, "{\"profileIds\":[" + adminProfileId + "]}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.profiles.length()").value(1));
+    }
+
+    @Test
+    void senhaDoInicialPodeSerRedefinida() throws Exception {
+        Long id = inicial();
+        mvc.perform(csrf(post("/api/users/" + id + "/password")).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"password\":\"novasenha1\"}")).andExpect(status().isNoContent());
+        assertThat(encoder.matches("novasenha1", users.findById(id).orElseThrow().getPasswordHash())).isTrue();
+    }
+
+    @Test
+    void listaMostraInitialAdmin() throws Exception {
+        inicial();
+        mvc.perform(get("/api/users").session(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.username=='inicial')].initialAdmin").value(true))
+                .andExpect(jsonPath("$[?(@.username=='admin')].initialAdmin").value(false));
+    }
 }

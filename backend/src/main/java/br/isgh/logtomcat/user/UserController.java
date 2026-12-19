@@ -18,7 +18,8 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/users")
 public class UserController {
     public record Ref(Long id, String name) {}
-    public record UserView(Long id, String username, List<Ref> profiles, boolean admin, boolean active) {}
+    public record UserView(Long id, String username, List<Ref> profiles, boolean admin, boolean active,
+                           boolean initialAdmin) {}
     public record CreateRequest(@NotBlank @Size(max = 100) String username,
                                 @NotNull @Size(min = 8, max = 72) String password,
                                 @NotNull Set<@NotNull Long> profileIds) {}

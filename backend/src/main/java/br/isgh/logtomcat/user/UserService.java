@@ -74,6 +74,9 @@ public class UserService {
         if (u.getUsername().equals(actor) && (deactivates || losesSystem)) {
             throw new UserException("CANNOT_CHANGE_SELF", HttpStatus.BAD_REQUEST);
         }
+        if (u.isInitialAdmin() && (deactivates || losesSystem)) {
+            throw new UserException("INITIAL_ADMIN", HttpStatus.CONFLICT);
+        }
         if (u.isActive() && u.isAdmin() && (deactivates || losesSystem) && users.countActiveAdmins() <= 1) {
             throw new UserException("LAST_ADMIN", HttpStatus.CONFLICT);
         }
@@ -119,6 +122,7 @@ public class UserService {
     static UserController.UserView view(AppUser u) {
         List<UserController.Ref> refs = u.getProfiles().stream().sorted(Comparator.comparing(Profile::getName, String.CASE_INSENSITIVE_ORDER))
                 .map(p -> new UserController.Ref(p.getId(), p.getName())).toList();
-        return new UserController.UserView(u.getId(), u.getUsername(), refs, u.isAdmin(), u.isActive());
+        return new UserController.UserView(u.getId(), u.getUsername(), refs, u.isAdmin(), u.isActive(),
+                u.isInitialAdmin());
     }
 }

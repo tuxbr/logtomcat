@@ -42,6 +42,7 @@ public class AdminBootstrap implements ApplicationRunner {
         }
         AppUser admin = new AppUser(adminUser, encoder.encode(adminPassword));
         admin.getProfiles().add(profiles.findBySystemProfileTrue().orElseThrow());
+        admin.markInitialAdmin();
         users.save(admin);
         log.info("Usuario administrador '{}' criado", adminUser);
     }

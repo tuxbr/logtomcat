@@ -40,4 +40,12 @@ class FlywayMigrationTest {
             assertThat(u.getUsername()).isEqualTo("root");
         });
     }
+
+    @Test
+    void bootstrapMarcaAdminInicial() {
+        assertThat(jdbc.queryForObject("select initial_admin from app_user where username = 'root'", Boolean.class))
+                .isTrue();
+        assertThat(users.findWithProfilesByUsername("root")).get()
+                .satisfies(u -> assertThat(u.isInitialAdmin()).isTrue());
+    }
 }
