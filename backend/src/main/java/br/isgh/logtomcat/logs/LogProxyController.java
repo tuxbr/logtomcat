@@ -166,6 +166,16 @@ public class LogProxyController {
         if (status >= 200 && status < 300) {
             req.setAttribute(UPSTREAM_ATTR, in);
             OpenStreams.Upstream upstream = openStreams.register(in, user.getName(), s.getId(), required);
+            // Revalida depois de registrar: uma revogacao confirmada entre a checagem e o registro nao viu este stream.
+            // O listener roda apos o commit, entao ou ele ve o registro ou esta leitura ve a revogacao.
+            UserAccess current = access.forUser(user.getName());
+            if (!current.canSee(s.getId()) || !current.can(s.getId(), required)) {
+                openStreams.unregister(in);
+                closeQuietly(in);
+                req.removeAttribute(UPSTREAM_ATTR);
+                return current.canSee(s.getId()) ? failed(kind, req, HttpStatus.FORBIDDEN, "FORBIDDEN_ACTION")
+                        : failed(kind, req, HttpStatus.NOT_FOUND, "NOT_FOUND");
+            }
             return ResponseEntity.status(status).headers(successHeaders(kind, r))
                     .body(copy(in, upstream, kind == Kind.DOWNLOAD, req, res, openStreams));
         }

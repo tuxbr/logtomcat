@@ -193,6 +193,25 @@ class LogProxyRevocationTest {
     }
 
     @Test
+    void revogacaoEntreChecagemERegistroEncerraOStream() throws Exception {
+        groups.deleteAll();
+        AccessGroup g = Grants.grant(groups, "g", ServerAction.GRANTABLE, List.of(server), List.of(joao));
+        fake.sseDelayed("/api/files/catalina.out/stream", List.of("event: lines\ndata: [\"a\"]\n\n"), 1500);
+        Session sessao = login("joao");
+        CompletableFuture<HttpResponse<InputStream>> resposta = sessao.client().sendAsync(HttpRequest.newBuilder(
+                URI.create(url("/api/servers/" + server.getId() + "/files/catalina.out/stream")))
+                .timeout(Duration.ofSeconds(30)).GET().build(), HttpResponse.BodyHandlers.ofInputStream());
+        Thread.sleep(400); // acesso ja checado; o agente ainda nao respondeu, nada registrado
+
+        g.getUsers().remove(joao);
+        groups.save(g);
+        events.publishEvent(new GroupAccessChangedEvent(Set.of("joao")));
+
+        InputStream in = resposta.get(10, TimeUnit.SECONDS).body();
+        drain(in).get(5, TimeUnit.SECONDS); // TimeoutException se o stream ficar aberto
+    }
+
+    @Test
     void servidorEmOutroGrupoMantemStream() throws Exception {
         groups.deleteAll();
         AccessGroup g1 = Grants.grant(groups, "g1", ServerAction.GRANTABLE, List.of(server), List.of(joao));

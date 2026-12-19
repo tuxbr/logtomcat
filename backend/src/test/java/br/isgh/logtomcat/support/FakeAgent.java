@@ -72,6 +72,12 @@ public class FakeAgent implements AutoCloseable {
         return this;
     }
 
+    /** Modo SSE que so responde (cabecalhos e chunks) depois de delayMs. */
+    public FakeAgent sseDelayed(String path, List<String> chunks, long delayMs) {
+        routes.put(path, new Reply(200, null, "text/event-stream", delayMs, chunks, false, Map.of(), false));
+        return this;
+    }
+
     /** Modo SSE de agente travado: escreve os chunks e depois fica em silencio (sem ping), com a conexao aberta. */
     public FakeAgent sseThenSilent(String path, List<String> chunks) {
         routes.put(path, new Reply(200, null, "text/event-stream", 0, chunks, false, Map.of(), true));
