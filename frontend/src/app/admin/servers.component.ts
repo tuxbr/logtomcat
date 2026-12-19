@@ -97,7 +97,7 @@ import { adminErrorMessage } from './admin-errors';
     .form { margin-bottom: 16px; }
     mat-card-content { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; }
     .url { width: 360px; }
-    .small { width: 150px; }
+    .small { width: 190px; }
     .msg { background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); padding: 6px 10px; border-radius: 4px; }
     .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: #9e9e9e; }
     .dot.online { background: #2e7d32; }

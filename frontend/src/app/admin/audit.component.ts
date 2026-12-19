@@ -3,11 +3,12 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
+import { MatPaginatorIntl, MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { ApiService } from '../core/api.service';
 import { AuditEvent, ServerSummary } from '../core/models';
+import { ptBrPaginatorIntl } from '../core/paginator-intl';
 
 const ACTION_LABEL: Record<AuditEvent['action'], string> = {
   LIST: 'Listagem',
@@ -19,6 +20,7 @@ const ACTION_LABEL: Record<AuditEvent['action'], string> = {
 
 @Component({
   selector: 'app-audit',
+  providers: [{ provide: MatPaginatorIntl, useFactory: ptBrPaginatorIntl }],
   imports: [DatePipe, MatTableModule, MatPaginatorModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatButtonModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `

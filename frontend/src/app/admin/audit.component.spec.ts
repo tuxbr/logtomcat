@@ -51,6 +51,16 @@ describe('AuditComponent', () => {
     expect(el.textContent).toContain('srv-app01');
   });
 
+  it('mostra o paginador em português', async () => {
+    const { el } = await setup();
+    const text = el.querySelector('mat-paginator')!.textContent!;
+    expect(text).toContain('Itens por página');
+    expect(text).toContain('1 – 50 de 120');
+    expect(text).not.toContain('Items per page');
+    const next = el.querySelector('button.mat-mdc-paginator-navigation-next')!;
+    expect(next.getAttribute('aria-label')).toBe('Próxima página');
+  });
+
   it('filtra por usuário e servidor e pagina', async () => {
     const { fixture, c } = await setup();
     c['username'].set('ana');
