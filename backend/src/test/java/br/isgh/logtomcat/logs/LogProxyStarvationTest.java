@@ -1,0 +1,89 @@
+package br.isgh.logtomcat.logs;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import br.isgh.logtomcat.server.Server;
+import br.isgh.logtomcat.server.ServerRepository;
+import br.isgh.logtomcat.server.TokenCipher;
+import br.isgh.logtomcat.support.FakeAgent;
+import br.isgh.logtomcat.user.AppUser;
+import br.isgh.logtomcat.user.Role;
+import br.isgh.logtomcat.user.UserRepository;
+import java.io.InputStream;
+import java.net.CookieManager;
+import java.net.HttpCookie;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+/** Streams abertos e ociosos (cada um prende uma tarefa async) nao seguram as demais requisicoes (sem starvation). */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class LogProxyStarvationTest {
+    @LocalServerPort int port;
+    @Autowired UserRepository users;
+    @Autowired ServerRepository servers;
+    @Autowired TokenCipher cipher;
+    @Autowired PasswordEncoder encoder;
+
+    FakeAgent fake = new FakeAgent();
+
+    @AfterEach
+    void stop() { fake.close(); }
+
+    private String url(String path) { return "http://127.0.0.1:" + port + path; }
+
+    @Test
+    void streamsTravadosNaoAtrasamAsOutrasRequisicoes() throws Exception {
+        servers.deleteAll();
+        users.deleteAll();
+        users.save(new AppUser("joao", encoder.encode("senha123"), Role.LEITOR));
+        fake.sse("/api/files/big.log/stream", List.of());
+        fake.respond("/api/files", 200, "[]");
+        Server s = servers.save(new Server("a", fake.baseUrl(), "9", cipher.encrypt("tok")));
+
+        CookieManager jar = new CookieManager();
+        HttpClient client = HttpClient.newBuilder().cookieHandler(jar).version(HttpClient.Version.HTTP_1_1).build();
+        client.send(HttpRequest.newBuilder(URI.create(url("/api/auth/me"))).GET().build(),
+                HttpResponse.BodyHandlers.discarding());
+        String xsrf = jar.getCookieStore().getCookies().stream().filter(c -> c.getName().equals("XSRF-TOKEN"))
+                .map(HttpCookie::getValue).findFirst().orElseThrow();
+        assertThat(client.send(HttpRequest.newBuilder(URI.create(url("/api/auth/login")))
+                .header("Content-Type", "application/json").header("X-XSRF-TOKEN", xsrf)
+                .POST(HttpRequest.BodyPublishers.ofString("{\"username\":\"joao\",\"password\":\"senha123\"}")).build(),
+                HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(200);
+
+        HttpRequest stream = HttpRequest.newBuilder(
+                URI.create(url("/api/servers/" + s.getId() + "/files/big.log/stream"))).GET().build();
+        List<InputStream> stalled = new ArrayList<>();
+        try {
+            // bem acima do antigo core de 16 threads: um stream por tarefa async, todos ate o fim do teste
+            for (int i = 0; i < 40; i++) {
+                HttpResponse<InputStream> r = client.send(stream, HttpResponse.BodyHandlers.ofInputStream());
+                assertThat(r.statusCode()).isEqualTo(200);
+                stalled.add(r.body());
+            }
+            for (int i = 0; i < 5; i++) {
+                long t0 = System.nanoTime();
+                HttpResponse<String> list = client.send(HttpRequest.newBuilder(
+                        URI.create(url("/api/servers/" + s.getId() + "/files"))).timeout(Duration.ofSeconds(5)).GET().build(),
+                        HttpResponse.BodyHandlers.ofString());
+                assertThat(list.statusCode()).isEqualTo(200);
+                assertThat((System.nanoTime() - t0) / 1_000_000).isLessThan(2000);
+            }
+        } finally {
+            for (InputStream in : stalled) {
+                in.close();
+            }
+        }
+    }
+}

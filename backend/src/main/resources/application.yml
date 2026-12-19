@@ -1,4 +1,7 @@
 spring:
+  threads:
+    virtual:
+      enabled: true
   mvc:
     async:
       request-timeout: -1
@@ -18,6 +21,8 @@ server:
         http-only: true
         same-site: lax
 logtomcat:
+  stream:
+    max-concurrent: 200
   secret:
     key: ${LOGTOMCAT_SECRET_KEY:}
   admin:

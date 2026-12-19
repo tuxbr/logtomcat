@@ -28,10 +28,10 @@ public class ServerController {
     private final TokenCipher cipher;
     private final ServerStatusService statusService;
     private final AgentClient agent;
-    private final com.fasterxml.jackson.databind.ObjectMapper mapper;
+    private final tools.jackson.databind.ObjectMapper mapper;
 
     public ServerController(ServerRepository servers, TokenCipher cipher, ServerStatusService statusService,
-                            AgentClient agent, com.fasterxml.jackson.databind.ObjectMapper mapper) {
+                            AgentClient agent, tools.jackson.databind.ObjectMapper mapper) {
         this.mapper = mapper;
         this.servers = servers;
         this.cipher = cipher;

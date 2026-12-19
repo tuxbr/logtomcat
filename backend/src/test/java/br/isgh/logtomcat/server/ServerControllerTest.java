@@ -19,7 +19,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
@@ -77,7 +77,7 @@ class ServerControllerTest {
         save("on", fake.baseUrl());
         save("off", CLOSED);
         String body = mvc.perform(get("/api/servers").session(admin)).andReturn().getResponse().getContentAsString();
-        com.fasterxml.jackson.databind.JsonNode arr = new com.fasterxml.jackson.databind.ObjectMapper().readTree(body);
+        tools.jackson.databind.JsonNode arr = new tools.jackson.databind.ObjectMapper().readTree(body);
         for (var n : arr) {
             assertThat(n.get("status").asText()).isEqualTo(n.get("name").asText().equals("on") ? "ONLINE" : "OFFLINE");
         }

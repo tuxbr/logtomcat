@@ -26,9 +26,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-/** Executor async com 2 threads e sem fila: o 3o stream simultaneo recebe 503 BUSY na hora. */
+/** Limite de 2 streams simultaneos, sem fila: o 3o stream simultaneo recebe 503 BUSY na hora. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"logtomcat.async.core-threads=2", "logtomcat.async.max-threads=2"})
+        properties = "logtomcat.stream.max-concurrent=2")
 class LogProxyBusyTest {
     @LocalServerPort int port;
     @Autowired UserRepository users;
@@ -43,14 +43,10 @@ class LogProxyBusyTest {
 
     private String url(String path) { return "http://127.0.0.1:" + port + path; }
 
-    @Test
-    void executorLotadoResponde503BusyEFechaOAgente() throws Exception {
+    private HttpClient loggedClient() throws Exception {
         servers.deleteAll();
         users.deleteAll();
         users.save(new AppUser("joao", encoder.encode("senha123"), Role.LEITOR));
-        fake.sse("/api/files/catalina.out/stream", List.of("event: lines\ndata: [\"a\"]\n\n"));
-        Server s = servers.save(new Server("a", fake.baseUrl(), "9", cipher.encrypt("tok")));
-
         CookieManager jar = new CookieManager();
         HttpClient client = HttpClient.newBuilder().cookieHandler(jar).version(HttpClient.Version.HTTP_1_1).build();
         client.send(HttpRequest.newBuilder(URI.create(url("/api/auth/me"))).GET().build(),
@@ -62,10 +58,21 @@ class LogProxyBusyTest {
                 .POST(HttpRequest.BodyPublishers.ofString("{\"username\":\"joao\",\"password\":\"senha123\"}")).build(),
                 HttpResponse.BodyHandlers.ofString());
         assertThat(login.statusCode()).isEqualTo(200);
+        return client;
+    }
 
-        HttpRequest stream = HttpRequest.newBuilder(
-                URI.create(url("/api/servers/" + s.getId() + "/files/catalina.out/stream")))
+    private HttpRequest streamRequest(Server s) {
+        return HttpRequest.newBuilder(URI.create(url("/api/servers/" + s.getId() + "/files/catalina.out/stream")))
                 .timeout(Duration.ofSeconds(10)).GET().build();
+    }
+
+    @Test
+    void limiteDeStreamsResponde503BusyEFechaOAgente() throws Exception {
+        HttpClient client = loggedClient();
+        fake.sse("/api/files/catalina.out/stream", List.of("event: lines\ndata: [\"a\"]\n\n"));
+        Server s = servers.save(new Server("a", fake.baseUrl(), "9", cipher.encrypt("tok")));
+
+        HttpRequest stream = streamRequest(s);
         List<InputStream> open = new ArrayList<>();
         try {
             for (int i = 0; i < 2; i++) {
@@ -85,6 +92,43 @@ class LogProxyBusyTest {
         } finally {
             for (InputStream in : open) {
                 in.close();
+            }
+        }
+    }
+
+    @Test
+    void vagaELiberadaQuandoOStreamTermina() throws Exception {
+        HttpClient client = loggedClient();
+        fake.sse("/api/files/catalina.out/stream", List.of("event: lines\ndata: [\"a\"]\n\n"));
+        Server s = servers.save(new Server("a", fake.baseUrl(), "9", cipher.encrypt("tok")));
+        HttpRequest stream = streamRequest(s);
+
+        HttpResponse<InputStream> first = client.send(stream, HttpResponse.BodyHandlers.ofInputStream());
+        HttpResponse<InputStream> second = client.send(stream, HttpResponse.BodyHandlers.ofInputStream());
+        assertThat(first.body().read()).isNotEqualTo(-1);
+        assertThat(second.body().read()).isNotEqualTo(-1);
+        first.body().close();
+        second.body().close();
+
+        // as duas vagas voltam assim que o servidor percebe a saida dos clientes
+        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        int status = 0;
+        InputStream third = null;
+        while (System.nanoTime() < deadline) {
+            HttpResponse<InputStream> r = client.send(stream, HttpResponse.BodyHandlers.ofInputStream());
+            status = r.statusCode();
+            if (status == 200) {
+                third = r.body();
+                break;
+            }
+            r.body().close();
+            Thread.sleep(100);
+        }
+        try {
+            assertThat(status).isEqualTo(200);
+        } finally {
+            if (third != null) {
+                third.close();
             }
         }
     }

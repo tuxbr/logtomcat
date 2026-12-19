@@ -5,10 +5,12 @@ import br.isgh.logtomcat.agent.AgentUnavailableException;
 import br.isgh.logtomcat.audit.AuditService;
 import br.isgh.logtomcat.server.Server;
 import br.isgh.logtomcat.server.ServerRepository;
+import br.isgh.logtomcat.web.AsyncHandoffFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.URLEncoder;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -76,14 +78,16 @@ public class LogProxyController {
 
     @GetMapping("/{name}/stream")
     public ResponseEntity<StreamingResponseBody> stream(@PathVariable Long id, @PathVariable String name,
-                                                        HttpServletRequest req, Principal user) {
-        return streamed(id, name, "stream", AuditService.STREAM, Kind.STREAM, req, user);
+                                                        HttpServletRequest req, HttpServletResponse res,
+                                                        Principal user) {
+        return streamed(id, name, "stream", AuditService.STREAM, Kind.STREAM, req, res, user);
     }
 
     @GetMapping("/{name}/download")
     public ResponseEntity<StreamingResponseBody> download(@PathVariable Long id, @PathVariable String name,
-                                                          HttpServletRequest req, Principal user) {
-        return streamed(id, name, "download", AuditService.DOWNLOAD, Kind.DOWNLOAD, req, user);
+                                                          HttpServletRequest req, HttpServletResponse res,
+                                                          Principal user) {
+        return streamed(id, name, "download", AuditService.DOWNLOAD, Kind.DOWNLOAD, req, res, user);
     }
 
     private ResponseEntity<byte[]> json(Long id, String name, String op, String action, Duration deadline,
@@ -114,7 +118,8 @@ public class LogProxyController {
     }
 
     private ResponseEntity<StreamingResponseBody> streamed(Long id, String name, String op, String action, Kind kind,
-                                                           HttpServletRequest req, Principal user) {
+                                                           HttpServletRequest req, HttpServletResponse res,
+                                                           Principal user) {
         // @GetMapping tambem atende HEAD; HEAD nao pode abrir um stream no agente nem gerar auditoria.
         if (!"GET".equals(req.getMethod())) {
             return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED).header(HttpHeaders.ALLOW, "GET").build();
@@ -136,7 +141,7 @@ public class LogProxyController {
         if (status >= 200 && status < 300) {
             req.setAttribute(UPSTREAM_ATTR, in);
             return ResponseEntity.status(status).headers(successHeaders(kind, r))
-                    .body(copy(in, kind == Kind.DOWNLOAD));
+                    .body(copy(in, kind == Kind.DOWNLOAD, req, res));
         }
         if (passThrough(status)) {
             byte[] body;
@@ -210,8 +215,13 @@ public class LogProxyController {
      * <li>stream: apenas encerra; SSE nao tem "completo" e o EventSource reconecta (ex.: agente reiniciado).</li>
      * </ul>
      */
-    private static StreamingResponseBody copy(InputStream in, boolean abortOnUpstreamFailure) {
-        return out -> {
+    private static StreamingResponseBody copy(InputStream in, boolean abortOnUpstreamFailure,
+                                              HttpServletRequest req, HttpServletResponse res) {
+        // O Spring 7 entrega ao StreamingResponseBody um OutputStream cujo flush() nao faz nada; sem flush real cada
+        // evento SSE ficaria preso no buffer do Tomcat. Por isso escreve-se direto no stream do servlet.
+        return ignored -> {
+            AsyncHandoffFilter.awaitRequestThread(req);
+            OutputStream out = res.getOutputStream();
             try (in) {
                 byte[] buf = new byte[BUFFER];
                 while (true) {

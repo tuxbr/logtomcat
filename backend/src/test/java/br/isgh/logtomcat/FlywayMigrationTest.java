@@ -1,0 +1,33 @@
+package br.isgh.logtomcat;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import br.isgh.logtomcat.user.Role;
+import br.isgh.logtomcat.user.UserRepository;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/** Garante que o Flyway roda na subida (sem a auto-configuracao do Boot 4 o schema simplesmente nao existiria). */
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:flyway-check;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
+        "logtomcat.admin.user=root", "logtomcat.admin.password=segredo123"})
+class FlywayMigrationTest {
+    @Autowired JdbcTemplate jdbc;
+    @Autowired UserRepository users;
+
+    @Test
+    void migracoesRodaramNaSubidaECriaramOAdmin() {
+        Integer applied = jdbc.queryForObject(
+                "select count(*) from \"flyway_schema_history\" where \"success\" = true", Integer.class);
+        assertThat(applied).isGreaterThanOrEqualTo(1);
+        for (String table : new String[] {"app_user", "server", "audit_event"}) {
+            assertThat(jdbc.queryForObject("select count(*) from " + table, Integer.class)).isNotNull();
+        }
+        assertThat(users.findAll()).singleElement().satisfies(u -> {
+            assertThat(u.getUsername()).isEqualTo("root");
+            assertThat(u.getRole()).isEqualTo(Role.ADMIN);
+        });
+    }
+}
