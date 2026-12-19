@@ -19,7 +19,7 @@ O agente só chama rotas `GET` da Engine API: `/version`, `/info`, `/containers/
 | `LOGAGENT_MAX_SCAN_LINES` | `200000` | Máximo de linhas lidas do Docker numa busca. |
 | `LOGAGENT_MAX_STREAMS` | `10` | Igual ao agente Tomcat. |
 | `LOGAGENT_DOCKER_HOST` | `unix:///var/run/docker.sock` | Endereço do Docker; aceita `tcp://` para um proxy de socket. |
-| `LOGAGENT_ALLOWED_IPS` | vazio (todos) | IPs/CIDRs que podem chamar o agente; os demais recebem 403. |
+| `LOGAGENT_ALLOWED_IPS` | vazio (todos) | IPs/CIDRs (IPv4 ou IPv6, literais) que podem chamar o agente; os demais recebem 403. Hostname ou regra malformada impede a subida. |
 
 Um nome não pode aparecer em `LOGAGENT_CONTAINERS` e `LOGAGENT_SERVICES` ao mesmo tempo (o agente não sobe).
 Só o que está nas listas existe para a API; qualquer outro nome responde `404 NOT_FOUND`.
