@@ -318,6 +318,11 @@ export class GroupsComponent {
   protected addFile(serverId: number, raw: string): void {
     const name = raw.trim();
     if (!name) return;
+    if (name.length > 100) {
+      this.message.set('O nome do container deve ter no máximo 100 caracteres.');
+      return;
+    }
+    this.message.set(null);
     this.serverFiles.update((m) => {
       const cur = m[serverId] ?? [];
       return { ...m, [serverId]: cur.includes(name) ? cur : [...cur, name] };

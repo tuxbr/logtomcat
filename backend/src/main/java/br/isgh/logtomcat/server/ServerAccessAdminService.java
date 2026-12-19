@@ -68,6 +68,12 @@ public class ServerAccessAdminService {
         }
     }
 
+    /** Algum grupo restringe o servidor a certos containers (mudar o tipo apagaria essa restricao ao salvar o grupo). */
+    @Transactional(readOnly = true)
+    public boolean hasContainerRestrictions(Long serverId) {
+        return groups.existsServerFiles(serverId);
+    }
+
     /** Grupos de cada servidor, por nome; {@code partial} quando o grupo libera so alguns containers. */
     @Transactional(readOnly = true)
     public Map<Long, List<GroupRef>> groupsOf(Collection<Long> serverIds) {

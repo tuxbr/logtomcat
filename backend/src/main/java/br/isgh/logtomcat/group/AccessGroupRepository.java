@@ -18,6 +18,10 @@ public interface AccessGroupRepository extends JpaRepository<AccessGroup, Long> 
     List<AccessGroup> findByMemberOrProfiles(@Param("username") String username,
                                              @Param("profileIds") Collection<Long> profileIds);
 
+    /** Algum grupo restringe este servidor a certos containers. */
+    @Query("select count(g) > 0 from AccessGroup g join g.serverFiles f where f.serverId = :serverId")
+    boolean existsServerFiles(@Param("serverId") Long serverId);
+
     List<AccessGroup> findByServersId(Long serverId);
 
     @EntityGraph(attributePaths = {"servers", "actions", "users"})

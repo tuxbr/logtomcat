@@ -34,7 +34,9 @@ export function adminErrorMessage(err: unknown): string {
     case 'UNKNOWN_GROUP':
       return 'Um dos grupos não existe mais. Recarregue a página.';
     case 'INVALID_SERVER_FILES':
-      return 'Escolha de containers inválida: só servidores Docker do grupo aceitam containers.';
+      return 'Escolha de containers inválida: o servidor precisa estar no grupo e ser Docker, e os nomes dos containers precisam ser válidos.';
+    case 'SERVER_HAS_CONTAINER_RESTRICTIONS':
+      return 'Este servidor tem containers escolhidos em grupos. Remova essas escolhas antes de mudar o tipo.';
     case 'VALIDATION':
       return 'Verifique os campos obrigatórios.';
   }

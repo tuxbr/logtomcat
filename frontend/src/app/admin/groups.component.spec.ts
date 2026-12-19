@@ -293,6 +293,21 @@ describe('GroupsComponent', () => {
     expect(c['serverFiles']()[3]).toEqual(['web', 'novo']);
   });
 
+  it('addFile rejeita nome com mais de 100 caracteres e avisa', async () => {
+    const { fixture, c, el } = await setup();
+    c['startNew']();
+    c['serverIds'].set([3]);
+    c['setMode'](3, 'CHOOSE');
+    http.expectOne('/api/servers/3/files').flush(FILES);
+    c['addFile'](3, 'x'.repeat(101));
+    await fixture.whenStable();
+    expect(c['serverFiles']()[3]).toEqual([]);
+    expect(el.textContent).toContain('no máximo 100 caracteres');
+    c['addFile'](3, 'x'.repeat(100));
+    expect(c['serverFiles']()[3]).toEqual(['x'.repeat(100)]);
+    expect(c['message']()).toBeNull();
+  });
+
   it('mostra erro INVALID_SERVER_FILES', async () => {
     const { fixture, c, el } = await setup();
     c['startNew']();
@@ -300,7 +315,7 @@ describe('GroupsComponent', () => {
     c['save']();
     http.expectOne('/api/groups').flush({ error: 'INVALID_SERVER_FILES' }, { status: 400, statusText: 'Bad Request' });
     await fixture.whenStable();
-    expect(el.textContent).toContain('containers');
+    expect(el.textContent).toContain('o servidor precisa estar no grupo e ser Docker');
   });
 
   it('desativar pede confirmação e chama PUT active=false', async () => {

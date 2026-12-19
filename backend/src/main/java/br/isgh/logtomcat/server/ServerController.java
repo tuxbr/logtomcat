@@ -130,9 +130,14 @@ public class ServerController {
                 if (s == null) {
                     return null;
                 }
+                ServerType newType = typeOf(body.type());
+                if (s.getType() == ServerType.DOCKER && newType != ServerType.DOCKER
+                        && accessAdmin.hasContainerRestrictions(id)) {
+                    throw new GroupException(HttpStatus.CONFLICT, "SERVER_HAS_CONTAINER_RESTRICTIONS");
+                }
                 s.setName(name);
                 s.setBaseUrl(url);
-                s.setType(typeOf(body.type()));
+                s.setType(newType);
                 s.setTomcatVersion(versionFor(s.getType(), body.tomcatVersion()));
                 if (body.token() != null && !body.token().isBlank()) {
                     s.setTokenEnc(cipher.encrypt(body.token()));

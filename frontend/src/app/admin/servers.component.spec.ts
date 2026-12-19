@@ -55,6 +55,19 @@ describe('ServersComponent', () => {
     expect(text).not.toContain('Livre (alguns containers)');
   });
 
+  it('mostra erro ao mudar tipo de servidor com containers escolhidos', async () => {
+    const { fixture, c, el } = await setup();
+    c['startEdit'](LIST[1]);
+    c['setType']('TOMCAT');
+    c['save']();
+    http.expectOne('/api/servers/2').flush(
+      { error: 'SERVER_HAS_CONTAINER_RESTRICTIONS' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await fixture.whenStable();
+    expect(el.textContent).toContain('Este servidor tem containers escolhidos em grupos. Remova essas escolhas antes de mudar o tipo.');
+  });
+
   it('lista servidores com status', async () => {
     const { el } = await setup();
     const rows = el.querySelectorAll('tr.mat-mdc-row');
