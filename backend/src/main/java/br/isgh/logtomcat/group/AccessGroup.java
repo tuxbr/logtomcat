@@ -1,0 +1,52 @@
+package br.isgh.logtomcat.group;
+
+import br.isgh.logtomcat.server.Server;
+import br.isgh.logtomcat.user.AppUser;
+import jakarta.persistence.*;
+import java.util.HashSet;
+import java.util.Set;
+
+/** Grupo de acesso: liga usuarios a servidores e define as acoes permitidas. A exclusao em cascata fica no banco. */
+@Entity
+@Table(name = "access_group")
+public class AccessGroup {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+    @Column(nullable = false, unique = true, length = 100)
+    private String name;
+    @Column(length = 500)
+    private String description;
+
+    @ElementCollection
+    @Enumerated(EnumType.STRING)
+    @CollectionTable(name = "access_group_action", joinColumns = @JoinColumn(name = "group_id"))
+    @Column(name = "action", length = 20)
+    private Set<ServerAction> actions = new HashSet<>();
+
+    @ManyToMany
+    @JoinTable(name = "access_group_server", joinColumns = @JoinColumn(name = "group_id"),
+            inverseJoinColumns = @JoinColumn(name = "server_id"))
+    private Set<Server> servers = new HashSet<>();
+
+    @ManyToMany
+    @JoinTable(name = "access_group_user", joinColumns = @JoinColumn(name = "group_id"),
+            inverseJoinColumns = @JoinColumn(name = "user_id"))
+    private Set<AppUser> users = new HashSet<>();
+
+    protected AccessGroup() {}
+
+    public AccessGroup(String name, String description) {
+        this.name = name;
+        this.description = description;
+    }
+
+    public Long getId() { return id; }
+    public String getName() { return name; }
+    public void setName(String name) { this.name = name; }
+    public String getDescription() { return description; }
+    public void setDescription(String description) { this.description = description; }
+    public Set<ServerAction> getActions() { return actions; }
+    public Set<Server> getServers() { return servers; }
+    public Set<AppUser> getUsers() { return users; }
+}

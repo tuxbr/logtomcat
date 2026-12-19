@@ -22,9 +22,11 @@ class FlywayMigrationTest {
         Integer applied = jdbc.queryForObject(
                 "select count(*) from \"flyway_schema_history\" where \"success\" = true", Integer.class);
         assertThat(applied).isGreaterThanOrEqualTo(1);
-        for (String table : new String[] {"app_user", "server", "audit_event"}) {
+        for (String table : new String[] {"app_user", "server", "audit_event", "access_group",
+                "access_group_action", "access_group_server", "access_group_user", "admin_audit_event"}) {
             assertThat(jdbc.queryForObject("select count(*) from " + table, Integer.class)).isNotNull();
         }
+        assertThat(jdbc.queryForObject("select count(*) from access_group", Integer.class)).isZero();
         assertThat(users.findAll()).singleElement().satisfies(u -> {
             assertThat(u.getUsername()).isEqualTo("root");
             assertThat(u.getRole()).isEqualTo(Role.ADMIN);
