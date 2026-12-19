@@ -32,7 +32,7 @@ Usuários: desenvolvedores, equipe de infra/ops, suporte/service desk.
 - Outros arquivos da pasta `logs` (`localhost.*`, `access_log`, logs das
   aplicações). Só `catalina.*`.
 - Permissões por servidor ou grupo: **todos os usuários logados veem todos os
-  servidores**.
+  servidores**. (substituído por 2026-12-19-acesso-servidores-por-grupo-design.md)
 - Integração com AD/LDAP/SSO.
 - Indexação, armazenamento centralizado ou retenção de logs (não é um
   Graylog/ELK). Os logs continuam só nos servidores.
@@ -158,7 +158,7 @@ tem a restrição de Java 8.
     - **ADMIN**: gerencia usuários e servidores.
     - **LEITOR**: só vê logs.
 
-    Todos os leitores veem todos os servidores, como decidido.
+    Todos os leitores veem todos os servidores, como decidido. (substituído por 2026-12-19-acesso-servidores-por-grupo-design.md)
   - O primeiro admin é criado na primeira inicialização, via variável de
     ambiente.
 - **Servidores**: CRUD (nome, URL base do agente, versão do Tomcat

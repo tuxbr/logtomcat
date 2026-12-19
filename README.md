@@ -86,6 +86,20 @@ docker run -d --name logtomcat -p 8080:8080 \
 
 Restrinja o acesso ao agente por IP (somente o backend) conforme descrito em [agent/README.md](agent/README.md).
 
+## Grupos e permissões
+
+O acesso aos servidores é dado por **grupos**. Um grupo reúne servidores e ações; o admin gerencia os grupos e seus membros na tela "Grupos".
+
+- **Ver** (listar arquivos e ver as últimas linhas) está sempre incluído em qualquer grupo.
+- As ações opcionais, que o admin liga ou desliga por grupo, são **Buscar** (filtro e busca), **Ao vivo** (acompanhamento em tempo real) e **Baixar** (download).
+- A permissão de um usuário é a **união** de todos os grupos a que ele pertence.
+- O **ADMIN** vê e faz tudo, independentemente de grupos.
+- Um **LEITOR** sem grupo não vê nenhum servidor.
+- Remover um usuário de um grupo, tirar um servidor ou uma ação de um grupo, ou excluir um servidor encerra na hora os streams ao vivo e os downloads abertos que dependiam dessa permissão.
+- Todas as mudanças em grupos ficam registradas em Auditoria, na aba "Administração".
+
+> **Atenção ao atualizar:** depois do deploy desta versão, os LEITORes atuais ficam **sem acesso** até o admin criar os grupos e incluí-los. A migração V2 cria as tabelas de grupos vazias; nada é concedido automaticamente.
+
 ## Perfis
 
 - **ADMIN**: gerencia usuários e servidores e vê a auditoria.
