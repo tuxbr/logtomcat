@@ -10,7 +10,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import br.isgh.logtomcat.audit.AdminAuditEvent;
+import br.isgh.logtomcat.audit.AdminAuditRepository;
 import br.isgh.logtomcat.group.AccessGroupRepository;
+import br.isgh.logtomcat.group.ServerGrantRepository;
 import br.isgh.logtomcat.group.ServerAction;
 import br.isgh.logtomcat.support.FakeAgent;
 import br.isgh.logtomcat.support.Grants;
@@ -43,6 +46,8 @@ class ServerControllerTest {
     @Autowired ProfileRepository profiles;
     @Autowired AccessGroupRepository groups;
     @Autowired ServerRepository servers;
+    @Autowired AdminAuditRepository audits;
+    @Autowired ServerGrantRepository serverGrants;
     @Autowired TokenCipher cipher;
     @Autowired PasswordEncoder encoder;
 
@@ -53,9 +58,11 @@ class ServerControllerTest {
 
     @BeforeEach
     void seed() throws Exception {
+        audits.deleteAll();
         groups.deleteAll();
         servers.deleteAll();
         users.deleteAll();
+        profiles.findAll().stream().filter(p -> !p.isSystemProfile()).forEach(profiles::delete);
         Users.admin(users, profiles, "admin", "senha123", encoder);
         leitorUser = Users.leitor(users, "leitor", "senha123", encoder);
         admin = Http.login(mvc, "admin", "senha123");
@@ -174,7 +181,7 @@ class ServerControllerTest {
     @Test
     void nomeEComEspacosEhAparado() throws Exception {
         mvc.perform(csrf(post("/api/servers")).session(admin).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"  trim  \",\"baseUrl\":\"http://127.0.0.1:1\",\"token\":\"t\"}"))
+                .content("{\"name\":\"  trim  \",\"baseUrl\":\"http://127.0.0.1:1\",\"token\":\"t\",\"groupIds\":[],\"grants\":[]}"))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.name").value("trim"));
     }
 
@@ -182,7 +189,7 @@ class ServerControllerTest {
     void criaServidorNormalizaUrlECifraToken() throws Exception {
         fake.respond("/api/info", 200, INFO);
         mvc.perform(csrf(post("/api/servers")).session(admin).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"s1\",\"baseUrl\":\"" + fake.baseUrl() + "/\",\"tomcatVersion\":\"9\",\"token\":\"abc\"}"))
+                .content("{\"name\":\"s1\",\"baseUrl\":\"" + fake.baseUrl() + "/\",\"tomcatVersion\":\"9\",\"token\":\"abc\",\"groupIds\":[],\"grants\":[]}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.baseUrl").value(fake.baseUrl()))
                 .andExpect(jsonPath("$.status").value("ONLINE"))
@@ -195,18 +202,18 @@ class ServerControllerTest {
     @Test
     void validacoesDeCriacao() throws Exception {
         for (String json : new String[] {
-                "{\"name\":\"\",\"baseUrl\":\"http://h:1\",\"token\":\"t\"}",
-                "{\"name\":\"n\",\"baseUrl\":\"\",\"token\":\"t\"}",
-                "{\"name\":\"n\",\"baseUrl\":\"http://h:1\",\"token\":\" \"}",
-                "{\"name\":\"n\",\"baseUrl\":\"ftp://h:1\",\"token\":\"t\"}",
-                "{\"name\":\"n\",\"baseUrl\":\"/relativa\",\"token\":\"t\"}",
-                "{\"name\":\"n\",\"baseUrl\":\"nao e url\",\"token\":\"t\"}"}) {
+                "{\"name\":\"\",\"baseUrl\":\"http://h:1\",\"token\":\"t\",\"groupIds\":[],\"grants\":[]}",
+                "{\"name\":\"n\",\"baseUrl\":\"\",\"token\":\"t\",\"groupIds\":[],\"grants\":[]}",
+                "{\"name\":\"n\",\"baseUrl\":\"http://h:1\",\"token\":\" \",\"groupIds\":[],\"grants\":[]}",
+                "{\"name\":\"n\",\"baseUrl\":\"ftp://h:1\",\"token\":\"t\",\"groupIds\":[],\"grants\":[]}",
+                "{\"name\":\"n\",\"baseUrl\":\"/relativa\",\"token\":\"t\",\"groupIds\":[],\"grants\":[]}",
+                "{\"name\":\"n\",\"baseUrl\":\"nao e url\",\"token\":\"t\",\"groupIds\":[],\"grants\":[]}"}) {
             mvc.perform(csrf(post("/api/servers")).session(admin).contentType(MediaType.APPLICATION_JSON).content(json))
                     .andExpect(status().isBadRequest());
         }
         for (String url : new String[] {"http://h:1/x?a=1", "http://h:1/#f", "http://u:p@h:1"}) {
             mvc.perform(csrf(post("/api/servers")).session(admin).contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"name\":\"n\",\"baseUrl\":\"" + url + "\",\"token\":\"t\"}"))
+                    .content("{\"name\":\"n\",\"baseUrl\":\"" + url + "\",\"token\":\"t\",\"groupIds\":[],\"grants\":[]}"))
                     .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_URL"));
         }
         assertThat(servers.count()).isZero();
@@ -216,7 +223,7 @@ class ServerControllerTest {
     void nomeDuplicado409() throws Exception {
         save("dup", CLOSED);
         mvc.perform(csrf(post("/api/servers")).session(admin).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"dup\",\"baseUrl\":\"http://h:1\",\"token\":\"t\"}"))
+                .content("{\"name\":\"dup\",\"baseUrl\":\"http://h:1\",\"token\":\"t\",\"groupIds\":[],\"grants\":[]}"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("NAME_TAKEN"));
     }
 
@@ -225,7 +232,7 @@ class ServerControllerTest {
         Server s = save("a", CLOSED);
         String before = s.getTokenEnc();
         mvc.perform(csrf(put("/api/servers/" + s.getId())).session(admin).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"a2\",\"baseUrl\":\"http://h:2/\",\"tomcatVersion\":\"10\",\"token\":\"\"}"))
+                .content("{\"name\":\"a2\",\"baseUrl\":\"http://h:2/\",\"tomcatVersion\":\"10\",\"token\":\"\",\"groupIds\":[],\"grants\":[]}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("a2"))
                 .andExpect(jsonPath("$.baseUrl").value("http://h:2"));
         Server after = servers.findById(s.getId()).get();
@@ -233,7 +240,7 @@ class ServerControllerTest {
         assertThat(after.getName()).isEqualTo("a2");
 
         mvc.perform(csrf(put("/api/servers/" + s.getId())).session(admin).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"a2\",\"baseUrl\":\"http://h:2\",\"token\":\"novo\"}")).andExpect(status().isOk());
+                .content("{\"name\":\"a2\",\"baseUrl\":\"http://h:2\",\"token\":\"novo\",\"groupIds\":[],\"grants\":[]}")).andExpect(status().isOk());
         assertThat(cipher.decrypt(servers.findById(s.getId()).get().getTokenEnc())).isEqualTo("novo");
     }
 
@@ -242,7 +249,7 @@ class ServerControllerTest {
         save("x", CLOSED);
         Server b = save("y", CLOSED);
         mvc.perform(csrf(put("/api/servers/" + b.getId())).session(admin).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"x\",\"baseUrl\":\"http://h:2\"}")).andExpect(status().isConflict());
+                .content("{\"name\":\"x\",\"baseUrl\":\"http://h:2\",\"groupIds\":[],\"grants\":[]}")).andExpect(status().isConflict());
     }
 
     @Test
@@ -252,7 +259,7 @@ class ServerControllerTest {
         assertThat(servers.count()).isZero();
         mvc.perform(csrf(delete("/api/servers/" + s.getId())).session(admin)).andExpect(status().isNotFound());
         mvc.perform(csrf(put("/api/servers/99999")).session(admin).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"a\",\"baseUrl\":\"http://h:2\"}")).andExpect(status().isNotFound());
+                .content("{\"name\":\"a\",\"baseUrl\":\"http://h:2\",\"groupIds\":[],\"grants\":[]}")).andExpect(status().isNotFound());
         mvc.perform(csrf(post("/api/servers/99999/test")).session(admin)).andExpect(status().isNotFound());
     }
 
@@ -284,8 +291,88 @@ class ServerControllerTest {
         mvc.perform(get("/api/servers").session(leitor)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1));
         mvc.perform(csrf(post("/api/servers")).session(leitor).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"n\",\"baseUrl\":\"http://h:1\",\"token\":\"t\"}")).andExpect(status().isForbidden());
+                .content("{\"name\":\"n\",\"baseUrl\":\"http://h:1\",\"token\":\"t\",\"groupIds\":[],\"grants\":[]}")).andExpect(status().isForbidden());
         mvc.perform(csrf(post("/api/servers/" + s.getId() + "/test")).session(leitor)).andExpect(status().isForbidden());
         mvc.perform(csrf(delete("/api/servers/" + s.getId())).session(leitor)).andExpect(status().isForbidden());
+    }
+
+    private List<String> auditLines(String action) {
+        return audits.findAll().stream().filter(e -> e.getAction().equals(action))
+                .map(e -> e.getTargetType() + ":" + e.getTargetName() + ":" + e.getDetails()).toList();
+    }
+
+    private String body(String name, String groupIds, String grants) {
+        return "{\"name\":\"" + name + "\",\"baseUrl\":\"http://h:1\",\"token\":\"t\",\"groupIds\":" + groupIds
+                + ",\"grants\":" + grants + "}";
+    }
+
+    @Test
+    void criaServidorComGruposEDiretos() throws Exception {
+        AppUser joao = Users.leitor(users, "joao", "senha123", encoder);
+        var dev = Grants.grant(groups, "Dev", Set.of(ServerAction.SEARCH), List.of(), List.of());
+        mvc.perform(csrf(post("/api/servers")).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content(body("novo", "[" + dev.getId() + "]",
+                        "[{\"userId\":" + joao.getId() + ",\"actions\":[\"SEARCH\",\"STREAM\"]}]")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.groups[0].name").value("Dev"))
+                .andExpect(jsonPath("$.grants[0].user.name").value("joao"))
+                .andExpect(jsonPath("$.grants[0].actions[0]").value("SEARCH"));
+        assertThat(auditLines("GROUP_SERVER_ADDED")).containsExactly("GROUP:Dev:novo");
+        assertThat(auditLines("SERVER_GRANT_ADDED")).containsExactly("SERVER:novo:usu\u00e1rio joao: Buscar, Ao vivo");
+    }
+
+    @Test
+    void rejeitaGrantInvalido() throws Exception {
+        AppUser joao = Users.leitor(users, "joao", "senha123", encoder);
+        var testador = profiles.save(new br.isgh.logtomcat.profile.Profile("Testador", null));
+        Long adm = profiles.findBySystemProfileTrue().orElseThrow().getId();
+        String j = String.valueOf(joao.getId());
+        String[][] casos = {
+                {"[{\"userId\":" + j + ",\"profileId\":" + testador.getId() + ",\"actions\":[]}]", "INVALID_GRANT"},
+                {"[{\"actions\":[]}]", "INVALID_GRANT"},
+                {"[{\"userId\":" + j + ",\"actions\":[]},{\"userId\":" + j + ",\"actions\":[\"SEARCH\"]}]", "DUPLICATE_GRANT"},
+                {"[{\"userId\":" + j + ",\"actions\":[\"VIEW\"]}]", "INVALID_ACTION"},
+                {"[{\"profileId\":" + adm + ",\"actions\":[\"SEARCH\"]}]", "SYSTEM_PROFILE"},
+                {"[{\"userId\":999999,\"actions\":[]}]", "UNKNOWN_USER"},
+                {"[{\"profileId\":999999,\"actions\":[]}]", "UNKNOWN_PROFILE"}};
+        for (String[] c : casos) {
+            mvc.perform(csrf(post("/api/servers")).session(admin).contentType(MediaType.APPLICATION_JSON)
+                    .content(body("x", "[]", c[0])))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value(c[1]));
+        }
+        mvc.perform(csrf(post("/api/servers")).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content(body("x", "[999999]", "[]")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("UNKNOWN_GROUP"));
+        assertThat(servers.count()).isZero();
+    }
+
+    @Test
+    void alterarAcoesDoDiretoAudita() throws Exception {
+        AppUser joao = Users.leitor(users, "joao", "senha123", encoder);
+        Server s = save("a", CLOSED);
+        Grants.direct(serverGrants, s, joao, Set.of(ServerAction.SEARCH));
+        audits.deleteAll();
+        mvc.perform(csrf(put("/api/servers/" + s.getId())).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content(body("a", "[]", "[{\"userId\":" + joao.getId() + ",\"actions\":[\"SEARCH\",\"DOWNLOAD\"]}]")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.grants[0].actions.length()").value(2));
+        assertThat(auditLines("SERVER_GRANT_CHANGED"))
+                .containsExactly("SERVER:a:usu\u00e1rio joao: Buscar \u2192 Buscar, Baixar");
+        assertThat(audits.count()).isEqualTo(1);
+
+        mvc.perform(csrf(put("/api/servers/" + s.getId())).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content(body("a", "[]", "[]"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.grants.length()").value(0));
+        assertThat(auditLines("SERVER_GRANT_REMOVED")).containsExactly("SERVER:a:usu\u00e1rio joao: Buscar, Baixar");
+        assertThat(serverGrants.count()).isZero();
+    }
+
+    @Test
+    void leitorNaoVeGruposNemDiretos() throws Exception {
+        Server s = save("a", CLOSED);
+        Grants.grant(groups, "g", Set.of(ServerAction.SEARCH), List.of(s), List.of(leitorUser));
+        mvc.perform(get("/api/servers").session(leitor)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].groups").doesNotExist()).andExpect(jsonPath("$[0].grants").doesNotExist());
+        mvc.perform(get("/api/servers").session(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].groups[0].name").value("g"));
     }
 }

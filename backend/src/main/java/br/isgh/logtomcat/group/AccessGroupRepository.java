@@ -18,6 +18,8 @@ public interface AccessGroupRepository extends JpaRepository<AccessGroup, Long> 
     List<AccessGroup> findByMemberOrProfiles(@Param("username") String username,
                                              @Param("profileIds") Collection<Long> profileIds);
 
+    List<AccessGroup> findByServersId(Long serverId);
+
     @EntityGraph(attributePaths = {"servers", "actions", "users"})
     List<AccessGroup> findAllByOrderByNameAsc();
 }
