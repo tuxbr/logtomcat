@@ -19,6 +19,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.time.Duration;
+import java.util.Set;
 import java.util.concurrent.RejectedExecutionException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -45,6 +46,8 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
  * <p>Erros do stream (que ainda nao comecou) nao usam status HTTP: o EventSource do navegador nao o enxerga. Vao
  * como 200 text/event-stream com um unico evento {@code error} ({@code data: {"error":"CODIGO"}}) e a resposta
  * termina. O download continua com status HTTP e JSON.
+ * <p>503 do agente com um codigo de {@link #AGENT_UNAVAILABLE_CODES} (situacoes do agente Docker que o usuario precisa
+ * ler) e repassado: 503 com o mesmo JSON, ou evento {@code error} com o codigo no stream. Demais 5xx viram 502.
  */
 @RestController
 @RequestMapping("/api/servers/{id}/files")
@@ -61,6 +64,9 @@ public class LogProxyController {
     private static final String KIND_ATTR = LogProxyController.class.getName() + ".kind";
 
     private enum Kind { STREAM, DOWNLOAD }
+
+    /** Codigos que o agente responde com 503 e que chegam ao usuario sem virar AGENT_ERROR. */
+    static final Set<String> AGENT_UNAVAILABLE_CODES = Set.of("LOG_DRIVER_UNSUPPORTED", "NOT_A_MANAGER", "NOT_CONFIGURED");
 
     private final ServerRepository servers;
     private final AgentClient agent;
@@ -144,6 +150,10 @@ public class LogProxyController {
             String ct = r.contentType() != null ? r.contentType() : MediaType.APPLICATION_JSON_VALUE;
             return ResponseEntity.status(status).header(HttpHeaders.CONTENT_TYPE, ct).body(r.body());
         }
+        String known = knownUnavailable(status, r.body());
+        if (known != null) {
+            return error(HttpStatus.SERVICE_UNAVAILABLE, known);
+        }
         return error(HttpStatus.BAD_GATEWAY, agentErrorCode(status));
     }
 
@@ -188,9 +198,14 @@ public class LogProxyController {
             return ResponseEntity.status(status).headers(successHeaders(kind, r))
                     .body(copy(in, upstream, kind == Kind.DOWNLOAD, req, res, openStreams));
         }
+        String known = status == 503 ? knownUnavailable(status, readErrorBody(in)) : null;
         if (kind == Kind.STREAM) {
             closeQuietly(in);
-            return sseError(req, streamErrorCode(status));
+            return sseError(req, known != null ? known : streamErrorCode(status));
+        }
+        if (known != null) {
+            closeQuietly(in);
+            return streamedError(req, HttpStatus.SERVICE_UNAVAILABLE, known);
         }
         if (passThrough(status)) {
             byte[] body;
@@ -243,6 +258,32 @@ public class LogProxyController {
     private static ResponseEntity<StreamingResponseBody> failed(Kind kind, HttpServletRequest req, HttpStatus status,
                                                                 String code) {
         return kind == Kind.STREAM ? sseError(req, code) : streamedError(req, status, code);
+    }
+
+    /** Codigo de {@link #AGENT_UNAVAILABLE_CODES} num 503 do agente ({"error":CODIGO}); nulo nos demais casos. */
+    private String knownUnavailable(int status, byte[] body) {
+        if (status != 503 || body == null || body.length == 0) {
+            return null;
+        }
+        try {
+            JsonNode root = mapper.readTree(body);
+            JsonNode code = root == null || !root.isObject() ? null : root.get("error");
+            if (code != null && code.isString() && AGENT_UNAVAILABLE_CODES.contains(code.asString())) {
+                return code.asString();
+            }
+        } catch (JacksonException e) {
+            // corpo que nao e JSON: segue como erro generico do agente
+        }
+        return null;
+    }
+
+    /** Le no maximo MAX_ERROR_BODY do corpo de erro; nulo se a leitura falhar. */
+    private static byte[] readErrorBody(InputStream in) {
+        try {
+            return in.readNBytes(MAX_ERROR_BODY);
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     private static String streamErrorCode(int status) {

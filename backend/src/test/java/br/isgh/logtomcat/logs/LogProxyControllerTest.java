@@ -371,7 +371,7 @@ class LogProxyControllerTest {
     @Test
     void agente401Ou5xxVira502() throws Exception {
         fake.respond("/api/files/catalina.out/tail", 401, "");
-        fake.respond("/api/files", 503, "{\"error\":\"NOT_CONFIGURED\"}");
+        fake.respond("/api/files", 503, "{\"error\":\"OUTRO\"}");
         Server s = save("a", fake.baseUrl());
         HttpResponse<String> unauth = get("/api/servers/" + s.getId() + "/files/catalina.out/tail");
         assertThat(unauth.statusCode()).isEqualTo(502);
@@ -379,6 +379,46 @@ class LogProxyControllerTest {
         HttpResponse<String> err = get("/api/servers/" + s.getId() + "/files");
         assertThat(err.statusCode()).isEqualTo(502);
         assertThat(err.body()).isEqualTo("{\"error\":\"AGENT_ERROR\"}");
+    }
+
+    @Test
+    void erro503ConhecidoDoAgenteDockerEhRepassado() throws Exception {
+        Server s = save("a", fake.baseUrl());
+        String root = "/api/servers/" + s.getId() + "/files";
+        for (String code : List.of("LOG_DRIVER_UNSUPPORTED", "NOT_A_MANAGER", "NOT_CONFIGURED")) {
+            String body = "{\"error\":\"" + code + "\"}";
+            for (String op : List.of("tail", "search", "stream", "download")) {
+                fake.respond("/api/files/c1/" + op, 503, body);
+            }
+            fake.respond("/api/files", 503, body);
+            for (String path : List.of("", "/c1/tail", "/c1/search?text=a", "/c1/download")) {
+                HttpResponse<String> r = get(root + path);
+                assertThat(r.statusCode()).as(code + " em " + path).isEqualTo(503);
+                assertThat(r.body()).as(code + " em " + path).isEqualTo(body);
+                assertThat(r.headers().firstValue("Content-Type").orElse("")).startsWith("application/json");
+            }
+            assertSseError(get(root + "/c1/stream"), code);
+        }
+    }
+
+    @Test
+    void erro503DesconhecidoContinua502() throws Exception {
+        Server s = save("a", fake.baseUrl());
+        String root = "/api/servers/" + s.getId() + "/files/c1/";
+        for (String body : List.of("{\"error\":\"OUTRO\"}", "nao eh json", "", "[\"NOT_A_MANAGER\"]")) {
+            for (String op : List.of("tail", "stream", "download")) {
+                fake.respond("/api/files/c1/" + op, 503, body);
+            }
+            for (String op : List.of("tail", "download")) {
+                HttpResponse<String> r = get(root + op);
+                assertThat(r.statusCode()).as(body + " em " + op).isEqualTo(502);
+                assertThat(r.body()).as(body + " em " + op).isEqualTo("{\"error\":\"AGENT_ERROR\"}");
+            }
+            assertSseError(get(root + "stream"), "AGENT_ERROR");
+        }
+        // o codigo conhecido so vale com 503
+        fake.respond("/api/files/c1/tail", 500, "{\"error\":\"NOT_A_MANAGER\"}");
+        assertThat(get(root + "tail").statusCode()).isEqualTo(502);
     }
 
     @Test
