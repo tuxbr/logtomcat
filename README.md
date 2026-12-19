@@ -47,19 +47,12 @@ java -jar target/logtomcat-1.0.0.jar   # exige Java 25
 
 Acesse `http://localhost:8080`. Para pular o build do Angular (por exemplo, no desenvolvimento do backend): `./mvnw verify -Dfrontend.skip=true`.
 
-**JDK e Maven.** O `mvnw` (no Windows, `mvnw.cmd`) baixa e usa o Maven 3.9.11, então não é preciso ter o Maven instalado. O projeto exige Java 25. Se o `JAVA_HOME` da máquina apontar para um JDK mais antigo (que precisa ser no mínimo o 8, para rodar o próprio Maven), o perfil `jdk25-toolchain` do `pom.xml` entra sozinho e compila, testa e roda com o JDK 25 declarado em `~/.m2/toolchains.xml`:
+**JDK e Maven.** O `mvnw` (no Windows, `mvnw.cmd`) baixa e usa o Maven 3.9.11, então não é preciso ter o Maven instalado. O próprio Maven precisa rodar no **Java 25**: o plugin do Spring Boot 4 roda dentro dele e não funciona em JDKs antigos. Por isso, o `JAVA_HOME` precisa apontar para um JDK 25 quando você rodar o `mvnw`. Se a máquina usa outro JDK como padrão, defina-o só para este projeto:
 
-```xml
-<toolchains>
-  <toolchain>
-    <type>jdk</type>
-    <provides><version>25</version></provides>
-    <configuration><jdkHome>C:\Java\jdk-25.0.5.1+2</jdkHome></configuration>
-  </toolchain>
-</toolchains>
-```
+- **Terminal do VS Code:** use `terminal.integrated.env.windows` (com `JAVA_HOME` e o `bin` do JDK no início do `PATH`) em `.vscode/settings.json`.
+- **Claude Code:** use `"env": { "JAVA_HOME": "..." }` em `.claude/settings.local.json`.
 
-Com o `JAVA_HOME` já no 25, como no Dockerfile, o perfil não entra e o toolchain não é necessário.
+Os dois arquivos são locais e ficam fora do git.
 
 Desenvolvimento do frontend: `cd frontend && npm start` (proxy de `/api` para `localhost:8080`, veja `frontend/proxy.conf.json`).
 

@@ -84,29 +84,4 @@
       </plugin>
     </plugins>
   </build>
-  <profiles>
-    <!-- Maven rodando num JDK abaixo do 25 (ex.: JAVA_HOME global no 11): compila, testa e roda com o JDK 25
-         declarado em ~/.m2/toolchains.xml. Num JDK 25 (como no Dockerfile) o perfil nao ativa. -->
-    <profile>
-      <id>jdk25-toolchain</id>
-      <activation><jdk>(,25)</jdk></activation>
-      <build>
-        <plugins>
-          <plugin>
-            <groupId>org.apache.maven.plugins</groupId>
-            <artifactId>maven-toolchains-plugin</artifactId>
-            <version>3.2.0</version>
-            <executions>
-              <execution>
-                <goals><goal>toolchain</goal></goals>
-                <configuration>
-                  <toolchains><jdk><version>25</version></jdk></toolchains>
-                </configuration>
-              </execution>
-            </executions>
-          </plugin>
-        </plugins>
-      </build>
-    </profile>
-  </profiles>
 </project>

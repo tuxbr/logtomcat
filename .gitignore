@@ -7,3 +7,5 @@ data/
 .node-install/
 docker/extra-certs/*
 !docker/extra-certs/.gitkeep
+.claude/settings.local.json
+.vscode/
