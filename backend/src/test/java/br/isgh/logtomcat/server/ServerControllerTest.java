@@ -10,11 +10,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import br.isgh.logtomcat.group.AccessGroupRepository;
+import br.isgh.logtomcat.group.ServerAction;
 import br.isgh.logtomcat.support.FakeAgent;
+import br.isgh.logtomcat.support.Grants;
 import br.isgh.logtomcat.support.Http;
 import br.isgh.logtomcat.user.AppUser;
 import br.isgh.logtomcat.user.Role;
 import br.isgh.logtomcat.user.UserRepository;
+import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,6 +39,7 @@ class ServerControllerTest {
 
     @Autowired MockMvc mvc;
     @Autowired UserRepository users;
+    @Autowired AccessGroupRepository groups;
     @Autowired ServerRepository servers;
     @Autowired TokenCipher cipher;
     @Autowired PasswordEncoder encoder;
@@ -41,13 +47,15 @@ class ServerControllerTest {
     FakeAgent fake;
     MockHttpSession admin;
     MockHttpSession leitor;
+    AppUser leitorUser;
 
     @BeforeEach
     void seed() throws Exception {
+        groups.deleteAll();
         servers.deleteAll();
         users.deleteAll();
         users.save(new AppUser("admin", encoder.encode("senha123"), Role.ADMIN));
-        users.save(new AppUser("leitor", encoder.encode("senha123"), Role.LEITOR));
+        leitorUser = users.save(new AppUser("leitor", encoder.encode("senha123"), Role.LEITOR));
         admin = Http.login(mvc, "admin", "senha123");
         leitor = Http.login(mvc, "leitor", "senha123");
         fake = new FakeAgent();
@@ -63,12 +71,46 @@ class ServerControllerTest {
     @Test
     void listaNaoExpoeToken() throws Exception {
         fake.respond("/api/info", 200, INFO);
-        save("a", fake.baseUrl());
+        Server a = save("a", fake.baseUrl());
+        Grants.grant(groups, "g", Set.of(ServerAction.SEARCH), List.of(a), List.of(leitorUser));
         mvc.perform(get("/api/servers").session(leitor)).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].name").value("a"))
                 .andExpect(jsonPath("$[0].baseUrl").value(fake.baseUrl()))
                 .andExpect(jsonPath("$[0].tomcatVersion").value("9"))
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsStringIgnoringCase("token"))));
+    }
+
+    @Test
+    void leitorSoListaServidoresDosSeusGrupos() throws Exception {
+        Server s1 = save("s1", CLOSED);
+        save("s2", CLOSED);
+        Grants.grant(groups, "g", Set.of(ServerAction.SEARCH), List.of(s1), List.of(leitorUser));
+        mvc.perform(get("/api/servers").session(leitor)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].name").value("s1"))
+                .andExpect(jsonPath("$[0].actions.length()").value(2))
+                .andExpect(jsonPath("$[0].actions[0]").value("VIEW"))
+                .andExpect(jsonPath("$[0].actions[1]").value("SEARCH"));
+    }
+
+    @Test
+    void leitorSemGrupoRecebeListaVazia() throws Exception {
+        save("s1", CLOSED);
+        mvc.perform(get("/api/servers").session(leitor)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void adminListaTodosComTodasAsAcoes() throws Exception {
+        save("s1", CLOSED);
+        save("s2", CLOSED);
+        mvc.perform(get("/api/servers").session(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].actions.length()").value(4))
+                .andExpect(jsonPath("$[0].actions[0]").value("VIEW"))
+                .andExpect(jsonPath("$[0].actions[1]").value("SEARCH"))
+                .andExpect(jsonPath("$[0].actions[2]").value("STREAM"))
+                .andExpect(jsonPath("$[0].actions[3]").value("DOWNLOAD"));
     }
 
     @Test
@@ -236,7 +278,9 @@ class ServerControllerTest {
     @Test
     void leitorSoLeServidores() throws Exception {
         Server s = save("a", CLOSED);
-        mvc.perform(get("/api/servers").session(leitor)).andExpect(status().isOk());
+        Grants.grant(groups, "g", Set.of(ServerAction.SEARCH), List.of(s), List.of(leitorUser));
+        mvc.perform(get("/api/servers").session(leitor)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
         mvc.perform(csrf(post("/api/servers")).session(leitor).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"n\",\"baseUrl\":\"http://h:1\",\"token\":\"t\"}")).andExpect(status().isForbidden());
         mvc.perform(csrf(post("/api/servers/" + s.getId() + "/test")).session(leitor)).andExpect(status().isForbidden());

@@ -3,10 +3,15 @@ package br.isgh.logtomcat.server;
 import br.isgh.logtomcat.agent.AgentClient;
 import br.isgh.logtomcat.agent.AgentUnavailableException;
 import br.isgh.logtomcat.agent.TokenDecryptException;
+import br.isgh.logtomcat.group.ServerAccessService;
+import br.isgh.logtomcat.group.ServerAction;
+import br.isgh.logtomcat.group.UserAccess;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.net.URI;
+import java.security.Principal;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,7 +23,8 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/servers")
 public class ServerController {
-    public record ServerView(Long id, String name, String baseUrl, String tomcatVersion, String status) {}
+    public record ServerView(Long id, String name, String baseUrl, String tomcatVersion, String status,
+                             List<String> actions) {}
     public record CreateRequest(@NotBlank @Size(max = 100) String name, @NotBlank @Size(max = 500) String baseUrl,
                                 @Size(max = 20) String tomcatVersion, @NotBlank String token) {}
     public record UpdateRequest(@NotBlank @Size(max = 100) String name, @NotBlank @Size(max = 500) String baseUrl,
@@ -28,10 +34,12 @@ public class ServerController {
     private final TokenCipher cipher;
     private final ServerStatusService statusService;
     private final AgentClient agent;
+    private final ServerAccessService access;
     private final tools.jackson.databind.ObjectMapper mapper;
 
     public ServerController(ServerRepository servers, TokenCipher cipher, ServerStatusService statusService,
-                            AgentClient agent, tools.jackson.databind.ObjectMapper mapper) {
+                            AgentClient agent, ServerAccessService access, tools.jackson.databind.ObjectMapper mapper) {
+        this.access = access;
         this.mapper = mapper;
         this.servers = servers;
         this.cipher = cipher;
@@ -40,10 +48,11 @@ public class ServerController {
     }
 
     @GetMapping
-    public List<ServerView> list() {
-        List<Server> all = servers.findAll();
-        Map<Long, String> statuses = statusService.statuses(all);
-        return all.stream().map(s -> view(s, statuses.get(s.getId()))).toList();
+    public List<ServerView> list(Principal user) {
+        UserAccess userAccess = access.forUser(user.getName());
+        List<Server> visible = servers.findAll().stream().filter(s -> userAccess.canSee(s.getId())).toList();
+        Map<Long, String> statuses = statusService.statuses(visible);
+        return visible.stream().map(s -> view(s, statuses.get(s.getId()), userAccess.on(s.getId()))).toList();
     }
 
     @PostMapping
@@ -62,7 +71,7 @@ public class ServerController {
         } catch (DataIntegrityViolationException e) {
             return error(HttpStatus.CONFLICT, "NAME_TAKEN");
         }
-        return ResponseEntity.status(HttpStatus.CREATED).body(view(s, statusService.status(s)));
+        return ResponseEntity.status(HttpStatus.CREATED).body(view(s, statusService.status(s), ServerAction.ALL));
     }
 
     @PutMapping("/{id}")
@@ -91,7 +100,7 @@ public class ServerController {
             return error(HttpStatus.CONFLICT, "NAME_TAKEN");
         }
         statusService.evict(id);
-        return ResponseEntity.ok(view(s, statusService.status(s)));
+        return ResponseEntity.ok(view(s, statusService.status(s), ServerAction.ALL));
     }
 
     @DeleteMapping("/{id}")
@@ -134,8 +143,10 @@ public class ServerController {
         return ResponseEntity.ok(out);
     }
 
-    private static ServerView view(Server s, String status) {
-        return new ServerView(s.getId(), s.getName(), s.getBaseUrl(), s.getTomcatVersion(), status);
+    private static ServerView view(Server s, String status, Collection<ServerAction> allowed) {
+        List<String> actions = java.util.Arrays.stream(ServerAction.values())
+                .filter(allowed::contains).map(Enum::name).toList();
+        return new ServerView(s.getId(), s.getName(), s.getBaseUrl(), s.getTomcatVersion(), status, actions);
     }
 
     private static String blankToNull(String v) {
