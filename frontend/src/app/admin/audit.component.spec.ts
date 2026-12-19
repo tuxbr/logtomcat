@@ -93,4 +93,55 @@ describe('AuditComponent', () => {
     expect(req.request.params.has('serverId')).toBe(false);
     req.flush(page(0));
   });
+
+  describe('aba Administração', () => {
+    const adminPage = {
+      content: [
+        { at: '2026-12-18T14:05:43Z', actor: 'admin', action: 'GROUP_ACTION_ADDED', targetType: 'GROUP', targetName: 'Suporte', details: 'SEARCH' },
+        { at: '2026-12-18T14:00:00Z', actor: 'admin', action: 'GROUP_RENAMED', targetType: 'GROUP', targetName: 'Novo', details: 'Velho → Novo' },
+        { at: '2026-12-18T13:00:00Z', actor: 'bia', action: 'OUTRA', targetType: 'GROUP', targetName: 'X', details: null },
+      ],
+      totalElements: 3,
+      page: 0,
+      size: 50,
+    };
+    const expectAdmin = (): TestRequest => http.expectOne((r) => r.url === '/api/audit/admin');
+
+    async function openTab(fixture: any, el: HTMLElement) {
+      http.expectNone((r) => r.url === '/api/audit/admin');
+      (el.querySelectorAll('.mdc-tab')[1] as HTMLElement).click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+    }
+
+    it('aba Administração carrega e traduz ações', async () => {
+      const { fixture, el } = await setup();
+      await openTab(fixture, el);
+      const req = expectAdmin();
+      expect(req.request.params.get('page')).toBe('0');
+      expect(req.request.params.get('size')).toBe('50');
+      req.flush(adminPage);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const text = el.textContent!;
+      expect(text).toContain('Ação concedida');
+      expect(text).toContain('Buscar');
+      expect(text).toContain('Grupo renomeado');
+      expect(text).toContain('Velho → Novo');
+      expect(text).toContain('OUTRA');
+    });
+
+    it('filtra por quem fez', async () => {
+      const { fixture, c, el } = await setup();
+      await openTab(fixture, el);
+      expectAdmin().flush(adminPage);
+      await fixture.whenStable();
+      c['actor'].set('bia');
+      c['applyAdminFilter']();
+      const req = expectAdmin();
+      expect(req.request.params.get('actor')).toBe('bia');
+      expect(req.request.params.get('page')).toBe('0');
+      req.flush(adminPage);
+    });
+  });
 });

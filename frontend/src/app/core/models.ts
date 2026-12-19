@@ -94,6 +94,22 @@ export interface AuditPage {
   size: number;
 }
 
+export interface AdminAuditEvent {
+  at: string;
+  actor: string;
+  action: string;
+  targetType: string;
+  targetName: string;
+  details: string | null;
+}
+
+export interface AdminAuditPage {
+  content: AdminAuditEvent[];
+  totalElements: number;
+  page: number;
+  size: number;
+}
+
 export interface AuditFilter {
   username?: string;
   serverId?: number;

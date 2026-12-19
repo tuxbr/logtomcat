@@ -5,9 +5,10 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorIntl, MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatSelectModule } from '@angular/material/select';
+import { MatTabsModule } from '@angular/material/tabs';
 import { MatTableModule } from '@angular/material/table';
 import { ApiService } from '../core/api.service';
-import { AuditEvent, ServerSummary } from '../core/models';
+import { ACTION_LABEL as SERVER_ACTION_LABEL, AdminAuditEvent, AuditEvent, ServerAction, ServerSummary } from '../core/models';
 import { ptBrPaginatorIntl } from '../core/paginator-intl';
 
 const ACTION_LABEL: Record<AuditEvent['action'], string> = {
@@ -18,10 +19,22 @@ const ACTION_LABEL: Record<AuditEvent['action'], string> = {
   DOWNLOAD: 'Download',
 };
 
+const ADMIN_ACTION_LABEL: Record<string, string> = {
+  GROUP_CREATED: 'Grupo criado',
+  GROUP_DELETED: 'Grupo excluído',
+  GROUP_RENAMED: 'Grupo renomeado',
+  GROUP_ACTION_ADDED: 'Ação concedida',
+  GROUP_ACTION_REMOVED: 'Ação retirada',
+  GROUP_SERVER_ADDED: 'Servidor incluído',
+  GROUP_SERVER_REMOVED: 'Servidor retirado',
+  GROUP_USER_ADDED: 'Usuário incluído',
+  GROUP_USER_REMOVED: 'Usuário retirado',
+};
+
 @Component({
   selector: 'app-audit',
   providers: [{ provide: MatPaginatorIntl, useFactory: ptBrPaginatorIntl }],
-  imports: [DatePipe, MatTableModule, MatPaginatorModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatButtonModule],
+  imports: [DatePipe, MatTableModule, MatPaginatorModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatButtonModule, MatTabsModule],
   host: { class: 'page' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -32,6 +45,9 @@ const ACTION_LABEL: Record<AuditEvent['action'], string> = {
       </div>
     </header>
 
+    <mat-tab-group animationDuration="0ms" (selectedIndexChange)="onTab($event)">
+      <mat-tab label="Visualizações">
+        <ng-template matTabContent>
     <section class="filters">
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Usuário</mat-label>
@@ -83,6 +99,55 @@ const ACTION_LABEL: Record<AuditEvent['action'], string> = {
     <mat-paginator [length]="total()" [pageIndex]="page()" [pageSize]="size()" [pageSizeOptions]="[25, 50, 100, 200]"
                    (page)="onPage($event)" aria-label="Páginas da auditoria" />
     </div>
+        </ng-template>
+      </mat-tab>
+      <mat-tab label="Administração">
+        <ng-template matTabContent>
+    <section class="filters">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Quem fez</mat-label>
+        <input matInput [value]="actor()" (input)="actor.set(val($event))" (keyup.enter)="applyAdminFilter()" />
+      </mat-form-field>
+      <button mat-flat-button type="button" (click)="applyAdminFilter()">Filtrar</button>
+      <button mat-button type="button" (click)="clearAdminFilter()">Limpar</button>
+    </section>
+
+    @if (adminError(); as msg) {
+      <p class="msg" role="alert">{{ msg }}</p>
+    }
+
+    <div class="surface">
+    <table mat-table [dataSource]="adminEvents()">
+      <ng-container matColumnDef="at">
+        <th mat-header-cell *matHeaderCellDef>Quando</th>
+        <td mat-cell *matCellDef="let e">{{ e.at | date: 'dd/MM/yyyy HH:mm:ss' }}</td>
+      </ng-container>
+      <ng-container matColumnDef="actor">
+        <th mat-header-cell *matHeaderCellDef>Quem fez</th>
+        <td mat-cell *matCellDef="let e">{{ e.actor }}</td>
+      </ng-container>
+      <ng-container matColumnDef="action">
+        <th mat-header-cell *matHeaderCellDef>Ação</th>
+        <td mat-cell *matCellDef="let e">{{ adminLabel(e.action) }}</td>
+      </ng-container>
+      <ng-container matColumnDef="targetName">
+        <th mat-header-cell *matHeaderCellDef>Grupo</th>
+        <td mat-cell *matCellDef="let e">{{ e.targetName }}</td>
+      </ng-container>
+      <ng-container matColumnDef="details">
+        <th mat-header-cell *matHeaderCellDef>Detalhe</th>
+        <td mat-cell *matCellDef="let e">{{ adminDetail(e) }}</td>
+      </ng-container>
+      <tr mat-header-row *matHeaderRowDef="adminColumns"></tr>
+      <tr mat-row *matRowDef="let row; columns: adminColumns"></tr>
+    </table>
+
+    <mat-paginator [length]="adminTotal()" [pageIndex]="adminPage()" [pageSize]="adminSize()" [pageSizeOptions]="[25, 50, 100, 200]"
+                   (page)="onAdminPage($event)" aria-label="Páginas da auditoria administrativa" />
+    </div>
+        </ng-template>
+      </mat-tab>
+    </mat-tab-group>
   `,
   styles: `
     .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
@@ -103,6 +168,15 @@ export class AuditComponent {
   protected readonly serverId = signal<number | null>(null);
   protected readonly error = signal<string | null>(null);
 
+  protected readonly adminColumns = ['at', 'actor', 'action', 'targetName', 'details'];
+  protected readonly adminEvents = signal<AdminAuditEvent[]>([]);
+  protected readonly adminTotal = signal(0);
+  protected readonly adminPage = signal(0);
+  protected readonly adminSize = signal(50);
+  protected readonly actor = signal('');
+  protected readonly adminError = signal<string | null>(null);
+  private adminLoaded = false;
+
   constructor() {
     this.api.listServers().subscribe({ next: (list) => this.servers.set(list), error: () => undefined });
     this.load();
@@ -114,6 +188,53 @@ export class AuditComponent {
 
   protected label(action: AuditEvent['action']): string {
     return ACTION_LABEL[action] ?? action;
+  }
+
+  protected adminLabel(action: string): string {
+    return ADMIN_ACTION_LABEL[action] ?? action;
+  }
+
+  protected adminDetail(e: AdminAuditEvent): string {
+    if (!e.details) return '—';
+    const grant = e.action === 'GROUP_ACTION_ADDED' || e.action === 'GROUP_ACTION_REMOVED';
+    return grant && Object.hasOwn(SERVER_ACTION_LABEL, e.details) ? SERVER_ACTION_LABEL[e.details as ServerAction] : e.details;
+  }
+
+  protected onTab(index: number): void {
+    if (index === 1 && !this.adminLoaded) {
+      this.adminLoaded = true;
+      this.loadAdmin();
+    }
+  }
+
+  protected applyAdminFilter(): void {
+    this.adminPage.set(0);
+    this.loadAdmin();
+  }
+
+  protected clearAdminFilter(): void {
+    this.actor.set('');
+    this.applyAdminFilter();
+  }
+
+  protected onAdminPage(e: PageEvent): void {
+    this.adminPage.set(e.pageIndex);
+    this.adminSize.set(e.pageSize);
+    this.loadAdmin();
+  }
+
+  private loadAdmin(): void {
+    this.adminError.set(null);
+    this.api
+      .adminAudit({ actor: this.actor().trim() || undefined, page: this.adminPage(), size: this.adminSize() })
+      .subscribe({
+        next: (p) => {
+          this.adminEvents.set(p.content);
+          this.adminTotal.set(p.totalElements);
+          this.adminPage.set(p.page);
+        },
+        error: () => this.adminError.set('Não foi possível carregar a auditoria administrativa.'),
+      });
   }
 
   protected applyFilter(): void {

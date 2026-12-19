@@ -2,6 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
+  AdminAuditPage,
   AccessGroup,
   AppUserRow,
   AuditFilter,
@@ -97,6 +98,12 @@ export class ApiService {
     if (f.username) params = params.set('username', f.username);
     if (f.serverId != null) params = params.set('serverId', f.serverId);
     return this.http.get<AuditPage>('/api/audit', { params });
+  }
+
+  adminAudit(f: { actor?: string; page?: number; size?: number }): Observable<AdminAuditPage> {
+    let params = new HttpParams().set('page', f.page ?? 0).set('size', f.size ?? 50);
+    if (f.actor) params = params.set('actor', f.actor);
+    return this.http.get<AdminAuditPage>('/api/audit/admin', { params });
   }
 
   private fileUrl(serverId: number, file: string, op: string): string {
