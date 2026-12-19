@@ -15,15 +15,6 @@ const LIST: ServerSummary[] = [
 ];
 
 const GROUPS = [{ id: 1, name: 'Infra' }];
-const USERS = [
-  { id: 2, username: 'ana', profiles: [], admin: false, active: true },
-  { id: 9, username: 'root', profiles: [], admin: true, active: true },
-];
-const PROFILES = [
-  { id: 1, name: 'Administrador', description: null, system: true, userCount: 1 },
-  { id: 3, name: 'Dev', description: null, system: false, userCount: 2 },
-];
-
 describe('ServersComponent', () => {
   let http: HttpTestingController;
   let confirmAnswer: boolean;
@@ -46,8 +37,6 @@ describe('ServersComponent', () => {
     fixture.detectChanges();
     http.expectOne('/api/servers').flush(LIST);
     http.expectOne('/api/groups').flush(GROUPS);
-    http.expectOne('/api/users').flush(USERS);
-    http.expectOne('/api/profiles').flush(PROFILES);
     await fixture.whenStable();
     return { fixture, c: fixture.componentInstance as C, el: fixture.nativeElement as HTMLElement };
   }
@@ -81,7 +70,6 @@ describe('ServersComponent', () => {
       tomcatVersion: '',
       token: 'segredo',
       groupIds: [],
-      grants: [],
     });
     req.flush({ id: 3, name: 'srv-novo', baseUrl: 'http://c:8080/logagent', status: 'ONLINE', actions: ALL });
     http.expectOne('/api/servers').flush(LIST);
@@ -104,38 +92,21 @@ describe('ServersComponent', () => {
     await fixture.whenStable();
   });
 
-  it('edição carrega grupos e diretos existentes', async () => {
+  it('edição carrega grupos existentes', async () => {
     const { fixture, c } = await setup();
-    c['startEdit']({
-      ...LIST[0],
-      groups: [{ id: 7, name: 'Infra' }],
-      grants: [
-        { id: 1, user: { id: 2, name: 'ana' }, profile: null, actions: ['VIEW', 'SEARCH'] },
-        { id: 2, user: null, profile: { id: 5, name: 'Dev' }, actions: ['VIEW'] },
-      ],
-    });
+    c['startEdit']({ ...LIST[0], groups: [{ id: 7, name: 'Infra' }] });
     c['save']();
     const req = http.expectOne('/api/servers/1');
     expect(req.request.body.groupIds).toEqual([7]);
-    expect(req.request.body.grants).toEqual([
-      { userId: 2, actions: ['SEARCH'] },
-      { profileId: 5, actions: [] },
-    ]);
     req.flush(LIST[0]);
     http.expectOne('/api/servers').flush(LIST);
     await fixture.whenStable();
   });
 
-  it('salva grupos e acessos diretos', async () => {
+  it('salva grupos', async () => {
     const { fixture, c } = await setup();
     c['startEdit'](LIST[0]);
     c['groupIds'].set([1]);
-    c['addRow']();
-    c['setSubject'](0, 2);
-    c['toggleAction'](0, 'SEARCH', true);
-    c['addRow']();
-    c['setType'](1, 'PROFILE');
-    c['setSubject'](1, 3);
     c['save']();
     const req = http.expectOne('/api/servers/1');
     expect(req.request.method).toBe('PUT');
@@ -145,56 +116,22 @@ describe('ServersComponent', () => {
       tomcatVersion: '10',
       token: '',
       groupIds: [1],
-      grants: [
-        { userId: 2, actions: ['SEARCH'] },
-        { profileId: 3, actions: [] },
-      ],
     });
     req.flush(LIST[0]);
     http.expectOne('/api/servers').flush(LIST);
     await fixture.whenStable();
   });
 
-  it('linha sem sujeito bloqueia salvar; trocar o tipo limpa o sujeito', async () => {
-    const { c } = await setup();
-    c['startEdit'](LIST[0]);
-    c['addRow']();
-    expect(c['canSave']()).toBe(false);
-    c['setSubject'](0, 2);
-    expect(c['canSave']()).toBe(true);
-    c['setType'](0, 'PROFILE');
-    expect(c['rows']()[0].subjectId).toBeNull();
-    expect(c['canSave']()).toBe(false);
-    c['removeRow'](0);
-    expect(c['canSave']()).toBe(true);
-  });
-
-  it('seletor de perfis não oferece o perfil de sistema e mostra Ver (sempre) desabilitado', async () => {
+  it('não há seção de acesso direto', async () => {
     const { fixture, c, el } = await setup();
     c['startNew']();
-    c['addRow']();
-    c['setType'](0, 'PROFILE');
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(c['selectableProfiles']().map((p: { name: string }) => p.name)).toEqual(['Dev']);
-    expect(el.textContent).toContain('Ver (sempre)');
-    expect(el.textContent).toContain('Adicionar acesso direto');
-    expect(el.querySelector('mat-checkbox.mat-mdc-checkbox-disabled')).not.toBeNull();
-  });
-
-  it('tabela mostra quantidades de grupos e diretos', async () => {
-    const { el } = await setup();
-    expect(el.querySelectorAll('tr.mat-mdc-header-row th')[4].textContent).toContain('Grupos');
-    expect(el.querySelectorAll('tr.mat-mdc-header-row th')[5].textContent).toContain('Diretos');
-  });
-
-  it('mostra erro DUPLICATE_GRANT', async () => {
-    const { fixture, c, el } = await setup();
-    c['startEdit'](LIST[0]);
-    c['save']();
-    http.expectOne('/api/servers/1').flush({ error: 'DUPLICATE_GRANT' }, { status: 400, statusText: 'Bad Request' });
-    await fixture.whenStable();
-    expect(el.textContent).toContain('O mesmo usuário ou perfil aparece mais de uma vez nos acessos diretos.');
+    expect(el.textContent).toContain('Grupos');
+    expect(el.textContent).not.toContain('Acesso direto');
+    expect(el.textContent).not.toContain('Diretos');
+    const headers = Array.from(el.querySelectorAll('tr.mat-mdc-header-row th')).map((th) => th.textContent?.trim());
+    expect(headers).toContain('Grupos');
   });
 
   it('nome duplicado e URL inválida mostram mensagem', async () => {

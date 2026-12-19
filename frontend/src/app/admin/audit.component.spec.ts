@@ -131,7 +131,7 @@ describe('AuditComponent', () => {
       expect(text).toContain('OUTRA');
     });
 
-    it('traduz ações de perfil e acesso direto', async () => {
+    it('traduz ações de perfil', async () => {
       const { fixture, el } = await setup();
       await openTab(fixture, el);
       const codes: Record<string, string> = {
@@ -142,15 +142,12 @@ describe('AuditComponent', () => {
         USER_PROFILE_REMOVED: 'Perfil retirado',
         GROUP_PROFILE_ADDED: 'Perfil incluído',
         GROUP_PROFILE_REMOVED: 'Perfil retirado do grupo',
-        SERVER_GRANT_ADDED: 'Acesso direto concedido',
-        SERVER_GRANT_REMOVED: 'Acesso direto retirado',
-        SERVER_GRANT_CHANGED: 'Acesso direto alterado',
       };
       expectAdmin().flush({
         content: Object.keys(codes).map((action, i) => ({
           at: '2026-12-18T14:05:43Z', actor: 'admin', action, targetType: 'PROFILE', targetName: `alvo${i}`, details: null,
         })),
-        totalElements: 10, page: 0, size: 50,
+        totalElements: 7, page: 0, size: 50,
       });
       await fixture.whenStable();
       fixture.detectChanges();

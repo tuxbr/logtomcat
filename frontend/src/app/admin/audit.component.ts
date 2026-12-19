@@ -36,9 +36,6 @@ const ADMIN_ACTION_LABEL: Record<string, string> = {
   USER_PROFILE_REMOVED: 'Perfil retirado',
   GROUP_PROFILE_ADDED: 'Perfil incluído',
   GROUP_PROFILE_REMOVED: 'Perfil retirado do grupo',
-  SERVER_GRANT_ADDED: 'Acesso direto concedido',
-  SERVER_GRANT_REMOVED: 'Acesso direto retirado',
-  SERVER_GRANT_CHANGED: 'Acesso direto alterado',
 };
 
 @Component({

@@ -21,7 +21,7 @@ const MIN_PASSWORD = 8;
     <header class="page-head">
       <div>
         <h1 class="page-title">Usuários</h1>
-        <p class="page-lede">O acesso vem dos perfis, dos grupos e do acesso direto em cada servidor.</p>
+        <p class="page-lede">O acesso aos servidores vem dos grupos, diretamente ou pelos perfis.</p>
       </div>
     </header>
 
@@ -55,6 +55,7 @@ const MIN_PASSWORD = 8;
         <th mat-header-cell *matHeaderCellDef>Usuário</th>
         <td mat-cell *matCellDef="let u">
           {{ u.username }}@if (u.username === me()) { (você) }
+          @if (u.initialAdmin) { <span class="tag">Inicial</span> }
         </td>
       </ng-container>
       <ng-container matColumnDef="profiles">
@@ -64,7 +65,7 @@ const MIN_PASSWORD = 8;
                       (selectionChange)="rowSelect(u, $event.value)" (openedChange)="rowClosed(u, $event)">
             <mat-select-trigger>{{ rowNames(u) }}</mat-select-trigger>
             @for (p of profiles(); track p.id) {
-              <mat-option [value]="p.id">{{ p.name }}</mat-option>
+              <mat-option [value]="p.id" [disabled]="systemLocked(u, p)">{{ p.name }}</mat-option>
             }
           </mat-select>
         </td>
@@ -76,7 +77,7 @@ const MIN_PASSWORD = 8;
       <ng-container matColumnDef="actions">
         <th mat-header-cell *matHeaderCellDef></th>
         <td mat-cell *matCellDef="let u" class="actions">
-          <button mat-button type="button" (click)="toggleActive(u)">{{ u.active ? 'Desativar' : 'Ativar' }}</button>
+          <button mat-button type="button" [disabled]="u.initialAdmin && u.active" (click)="toggleActive(u)">{{ u.active ? 'Desativar' : 'Ativar' }}</button>
           <button mat-button type="button" (click)="resetPassword(u)">Redefinir senha</button>
         </td>
       </ng-container>
@@ -92,6 +93,7 @@ const MIN_PASSWORD = 8;
     .perfis { min-width: 200px; }
     .row-select { max-width: 220px; }
     .actions { white-space: nowrap; text-align: right; }
+    .tag { margin-left: 6px; padding: 1px 6px; border-radius: 8px; font-size: 12px; background: var(--mat-sys-secondary-container); color: var(--mat-sys-on-secondary-container); }
   `,
 })
 export class UsersComponent {
@@ -108,6 +110,11 @@ export class UsersComponent {
   protected readonly newPassword = signal('');
   protected readonly newProfileIds = signal<number[]>([]);
   protected readonly profiles = signal<Profile[]>([]);
+
+  /** O usuário inicial não pode perder o Administrador: a opção fica travada na linha dele. */
+  protected systemLocked(u: AppUserRow, p: Profile): boolean {
+    return u.initialAdmin && p.system;
+  }
   /** Seleção pendente por usuário, enviada quando o painel fecha. */
   private readonly pending = signal<Record<number, number[]>>({});
   private readonly creating = signal(false);

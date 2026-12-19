@@ -27,20 +27,6 @@ export interface ServerSummary {
   actions: ServerAction[];
   /** Só para administradores. */
   groups?: Ref[];
-  grants?: ServerGrant[];
-}
-
-export interface ServerGrant {
-  id: number;
-  user: Ref | null;
-  profile: Ref | null;
-  actions: ServerAction[];
-}
-
-export interface GrantInput {
-  userId?: number;
-  profileId?: number;
-  actions: ServerAction[];
 }
 
 export interface ServerInput {
@@ -50,7 +36,6 @@ export interface ServerInput {
   /** Vazio em uma edição mantém o token atual. */
   token?: string;
   groupIds: number[];
-  grants: GrantInput[];
 }
 
 export interface ServerTestResult {
@@ -91,6 +76,8 @@ export interface AppUserRow {
   profiles: Ref[];
   admin: boolean;
   active: boolean;
+  /** Usuário criado na instalação: não perde o Administrador nem é desativado. */
+  initialAdmin: boolean;
 }
 
 export interface NewUser {

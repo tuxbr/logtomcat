@@ -9,8 +9,8 @@ import { UsersComponent } from './users.component';
 type C = UsersComponent & Record<string, any>;
 
 const LIST: AppUserRow[] = [
-  { id: 1, username: 'admin', profiles: [{ id: 1, name: 'Administrador' }], admin: true, active: true },
-  { id: 2, username: 'ana', profiles: [], admin: false, active: true },
+  { id: 1, username: 'admin', profiles: [{ id: 1, name: 'Administrador' }], admin: true, active: true, initialAdmin: false },
+  { id: 2, username: 'ana', profiles: [], admin: false, active: true, initialAdmin: false },
 ];
 
 const PROFILES: Profile[] = [
@@ -59,7 +59,7 @@ describe('UsersComponent', () => {
     const req = http.expectOne('/api/users');
     expect(req.request.method).toBe('POST');
     expect(req.request.body).toEqual({ username: 'joao', password: '12345678', profileIds: [1, 2] });
-    req.flush({ id: 3, username: 'joao', profiles: [], admin: false, active: true });
+    req.flush({ id: 3, username: 'joao', profiles: [], admin: false, active: true, initialAdmin: false });
     http.expectOne('/api/users').flush(LIST);
     await fixture.whenStable();
     expect(c['newProfileIds']()).toEqual([]);
@@ -67,7 +67,7 @@ describe('UsersComponent', () => {
 
   it('lista perfis unidos', async () => {
     const two: AppUserRow[] = [
-      { id: 1, username: 'admin', profiles: [{ id: 1, name: 'Administrador' }, { id: 2, name: 'Dev' }], admin: true, active: true },
+      { id: 1, username: 'admin', profiles: [{ id: 1, name: 'Administrador' }, { id: 2, name: 'Dev' }], admin: true, active: true, initialAdmin: false },
     ];
     const { el } = await setup(two);
     const text = el.querySelector('tr.mat-mdc-row')?.textContent ?? '';
@@ -114,7 +114,7 @@ describe('UsersComponent', () => {
     const req = http.expectOne('/api/users');
     expect(req.request.method).toBe('POST');
     expect(req.request.body).toEqual({ username: 'joao', password: '12345678', profileIds: [] });
-    req.flush({ id: 3, username: 'joao', profiles: [], admin: false, active: true });
+    req.flush({ id: 3, username: 'joao', profiles: [], admin: false, active: true, initialAdmin: false });
     http.expectOne('/api/users').flush(LIST);
     await fixture.whenStable();
     expect(c['newUsername']()).toBe('');
@@ -170,4 +170,31 @@ describe('UsersComponent', () => {
     expect(el.textContent).toContain('Você não pode desativar nem rebaixar a si mesmo');
   });
 
+  it('usuário inicial tem Administrador e desativar travados', async () => {
+    const inicial: AppUserRow[] = [
+      { id: 1, username: 'root', profiles: [{ id: 1, name: 'Administrador' }], admin: true, active: true, initialAdmin: true },
+      { id: 2, username: 'ana', profiles: [], admin: false, active: true, initialAdmin: false },
+    ];
+    const { fixture, c, el } = await setup(inicial);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const rows = el.querySelectorAll('tr.mat-mdc-row');
+    expect(rows[0].textContent).toContain('Inicial');
+    expect(rows[1].textContent).not.toContain('Inicial');
+    const desativar = (row: Element) =>
+      Array.from(row.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Desativar') as HTMLButtonElement;
+    expect(desativar(rows[0]).disabled).toBe(true);
+    expect(desativar(rows[1]).disabled).toBe(false);
+    expect(c['systemLocked'](inicial[0], PROFILES[0])).toBe(true);
+    expect(c['systemLocked'](inicial[1], PROFILES[0])).toBe(false);
+  });
+
+  it('mostra erro INITIAL_ADMIN', async () => {
+    const { fixture, c, el } = await setup();
+    c['toggleActive'](LIST[0]);
+    http.expectOne('/api/users/1').flush({ error: 'INITIAL_ADMIN' }, { status: 409, statusText: 'Conflict' });
+    http.expectOne('/api/users').flush(LIST);
+    await fixture.whenStable();
+    expect(el.textContent).toContain('O administrador inicial não pode perder o perfil Administrador nem ser desativado.');
+  });
 });
