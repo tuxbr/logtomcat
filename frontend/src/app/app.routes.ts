@@ -1,11 +1,16 @@
 import { Routes } from '@angular/router';
-import { adminGuard, anonymousGuard, authGuard } from './core/auth.guard';
+import { adminGuard, anonymousGuard, authGuard, passwordChangeGuard } from './core/auth.guard';
 
 export const routes: Routes = [
   {
     path: 'login',
     canActivate: [anonymousGuard],
     loadComponent: () => import('./login/login.component').then((m) => m.LoginComponent),
+  },
+  {
+    path: 'trocar-senha',
+    canActivate: [passwordChangeGuard],
+    loadComponent: () => import('./login/change-password.component').then((m) => m.ChangePasswordComponent),
   },
   {
     path: '',

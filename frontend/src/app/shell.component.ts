@@ -26,6 +26,7 @@ import { BrandMarkComponent } from './core/brand-mark';
       <div class="who">
         <span class="avatar" aria-hidden="true">{{ initial() }}</span>
         <span class="name">{{ auth.user()?.username }}</span>
+        <a class="out" routerLink="/trocar-senha" [queryParams]="{ voltar: router.url }">Trocar senha</a>
         <button type="button" class="out" (click)="sair()">Sair</button>
       </div>
     </header>
@@ -89,6 +90,7 @@ import { BrandMarkComponent } from './core/brand-mark';
       border-radius: 6px;
       padding: 5px 12px;
       cursor: pointer;
+      text-decoration: none;
     }
     .out:hover { background: var(--lt-petrol-2); }
     main { flex: 1; min-height: 0; overflow: auto; }
@@ -100,7 +102,7 @@ import { BrandMarkComponent } from './core/brand-mark';
 })
 export class ShellComponent {
   protected readonly auth = inject(AuthService);
-  private readonly router = inject(Router);
+  protected readonly router = inject(Router);
 
   protected initial(): string {
     return (this.auth.user()?.username ?? '?').charAt(0);
