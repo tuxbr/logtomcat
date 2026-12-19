@@ -53,10 +53,13 @@ public class ProfileService {
         Profile p = find(id);
         String name = req.name().trim();
         String oldName = p.getName();
-        boolean renamed = !oldName.equals(name);
-        if (renamed && p.isSystemProfile()) {
-            throw new ProfileException(HttpStatus.BAD_REQUEST, "SYSTEM_PROFILE");
+        if (p.isSystemProfile()) {
+            if (!oldName.equalsIgnoreCase(name)) {
+                throw new ProfileException(HttpStatus.BAD_REQUEST, "SYSTEM_PROFILE");
+            }
+            name = oldName; // so a descricao muda; a caixa do nome do perfil de sistema fica como esta
         }
+        boolean renamed = !oldName.equals(name);
         if (profiles.existsByNameIgnoreCaseAndIdNot(name, id)) {
             throw taken();
         }

@@ -155,6 +155,27 @@ class ProfileControllerTest {
     }
 
     @Test
+    void perfilDeSistemaAceitaMesmoNomeComOutraCaixa() throws Exception {
+        long id = profiles.findBySystemProfileTrue().orElseThrow().getId();
+        send(put("/api/profiles/" + id), body(" administrador ", "Outra descricao")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Administrador"))
+                .andExpect(jsonPath("$.description").value("Outra descricao"));
+        assertThat(profiles.findById(id).orElseThrow().getName()).isEqualTo("Administrador");
+        assertThat(audit()).isEmpty();
+    }
+
+    @Test
+    void mudarSoACaixaDePerfilComumRenomeiaEAudita() throws Exception {
+        long id = create("dev");
+        send(put("/api/profiles/" + id), body("Dev", null)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Dev"));
+        assertThat(audit()).hasSize(2);
+        AdminAuditEvent e = audit().get(1);
+        assertThat(e.getAction()).isEqualTo("PROFILE_RENAMED");
+        assertThat(e.getDetails()).isEqualTo("dev \u2192 Dev");
+    }
+
+    @Test
     void renomearGravaAntigoENovo() throws Exception {
         long dev = create("Dev");
         send(put("/api/profiles/" + dev), body("Desenvolvimento", null)).andExpect(status().isOk());
