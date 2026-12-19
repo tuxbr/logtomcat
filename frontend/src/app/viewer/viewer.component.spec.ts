@@ -2,15 +2,16 @@ import { TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
-import { ServerSummary } from '../core/models';
+import { ServerAction, ServerSummary } from '../core/models';
 import { todayLogName } from './log-format';
 import { EVENT_SOURCE_FACTORY } from './live-stream.service';
 import { FakeEventSource } from './fake-event-source';
 import { MAX_LIVE_LINES, ViewerComponent } from './viewer.component';
 
+const ALL: ServerAction[] = ['VIEW', 'SEARCH', 'STREAM', 'DOWNLOAD'];
 const SERVERS: ServerSummary[] = [
-  { id: 1, name: 'srv-app01', baseUrl: 'http://a:8080/logagent', tomcatVersion: '10', status: 'ONLINE' },
-  { id: 2, name: 'srv-app02', baseUrl: 'http://b:8080/logagent', tomcatVersion: '9', status: 'OFFLINE' },
+  { id: 1, name: 'srv-app01', baseUrl: 'http://a:8080/logagent', tomcatVersion: '10', status: 'ONLINE', actions: ALL },
+  { id: 2, name: 'srv-app02', baseUrl: 'http://b:8080/logagent', tomcatVersion: '9', status: 'OFFLINE', actions: ALL },
 ];
 
 /** Acesso aos membros protegidos do componente nos testes. */

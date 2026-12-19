@@ -1,0 +1,151 @@
+import { TestBed } from '@angular/core/testing';
+import { provideZonelessChangeDetection } from '@angular/core';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { CONFIRM } from '../core/dialogs';
+import { AccessGroup, AppUserRow, ServerSummary } from '../core/models';
+import { GroupsComponent } from './groups.component';
+
+type C = GroupsComponent & Record<string, any>;
+
+const GROUPS: AccessGroup[] = [
+  {
+    id: 7,
+    name: 'Infra',
+    description: 'Time de infraestrutura',
+    actions: ['SEARCH'],
+    servers: [
+      { id: 1, name: 'srv-app01' },
+      { id: 2, name: 'srv-app02' },
+    ],
+    users: [
+      { id: 2, name: 'ana' },
+      { id: 3, name: 'bia' },
+      { id: 4, name: 'caio' },
+    ],
+  },
+];
+
+const SERVERS: ServerSummary[] = [
+  { id: 1, name: 'srv-app01', baseUrl: 'http://a', status: 'ONLINE', actions: ['VIEW', 'SEARCH', 'STREAM', 'DOWNLOAD'] },
+  { id: 2, name: 'srv-app02', baseUrl: 'http://b', status: 'ONLINE', actions: ['VIEW', 'SEARCH', 'STREAM', 'DOWNLOAD'] },
+];
+
+const USERS: AppUserRow[] = [
+  { id: 1, username: 'admin', role: 'ADMIN', active: true },
+  { id: 2, username: 'ana', role: 'LEITOR', active: true },
+];
+
+describe('GroupsComponent', () => {
+  let http: HttpTestingController;
+  let confirmAnswer: boolean;
+  const confirmSpy = vi.fn((_: string) => confirmAnswer);
+
+  async function setup() {
+    confirmAnswer = true;
+    confirmSpy.mockClear();
+    TestBed.configureTestingModule({
+      imports: [GroupsComponent],
+      providers: [
+        provideZonelessChangeDetection(),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: CONFIRM, useValue: confirmSpy },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(GroupsComponent);
+    fixture.detectChanges();
+    http.expectOne('/api/groups').flush(GROUPS);
+    http.expectOne('/api/servers').flush(SERVERS);
+    http.expectOne('/api/users').flush(USERS);
+    await fixture.whenStable();
+    return { fixture, c: fixture.componentInstance as C, el: fixture.nativeElement as HTMLElement };
+  }
+
+  afterEach(() => http.verify());
+
+  it('lista grupos com ações e contagens', async () => {
+    const { el } = await setup();
+    const rows = el.querySelectorAll('tr.mat-mdc-row');
+    expect(rows.length).toBe(1);
+    const text = rows[0].textContent ?? '';
+    expect(text).toContain('Infra');
+    expect(text).toContain('Ver · Buscar');
+    const cells = Array.from(rows[0].querySelectorAll('td')).map((td) => td.textContent?.trim());
+    expect(cells).toContain('2');
+    expect(cells).toContain('3');
+  });
+
+  it('cria grupo enviando ações, servidores e usuários', async () => {
+    const { fixture, c } = await setup();
+    c['startNew']();
+    c['name'].set('Infra');
+    c['toggleAction']('SEARCH', true);
+    c['serverIds'].set([1]);
+    c['userIds'].set([2]);
+    expect(c['canSave']()).toBe(true);
+    c['save']();
+    const req = http.expectOne('/api/groups');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ name: 'Infra', actions: ['SEARCH'], serverIds: [1], userIds: [2] });
+    req.flush(GROUPS[0], { status: 201, statusText: 'Created' });
+    http.expectOne('/api/groups').flush(GROUPS);
+    await fixture.whenStable();
+    expect(c['editing']()).toBe(false);
+  });
+
+  it('mostra erro de nome repetido', async () => {
+    const { fixture, c, el } = await setup();
+    c['startNew']();
+    c['name'].set('Infra');
+    c['save']();
+    http.expectOne('/api/groups').flush({ error: 'GROUP_NAME_TAKEN' }, { status: 409, statusText: 'Conflict' });
+    await fixture.whenStable();
+    expect(el.textContent).toContain('Já existe um grupo com esse nome.');
+  });
+
+  it('avisa quando admin é selecionado', async () => {
+    const { fixture, c, el } = await setup();
+    c['startNew']();
+    c['userIds'].set([2]);
+    await fixture.whenStable();
+    expect(el.textContent).not.toContain('Administradores já veem todos os servidores.');
+    c['userIds'].set([1, 2]);
+    await fixture.whenStable();
+    expect(el.textContent).toContain('Administradores já veem todos os servidores.');
+  });
+
+  it('editar preenche o formulário e envia PUT', async () => {
+    const { fixture, c } = await setup();
+    c['startEdit'](GROUPS[0]);
+    expect(c['name']()).toBe('Infra');
+    expect(c['actions']()).toEqual(['SEARCH']);
+    expect(c['serverIds']()).toEqual([1, 2]);
+    expect(c['userIds']()).toEqual([2, 3, 4]);
+    c['save']();
+    const req = http.expectOne('/api/groups/7');
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body.description).toBe('Time de infraestrutura');
+    req.flush(GROUPS[0]);
+    http.expectOne('/api/groups').flush(GROUPS);
+    await fixture.whenStable();
+  });
+
+  it('excluir pede confirmação e chama DELETE', async () => {
+    const { fixture, c } = await setup();
+    confirmAnswer = false;
+    c['remove'](GROUPS[0]);
+    expect(confirmSpy).toHaveBeenCalledWith('Excluir o grupo Infra? 3 usuário(s) perderão o acesso dado por ele.');
+    http.expectNone('/api/groups/7');
+
+    confirmAnswer = true;
+    c['remove'](GROUPS[0]);
+    const req = http.expectOne('/api/groups/7');
+    expect(req.request.method).toBe('DELETE');
+    req.flush(null, { status: 204, statusText: 'No Content' });
+    http.expectOne('/api/groups').flush([]);
+    await fixture.whenStable();
+    expect(c['groups']().length).toBe(0);
+  });
+});

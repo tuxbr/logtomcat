@@ -30,8 +30,8 @@ describe('AuditComponent', () => {
     const fixture = TestBed.createComponent(AuditComponent);
     fixture.detectChanges();
     http.expectOne('/api/servers').flush([
-      { id: 1, name: 'srv-app01', baseUrl: 'http://a', status: 'ONLINE' },
-      { id: 2, name: 'srv-app02', baseUrl: 'http://b', status: 'ONLINE' },
+      { id: 1, name: 'srv-app01', baseUrl: 'http://a', status: 'ONLINE', actions: ['VIEW'] },
+      { id: 2, name: 'srv-app02', baseUrl: 'http://b', status: 'ONLINE', actions: ['VIEW'] },
     ]);
     const first = expectAudit();
     expect(first.request.params.get('page')).toBe('0');

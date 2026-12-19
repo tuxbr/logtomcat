@@ -23,6 +23,7 @@ export const routes: Routes = [
         children: [
           { path: 'servidores', loadComponent: () => import('./admin/servers.component').then((m) => m.ServersComponent) },
           { path: 'usuarios', loadComponent: () => import('./admin/users.component').then((m) => m.UsersComponent) },
+          { path: 'grupos', loadComponent: () => import('./admin/groups.component').then((m) => m.GroupsComponent) },
           { path: 'auditoria', loadComponent: () => import('./admin/audit.component').then((m) => m.AuditComponent) },
           { path: '', pathMatch: 'full', redirectTo: 'servidores' },
         ],

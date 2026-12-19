@@ -3,14 +3,15 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { CONFIRM } from '../core/dialogs';
-import { ServerSummary } from '../core/models';
+import { ServerAction, ServerSummary } from '../core/models';
 import { ServersComponent } from './servers.component';
 
 type C = ServersComponent & Record<string, any>;
 
+const ALL: ServerAction[] = ['VIEW', 'SEARCH', 'STREAM', 'DOWNLOAD'];
 const LIST: ServerSummary[] = [
-  { id: 1, name: 'srv-app01', baseUrl: 'http://a:8080/logagent', tomcatVersion: '10', status: 'ONLINE' },
-  { id: 2, name: 'srv-app02', baseUrl: 'http://b:8080/logagent', tomcatVersion: '9', status: 'OFFLINE' },
+  { id: 1, name: 'srv-app01', baseUrl: 'http://a:8080/logagent', tomcatVersion: '10', status: 'ONLINE', actions: ALL },
+  { id: 2, name: 'srv-app02', baseUrl: 'http://b:8080/logagent', tomcatVersion: '9', status: 'OFFLINE', actions: ALL },
 ];
 
 describe('ServersComponent', () => {
@@ -67,7 +68,7 @@ describe('ServersComponent', () => {
       tomcatVersion: '',
       token: 'segredo',
     });
-    req.flush({ id: 3, name: 'srv-novo', baseUrl: 'http://c:8080/logagent', status: 'ONLINE' });
+    req.flush({ id: 3, name: 'srv-novo', baseUrl: 'http://c:8080/logagent', status: 'ONLINE', actions: ALL });
     http.expectOne('/api/servers').flush(LIST);
     await fixture.whenStable();
     expect(c['editing']()).toBe(false);

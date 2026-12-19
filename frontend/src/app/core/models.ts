@@ -5,12 +5,25 @@ export interface User {
   role: Role;
 }
 
+export type ServerAction = 'VIEW' | 'SEARCH' | 'STREAM' | 'DOWNLOAD';
+
+export const ACTION_LABEL: Record<ServerAction, string> = {
+  VIEW: 'Ver',
+  SEARCH: 'Buscar',
+  STREAM: 'Ao vivo',
+  DOWNLOAD: 'Baixar',
+};
+
+/** Ações concedíveis a um grupo, na ordem de exibição (VIEW é implícita). */
+export const GRANTABLE_ACTIONS: ServerAction[] = ['SEARCH', 'STREAM', 'DOWNLOAD'];
+
 export interface ServerSummary {
   id: number;
   name: string;
   baseUrl: string;
   tomcatVersion?: string;
   status: 'ONLINE' | 'OFFLINE';
+  actions: ServerAction[];
 }
 
 export interface ServerInput {
@@ -86,4 +99,26 @@ export interface AuditFilter {
   serverId?: number;
   page?: number;
   size?: number;
+}
+
+export interface Ref {
+  id: number;
+  name: string;
+}
+
+export interface AccessGroup {
+  id: number;
+  name: string;
+  description: string | null;
+  actions: ServerAction[];
+  servers: Ref[];
+  users: Ref[];
+}
+
+export interface GroupInput {
+  name: string;
+  description?: string;
+  actions: ServerAction[];
+  serverIds: number[];
+  userIds: number[];
 }

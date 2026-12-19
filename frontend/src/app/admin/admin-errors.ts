@@ -13,6 +13,14 @@ export function adminErrorMessage(err: unknown): string {
       return 'URL inválida: use http:// ou https://, sem parâmetros nem usuário/senha.';
     case 'CANNOT_CHANGE_SELF':
       return 'Você não pode desativar nem rebaixar a si mesmo.';
+    case 'GROUP_NAME_TAKEN':
+      return 'Já existe um grupo com esse nome.';
+    case 'INVALID_ACTION':
+      return 'Ação inválida.';
+    case 'UNKNOWN_SERVER':
+      return 'Um dos servidores não existe mais. Recarregue a página.';
+    case 'UNKNOWN_USER':
+      return 'Um dos usuários não existe mais. Recarregue a página.';
     case 'VALIDATION':
       return 'Verifique os campos obrigatórios.';
   }

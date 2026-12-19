@@ -2,9 +2,11 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
+  AccessGroup,
   AppUserRow,
   AuditFilter,
   AuditPage,
+  GroupInput,
   LogFileInfo,
   NewUser,
   Role,
@@ -73,6 +75,20 @@ export class ApiService {
   }
   resetPassword(id: number, password: string): Observable<void> {
     return this.http.post<void>(`/api/users/${id}/password`, { password });
+  }
+
+  // ---- grupos
+  listGroups(): Observable<AccessGroup[]> {
+    return this.http.get<AccessGroup[]>('/api/groups');
+  }
+  createGroup(body: GroupInput): Observable<AccessGroup> {
+    return this.http.post<AccessGroup>('/api/groups', body);
+  }
+  updateGroup(id: number, body: GroupInput): Observable<AccessGroup> {
+    return this.http.put<AccessGroup>(`/api/groups/${id}`, body);
+  }
+  deleteGroup(id: number): Observable<void> {
+    return this.http.delete<void>(`/api/groups/${id}`);
   }
 
   // ---- auditoria
