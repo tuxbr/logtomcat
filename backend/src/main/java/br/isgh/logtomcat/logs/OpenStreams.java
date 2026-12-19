@@ -125,7 +125,7 @@ public class OpenStreams implements DisposableBean {
             try {
                 UserAccess granted = access.forUser(username);
                 open.values().removeIf(u -> {
-                    if (!u.username.equals(username) || granted.can(u.serverId, u.action)) {
+                    if (!u.username.equals(username) || granted.can(u.serverId, null, u.action)) {
                         return false;
                     }
                     closeQuietly(u.in);

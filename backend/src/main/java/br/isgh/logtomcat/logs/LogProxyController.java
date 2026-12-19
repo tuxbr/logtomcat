@@ -112,7 +112,7 @@ public class LogProxyController {
         if (s == null || !granted.canSee(s.getId())) {
             return error(HttpStatus.NOT_FOUND, "NOT_FOUND");
         }
-        if (!granted.can(s.getId(), required)) {
+        if (!granted.can(s.getId(), null, required)) {
             return error(HttpStatus.FORBIDDEN, "FORBIDDEN_ACTION");
         }
         audit.record(user.getName(), s, name, action);
@@ -150,7 +150,7 @@ public class LogProxyController {
         if (s == null || !granted.canSee(s.getId())) {
             return failed(kind, req, HttpStatus.NOT_FOUND, "NOT_FOUND");
         }
-        if (!granted.can(s.getId(), required)) {
+        if (!granted.can(s.getId(), null, required)) {
             return failed(kind, req, HttpStatus.FORBIDDEN, "FORBIDDEN_ACTION");
         }
         audit.record(user.getName(), s, name, action);
@@ -169,7 +169,7 @@ public class LogProxyController {
             // Revalida depois de registrar: uma revogacao confirmada entre a checagem e o registro nao viu este stream.
             // O listener roda apos o commit, entao ou ele ve o registro ou esta leitura ve a revogacao.
             UserAccess current = access.forUser(user.getName());
-            if (!current.canSee(s.getId()) || !current.can(s.getId(), required)) {
+            if (!current.canSee(s.getId()) || !current.can(s.getId(), null, required)) {
                 openStreams.unregister(in);
                 closeQuietly(in);
                 req.removeAttribute(UPSTREAM_ATTR);

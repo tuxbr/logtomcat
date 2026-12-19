@@ -9,6 +9,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,16 +35,29 @@ public class ServerAccessService {
                 ? List.of(-1L)
                 : user.getProfiles().stream().map(Profile::getId).toList();
 
-        Map<Long, Set<ServerAction>> grants = new HashMap<>();
+        Map<Long, UserAccess.ServerGrant> grants = new HashMap<>();
         for (AccessGroup group : groups.findByMemberOrProfiles(username, profileIds)) {
             for (Server server : group.getServers()) {
-                add(grants, server.getId(), group.getActions());
+                Set<String> files = group.getServerFiles().stream()
+                        .filter(f -> f.serverId().equals(server.getId())).map(GroupServerFile::file)
+                        .collect(Collectors.toSet());
+                grants.compute(server.getId(), (id, current) -> {
+                    Map<String, Set<ServerAction>> perFile = current == null ? new HashMap<>() : current.perFile();
+                    Set<ServerAction> allFiles = current == null ? null : current.allFiles();
+                    if (files.isEmpty()) {
+                        // sem restricao: as acoes do grupo valem para todos os arquivos
+                        allFiles = allFiles == null ? EnumSet.noneOf(ServerAction.class) : allFiles;
+                        allFiles.addAll(group.getActions());
+                    } else {
+                        for (String file : files) {
+                            perFile.computeIfAbsent(file, f -> EnumSet.noneOf(ServerAction.class))
+                                    .addAll(group.getActions());
+                        }
+                    }
+                    return new UserAccess.ServerGrant(allFiles, perFile);
+                });
             }
         }
         return new UserAccess(false, grants);
-    }
-
-    private static void add(Map<Long, Set<ServerAction>> grants, Long serverId, Set<ServerAction> actions) {
-        grants.computeIfAbsent(serverId, id -> EnumSet.of(ServerAction.VIEW)).addAll(actions);
     }
 }

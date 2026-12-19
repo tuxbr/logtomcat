@@ -2,6 +2,7 @@ package br.isgh.logtomcat.group;
 
 import static br.isgh.logtomcat.support.Grants.grant;
 import static br.isgh.logtomcat.support.Grants.profileGroup;
+import static br.isgh.logtomcat.support.Grants.restrict;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import br.isgh.logtomcat.server.Server;
@@ -98,6 +99,56 @@ class ServerAccessServiceTest {
         assertThat(service.forUser("fantasma")).isEqualTo(UserAccess.none());
     }
 
+    @Test
+    void semRestricaoVeTudo() {
+        grant(groups, "g1", Set.of(ServerAction.SEARCH), List.of(s1), List.of(leitor));
+        UserAccess access = service.forUser("leitor");
+        assertThat(access.canSee(s1.getId(), "qualquer")).isTrue();
+        assertThat(access.can(s1.getId(), "qualquer", ServerAction.SEARCH)).isTrue();
+        assertThat(access.can(s1.getId(), "qualquer", ServerAction.STREAM)).isFalse();
+    }
+
+    @Test
+    void comRestricao() {
+        AccessGroup g = grant(groups, "g1", Set.of(ServerAction.SEARCH), List.of(s1), List.of(leitor));
+        groups.save(restrict(g, s1, "chatbot-api"));
+        UserAccess access = service.forUser("leitor");
+        assertThat(access.canSee(s1.getId())).isTrue();
+        assertThat(access.canSee(s1.getId(), "chatbot-api")).isTrue();
+        assertThat(access.canSee(s1.getId(), "portal")).isFalse();
+    }
+
+    @Test
+    void uniaoEntreGrupos() {
+        grant(groups, "g1", Set.of(), List.of(s1), List.of(leitor));
+        AccessGroup g2 = grant(groups, "g2", Set.of(ServerAction.SEARCH), List.of(s1), List.of(leitor));
+        groups.save(restrict(g2, s1, "chatbot-api"));
+        UserAccess access = service.forUser("leitor");
+        assertThat(access.can(s1.getId(), "chatbot-api", ServerAction.SEARCH)).isTrue();
+        assertThat(access.can(s1.getId(), "portal", ServerAction.SEARCH)).isFalse();
+        assertThat(access.can(s1.getId(), "portal", ServerAction.VIEW)).isTrue();
+        assertThat(access.on(s1.getId())).contains(ServerAction.SEARCH);
+    }
+
+    @Test
+    void grupoInativoNaoContaComRestricao() {
+        AccessGroup g = grant(groups, "g1", Set.of(ServerAction.SEARCH), List.of(s1), List.of(leitor));
+        restrict(g, s1, "chatbot-api");
+        g.setActive(false);
+        groups.save(g);
+        UserAccess access = service.forUser("leitor");
+        assertThat(access.canSee(s1.getId())).isFalse();
+        assertThat(access.canSee(s1.getId(), "chatbot-api")).isFalse();
+    }
+
+    @Test
+    void adminTudoPorArquivo() {
+        UserAccess access = service.forUser("admin");
+        assertThat(access.canSee(s1.getId(), "qualquer")).isTrue();
+        assertThat(access.on(s1.getId(), "qualquer")).isEqualTo(ServerAction.ALL);
+        assertThat(access.can(s1.getId(), "qualquer", ServerAction.DOWNLOAD)).isTrue();
+    }
+
     private Profile devProfile(AppUser user) {
         Profile dev = profiles.save(new Profile("dev", null));
         AppUser u = users.findWithProfilesByUsername(user.getUsername()).orElseThrow();
@@ -111,8 +162,8 @@ class ServerAccessServiceTest {
         Profile dev = devProfile(leitor);
         profileGroup(groups, "g1", Set.of(ServerAction.SEARCH), List.of(s1), List.of(dev));
         UserAccess access = service.forUser("leitor");
-        assertThat(access.can(s1.getId(), ServerAction.SEARCH)).isTrue();
-        assertThat(access.can(s1.getId(), ServerAction.STREAM)).isFalse();
+        assertThat(access.can(s1.getId(), null, ServerAction.SEARCH)).isTrue();
+        assertThat(access.can(s1.getId(), null, ServerAction.STREAM)).isFalse();
     }
 
     @Test

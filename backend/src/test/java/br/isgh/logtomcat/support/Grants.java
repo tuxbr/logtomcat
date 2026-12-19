@@ -29,4 +29,12 @@ public final class Grants {
         group.getProfiles().addAll(profiles);
         return repo.save(group);
     }
+
+    /** Restringe o vinculo do grupo com o servidor aos arquivos dados (o chamador salva o grupo). */
+    public static AccessGroup restrict(AccessGroup g, Server s, String... files) {
+        for (String f : files) {
+            g.getServerFiles().add(new br.isgh.logtomcat.group.GroupServerFile(s.getId(), f));
+        }
+        return g;
+    }
 }

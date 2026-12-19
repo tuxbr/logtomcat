@@ -12,7 +12,7 @@ public interface AccessGroupRepository extends JpaRepository<AccessGroup, Long> 
 
     boolean existsByNameIgnoreCaseAndIdNot(String name, Long id);
 
-    @EntityGraph(attributePaths = {"servers", "actions"})
+    @EntityGraph(attributePaths = {"servers", "actions", "serverFiles"})
     @Query("select distinct g from AccessGroup g left join g.users u left join g.profiles p "
             + "where g.active = true and (u.username = :username or p.id in :profileIds)")
     List<AccessGroup> findByMemberOrProfiles(@Param("username") String username,
