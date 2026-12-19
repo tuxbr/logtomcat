@@ -17,6 +17,10 @@ public class Server {
     @Column(name = "token_enc", nullable = false, length = 500)
     private String tokenEnc;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private ServerType type = ServerType.TOMCAT;
+
     protected Server() {}
 
     public Server(String name, String baseUrl, String tomcatVersion, String tokenEnc) {
@@ -33,6 +37,8 @@ public class Server {
     public void setBaseUrl(String baseUrl) { this.baseUrl = baseUrl; }
     public String getTomcatVersion() { return tomcatVersion; }
     public void setTomcatVersion(String tomcatVersion) { this.tomcatVersion = tomcatVersion; }
+    public ServerType getType() { return type; }
+    public void setType(ServerType type) { this.type = type; }
     public String getTokenEnc() { return tokenEnc; }
     public void setTokenEnc(String tokenEnc) { this.tokenEnc = tokenEnc; }
 }

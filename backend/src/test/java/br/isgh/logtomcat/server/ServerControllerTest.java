@@ -197,6 +197,54 @@ class ServerControllerTest {
         assertThat(cipher.decrypt(s.getTokenEnc())).isEqualTo("abc");
     }
 
+    private String criar(String extra) throws Exception {
+        return mvc.perform(csrf(post("/api/servers")).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"t1\",\"baseUrl\":\"" + fake.baseUrl() + "\"," + extra
+                        + "\"token\":\"abc\",\"groupIds\":[]}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+    }
+
+    @Test
+    void criaServidorDockerDevolveTipoEGravaVersaoNula() throws Exception {
+        fake.respond("/api/info", 200, INFO);
+        String json = criar("\"type\":\"DOCKER\",\"tomcatVersion\":\"9\",");
+        assertThat(json).contains("\"type\":\"DOCKER\"");
+        Server s = servers.findAll().get(0);
+        assertThat(s.getType()).isEqualTo(ServerType.DOCKER);
+        assertThat(s.getTomcatVersion()).isNull();
+    }
+
+    @Test
+    void criaServidorSemTipoViraTomcat() throws Exception {
+        fake.respond("/api/info", 200, INFO);
+        String json = criar("\"tomcatVersion\":\"9\",");
+        assertThat(json).contains("\"type\":\"TOMCAT\"");
+        Server s = servers.findAll().get(0);
+        assertThat(s.getType()).isEqualTo(ServerType.TOMCAT);
+        assertThat(s.getTomcatVersion()).isEqualTo("9");
+    }
+
+    @Test
+    void tipoInvalidoDa400() throws Exception {
+        mvc.perform(csrf(post("/api/servers")).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"t1\",\"baseUrl\":\"http://h:1\",\"type\":\"XYZ\",\"token\":\"t\",\"groupIds\":[]}"))
+                .andExpect(status().isBadRequest());
+        assertThat(servers.count()).isZero();
+    }
+
+    @Test
+    void putTrocaTipoParaDockerELimpaVersao() throws Exception {
+        fake.respond("/api/info", 200, INFO);
+        Server s = save("a", fake.baseUrl());
+        mvc.perform(csrf(put("/api/servers/" + s.getId())).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"a\",\"baseUrl\":\"" + fake.baseUrl()
+                        + "\",\"type\":\"DOCKER\",\"tomcatVersion\":\"10\",\"token\":\"\",\"groupIds\":[]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.type").value("DOCKER"));
+        Server depois = servers.findById(s.getId()).orElseThrow();
+        assertThat(depois.getType()).isEqualTo(ServerType.DOCKER);
+        assertThat(depois.getTomcatVersion()).isNull();
+    }
+
     @Test
     void validacoesDeCriacao() throws Exception {
         for (String json : new String[] {

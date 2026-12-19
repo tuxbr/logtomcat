@@ -31,14 +31,17 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/servers")
 public class ServerController {
     /** {@code groups} so vai para o admin; para o leitor fica nulo e some do JSON. */
-    public record ServerView(Long id, String name, String baseUrl, String tomcatVersion, String status,
+    public record ServerView(Long id, String name, String baseUrl, String tomcatVersion, ServerType type,
+                             String status,
                              List<String> actions,
                              @JsonInclude(JsonInclude.Include.NON_NULL) List<Ref> groups) {}
     public record CreateRequest(@NotBlank @Size(max = 100) String name, @NotBlank @Size(max = 500) String baseUrl,
-                                @Size(max = 20) String tomcatVersion, @NotBlank String token,
+                                @Size(max = 20) String tomcatVersion, ServerType type,
+                                @NotBlank String token,
                                 @NotNull Set<@NotNull Long> groupIds) {}
     public record UpdateRequest(@NotBlank @Size(max = 100) String name, @NotBlank @Size(max = 500) String baseUrl,
-                                @Size(max = 20) String tomcatVersion, String token,
+                                @Size(max = 20) String tomcatVersion, ServerType type,
+                                String token,
                                 @NotNull Set<@NotNull Long> groupIds) {}
 
     private final ServerRepository servers;
@@ -90,8 +93,11 @@ public class ServerController {
         Saved saved;
         try {
             saved = tx.execute(st -> {
-                Server created = servers.saveAndFlush(
-                        new Server(name, url, blankToNull(body.tomcatVersion()), cipher.encrypt(body.token())));
+                ServerType type = typeOf(body.type());
+                Server created = new Server(name, url, versionFor(type, body.tomcatVersion()),
+                        cipher.encrypt(body.token()));
+                created.setType(type);
+                created = servers.saveAndFlush(created);
                 accessAdmin.apply(created, body.groupIds(), principal.getName());
                 return new Saved(created, accessAdmin.groupsOf(List.of(created.getId())).get(created.getId()));
             });
@@ -125,7 +131,8 @@ public class ServerController {
                 }
                 s.setName(name);
                 s.setBaseUrl(url);
-                s.setTomcatVersion(blankToNull(body.tomcatVersion()));
+                s.setType(typeOf(body.type()));
+                s.setTomcatVersion(versionFor(s.getType(), body.tomcatVersion()));
                 if (body.token() != null && !body.token().isBlank()) {
                     s.setTokenEnc(cipher.encrypt(body.token()));
                 }
@@ -196,8 +203,19 @@ public class ServerController {
                                    List<Ref> groups) {
         List<String> actions = java.util.Arrays.stream(ServerAction.values())
                 .filter(allowed::contains).map(Enum::name).toList();
-        return new ServerView(s.getId(), s.getName(), s.getBaseUrl(), s.getTomcatVersion(), status, actions,
+        return new ServerView(s.getId(), s.getName(), s.getBaseUrl(), s.getTomcatVersion(), s.getType(), status,
+                actions,
                 groups);
+    }
+
+    /** Tipo ausente no pedido vale TOMCAT. */
+    private static ServerType typeOf(ServerType type) {
+        return type == null ? ServerType.TOMCAT : type;
+    }
+
+    /** Servidor docker nao tem versao de tomcat: grava nulo. */
+    private static String versionFor(ServerType type, String version) {
+        return type == ServerType.DOCKER ? null : blankToNull(version);
     }
 
     private static String blankToNull(String v) {
