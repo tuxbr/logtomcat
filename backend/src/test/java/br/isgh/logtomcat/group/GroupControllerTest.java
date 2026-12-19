@@ -49,6 +49,7 @@ class GroupControllerTest {
     @Autowired TokenCipher cipher;
     @Autowired PasswordEncoder encoder;
     @Autowired ApplicationEvents events;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     MockHttpSession admin;
     MockHttpSession leitor;
@@ -393,5 +394,125 @@ class GroupControllerTest {
         mvc.perform(Http.csrf(delete("/api/groups/" + id)).session(admin)).andExpect(status().isNoContent());
         assertThat(events.stream(GroupAccessChangedEvent.class).toList())
                 .containsExactly(new GroupAccessChangedEvent(Set.of("joao", "maria")));
+    }
+
+    private Server docker(String name) {
+        Server d = new Server(name, "http://127.0.0.1:1", "9", cipher.encrypt("tok"));
+        d.setType(br.isgh.logtomcat.server.ServerType.DOCKER);
+        return servers.save(d);
+    }
+
+    private String bodyFiles(List<Long> serverIds, String serverFiles, List<Long> userIds, List<Long> profileIds) {
+        return "{\"name\":\"Infra\",\"actions\":[\"STREAM\"],\"serverIds\":" + serverIds
+                + ",\"serverFiles\":" + serverFiles + ",\"userIds\":" + userIds
+                + ",\"profileIds\":" + profileIds + "}";
+    }
+
+    private long createFiles(List<Long> serverIds, String serverFiles, List<Long> userIds, List<Long> profileIds)
+            throws Exception {
+        String res = send(post("/api/groups"), bodyFiles(serverIds, serverFiles, userIds, profileIds))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return ((Number) com.jayway.jsonpath.JsonPath.read(res, "$.id")).longValue();
+    }
+
+    private long fileRows(long serverId) {
+        return jdbc.queryForObject("select count(*) from access_group_server_file where server_id = ?",
+                Long.class, serverId);
+    }
+
+    @Test
+    void criaComContainers() throws Exception {
+        Server d = docker("D");
+        send(post("/api/groups"), bodyFiles(List.of(d.getId()), "{\"" + d.getId() + "\":[\" chatbot-api \"]}",
+                List.of(), List.of()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.serverFiles['" + d.getId() + "'][0]").value("chatbot-api"))
+                .andExpect(jsonPath("$.serverFiles['" + d.getId() + "'].length()").value(1));
+        assertThat(auditPairs()).contains("GROUP_SERVER_FILES_CHANGED D: chatbot-api");
+    }
+
+    @Test
+    void chaveForaDeServerIds() throws Exception {
+        Server d = docker("D");
+        send(post("/api/groups"), bodyFiles(List.of(), "{\"" + d.getId() + "\":[\"a\"]}", List.of(), List.of()))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_SERVER_FILES"));
+        assertThat(groups.count()).isZero();
+    }
+
+    @Test
+    void restricaoEmTomcat() throws Exception {
+        send(post("/api/groups"), bodyFiles(List.of(s1.getId()), "{\"" + s1.getId() + "\":[\"a\"]}",
+                List.of(), List.of()))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_SERVER_FILES"));
+        assertThat(groups.count()).isZero();
+    }
+
+    @Test
+    void listaVaziaEhTodos() throws Exception {
+        Server d = docker("D");
+        send(post("/api/groups"), bodyFiles(List.of(d.getId()), "{\"" + d.getId() + "\":[]}", List.of(), List.of()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.serverFiles['" + d.getId() + "']").doesNotExist());
+        assertThat(fileRows(d.getId())).isZero();
+        assertThat(auditPairs()).noneMatch(a -> a.startsWith("GROUP_SERVER_FILES_CHANGED"));
+    }
+
+    @Test
+    void trocarContainersAvisaMembros() throws Exception {
+        Server d = docker("D");
+        comPerfil("joao", dev);
+        String key = "\"" + d.getId() + "\"";
+        long id = createFiles(List.of(d.getId()), "{" + key + ":[\"a\",\"b\"]}", List.of(maria.getId()),
+                List.of(dev.getId()));
+        events.clear();
+        audits.deleteAll();
+        send(put("/api/groups/" + id), bodyFiles(List.of(d.getId()), "{" + key + ":[\"a\"]}",
+                List.of(maria.getId()), List.of(dev.getId()))).andExpect(status().isOk());
+        assertThat(events.stream(GroupAccessChangedEvent.class).toList())
+                .containsExactly(new GroupAccessChangedEvent(Set.of("joao", "maria")));
+        assertThat(auditPairs()).containsExactly("GROUP_SERVER_FILES_CHANGED D: a");
+
+        audits.deleteAll();
+        send(put("/api/groups/" + id), bodyFiles(List.of(d.getId()), "{}", List.of(maria.getId()),
+                List.of(dev.getId()))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.serverFiles['" + d.getId() + "']").doesNotExist());
+        assertThat(auditPairs()).containsExactly("GROUP_SERVER_FILES_CHANGED D: todos");
+    }
+
+    @Test
+    void removerServidorComRestricao() throws Exception {
+        Server d = docker("D");
+        long id = createFiles(List.of(d.getId(), s1.getId()), "{\"" + d.getId() + "\":[\"a\"]}",
+                List.of(joao.getId()), List.of());
+        assertThat(fileRows(d.getId())).isEqualTo(1);
+        send(put("/api/groups/" + id), bodyFiles(List.of(s1.getId()), "{}", List.of(joao.getId()), List.of()))
+                .andExpect(status().isOk());
+        assertThat(fileRows(d.getId())).isZero();
+        mvc.perform(get("/api/groups").session(admin)).andExpect(jsonPath("$[0].servers.length()").value(1));
+    }
+
+    @Test
+    void excluirServidorComRestricao() throws Exception {
+        Server d = docker("D");
+        long id = createFiles(List.of(d.getId(), s1.getId()), "{\"" + d.getId() + "\":[\"a\"]}",
+                List.of(joao.getId()), List.of());
+        mvc.perform(Http.csrf(delete("/api/servers/" + d.getId())).session(admin))
+                .andExpect(status().is2xxSuccessful());
+        assertThat(fileRows(d.getId())).isZero();
+        mvc.perform(get("/api/groups").session(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].servers.length()").value(1))
+                .andExpect(jsonPath("$[0].servers[0].name").value("s1"));
+        send(put("/api/groups/" + id), bodyFiles(List.of(s1.getId()), "{}", List.of(joao.getId()), List.of()))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void nomeEmBrancoOuGrandeNosArquivos() throws Exception {
+        Server d = docker("D");
+        send(post("/api/groups"), bodyFiles(List.of(d.getId()), "{\"" + d.getId() + "\":[\"  \"]}",
+                List.of(), List.of())).andExpect(status().isBadRequest());
+        send(post("/api/groups"), bodyFiles(List.of(d.getId()), "{\"" + d.getId() + "\":[\"" + "x".repeat(101)
+                + "\"]}", List.of(), List.of())).andExpect(status().isBadRequest());
+        assertThat(groups.count()).isZero();
     }
 }

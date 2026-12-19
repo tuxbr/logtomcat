@@ -5,15 +5,19 @@ import br.isgh.logtomcat.profile.Profile;
 import br.isgh.logtomcat.profile.ProfileRepository;
 import br.isgh.logtomcat.server.Server;
 import br.isgh.logtomcat.server.ServerRepository;
+import br.isgh.logtomcat.server.ServerType;
 import br.isgh.logtomcat.user.AppUser;
 import br.isgh.logtomcat.user.UserRepository;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
@@ -50,6 +54,7 @@ public class GroupService {
     public GroupController.GroupView create(GroupController.GroupRequest req, String actor) {
         String name = req.name().trim();
         Set<Server> newServers = resolveServers(req);
+        Map<Long, Set<String>> wantedFiles = resolveServerFiles(req, newServers);
         Set<AppUser> newUsers = resolveUsers(req);
         Set<Profile> newProfiles = resolveProfiles(req);
         if (groups.existsByNameIgnoreCase(name)) {
@@ -61,6 +66,9 @@ public class GroupService {
         g.getUsers().addAll(newUsers);
         g.getProfiles().addAll(newProfiles);
         save(g);
+        // em passo separado: o Hibernate gravaria os arquivos antes dos vinculos de servidor e violaria a FK
+        wantedFiles.forEach((sid, files) -> files.forEach(f -> g.getServerFiles().add(new GroupServerFile(sid, f))));
+        save(g);
 
         audit.record(actor, AdminAuditService.GROUP_CREATED, AdminAuditService.GROUP, name, null);
         for (ServerAction a : sortedActions(g.getActions())) {
@@ -69,6 +77,7 @@ public class GroupService {
         for (String s : serverNames(g.getServers())) {
             audit.record(actor, AdminAuditService.GROUP_SERVER_ADDED, AdminAuditService.GROUP, name, s);
         }
+        auditFiles(actor, name, newServers, Map.of(), wantedFiles);
         for (String u : usernames(g.getUsers())) {
             audit.record(actor, AdminAuditService.GROUP_USER_ADDED, AdminAuditService.GROUP, name, u);
         }
@@ -82,6 +91,7 @@ public class GroupService {
         AccessGroup g = groups.findById(id).orElseThrow(() -> new GroupException(HttpStatus.NOT_FOUND, "NOT_FOUND"));
         String name = req.name().trim();
         Set<Server> newServers = resolveServers(req);
+        Map<Long, Set<String>> wantedFiles = resolveServerFiles(req, newServers);
         Set<AppUser> newUsers = resolveUsers(req);
         Set<Profile> newProfiles = resolveProfiles(req);
         if (groups.existsByNameIgnoreCaseAndIdNot(name, id)) {
@@ -92,6 +102,7 @@ public class GroupService {
         Set<ServerAction> oldActions = EnumSet.noneOf(ServerAction.class);
         oldActions.addAll(g.getActions());
         Set<Server> oldServers = new HashSet<>(g.getServers());
+        Map<Long, Set<String>> oldFiles = filesByServer(g.getServerFiles());
         Set<AppUser> oldUsers = new HashSet<>(g.getUsers());
         Set<Profile> oldProfiles = new HashSet<>(g.getProfiles());
 
@@ -99,8 +110,17 @@ public class GroupService {
         g.setDescription(req.description());
         g.getActions().retainAll(req.actions());
         g.getActions().addAll(req.actions());
+        // tira antes as linhas de arquivos dos servidores que saem, para nao violar a FK composta
+        Set<Long> newServerIds = newServers.stream().map(Server::getId).collect(Collectors.toSet());
+        g.getServerFiles().removeIf(f -> !newServerIds.contains(f.serverId()));
         g.getServers().retainAll(newServers);
         g.getServers().addAll(newServers);
+        save(g);
+        // em passo separado: o Hibernate gravaria os arquivos antes dos vinculos de servidor e violaria a FK
+        Set<GroupServerFile> wantedRows = new HashSet<>();
+        wantedFiles.forEach((sid, files) -> files.forEach(f -> wantedRows.add(new GroupServerFile(sid, f))));
+        g.getServerFiles().retainAll(wantedRows);
+        g.getServerFiles().addAll(wantedRows);
         g.getUsers().retainAll(newUsers);
         g.getUsers().addAll(newUsers);
         g.getProfiles().retainAll(newProfiles);
@@ -125,6 +145,7 @@ public class GroupService {
         for (String s : serverNames(minus(g.getServers(), oldServers))) {
             audit.record(actor, AdminAuditService.GROUP_SERVER_ADDED, AdminAuditService.GROUP, name, s);
         }
+        Set<Server> filesChanged = auditFiles(actor, name, g.getServers(), oldFiles, wantedFiles);
         Set<AppUser> usersOut = minus(oldUsers, g.getUsers());
         for (String u : usernames(usersOut)) {
             audit.record(actor, AdminAuditService.GROUP_USER_REMOVED, AdminAuditService.GROUP, name, u);
@@ -143,7 +164,8 @@ public class GroupService {
 
         Set<String> affected = new HashSet<>(usernames(usersOut));
         affected.addAll(usernamesOfProfiles(profilesOut));
-        if (!actionsOut.isEmpty() || !serversOut.isEmpty()) {
+        boolean restrictionChanged = filesChanged.stream().anyMatch(oldServers::contains);
+        if (!actionsOut.isEmpty() || !serversOut.isEmpty() || restrictionChanged) {
             affected.addAll(usernames(oldUsers));
             affected.addAll(usernames(g.getUsers()));
             affected.addAll(usernamesOfProfiles(oldProfiles));
@@ -213,6 +235,64 @@ public class GroupService {
         return found;
     }
 
+    /** Normaliza e valida os arquivos por servidor; lista vazia = todos (sem restricao). */
+    private Map<Long, Set<String>> resolveServerFiles(GroupController.GroupRequest req, Set<Server> inGroup) {
+        Map<Long, Set<String>> out = new HashMap<>();
+        if (req.serverFiles() == null) {
+            return out;
+        }
+        Map<Long, Server> byId = inGroup.stream().collect(Collectors.toMap(Server::getId, Function.identity()));
+        for (Map.Entry<Long, Set<String>> e : req.serverFiles().entrySet()) {
+            Server s = byId.get(e.getKey());
+            if (s == null || s.getType() != ServerType.DOCKER) {
+                throw invalidFiles();
+            }
+            Set<String> names = new TreeSet<>();
+            for (String raw : e.getValue()) {
+                String n = raw == null ? "" : raw.trim();
+                if (n.isEmpty() || n.length() > 100) {
+                    throw invalidFiles();
+                }
+                names.add(n);
+            }
+            if (!names.isEmpty()) {
+                out.put(e.getKey(), names);
+            }
+        }
+        return out;
+    }
+
+    private static GroupException invalidFiles() {
+        return new GroupException(HttpStatus.BAD_REQUEST, "INVALID_SERVER_FILES");
+    }
+
+    private static Map<Long, Set<String>> filesByServer(Collection<GroupServerFile> rows) {
+        Map<Long, Set<String>> out = new HashMap<>();
+        for (GroupServerFile f : rows) {
+            out.computeIfAbsent(f.serverId(), k -> new TreeSet<>()).add(f.file());
+        }
+        return out;
+    }
+
+    /** Audita cada servidor cuja restricao mudou e devolve esses servidores. */
+    private Set<Server> auditFiles(String actor, String groupName, Collection<Server> inGroup,
+                                   Map<Long, Set<String>> before, Map<Long, Set<String>> after) {
+        Set<Server> changed = new LinkedHashSet<>();
+        List<Server> sorted = inGroup.stream()
+                .sorted(Comparator.comparing(Server::getName, String.CASE_INSENSITIVE_ORDER)).toList();
+        for (Server s : sorted) {
+            Set<String> was = before.getOrDefault(s.getId(), Set.of());
+            Set<String> now = after.getOrDefault(s.getId(), Set.of());
+            if (was.equals(now)) {
+                continue;
+            }
+            changed.add(s);
+            audit.record(actor, AdminAuditService.GROUP_SERVER_FILES_CHANGED, AdminAuditService.GROUP, groupName,
+                    s.getName() + ": " + (now.isEmpty() ? "todos" : String.join(", ", now)));
+        }
+        return changed;
+    }
+
     private Set<AppUser> resolveUsers(GroupController.GroupRequest req) {
         Set<Long> ids = new HashSet<>(req.userIds());
         Set<AppUser> found = new HashSet<>(users.findAllById(ids));
@@ -268,6 +348,8 @@ public class GroupService {
                 sortedActions(g.getActions()).stream().map(ServerAction::name).toList(),
                 g.getServers().stream().sorted(Comparator.comparing(Server::getName, String.CASE_INSENSITIVE_ORDER))
                         .map(s -> new GroupController.Ref(s.getId(), s.getName())).toList(),
+                filesByServer(g.getServerFiles()).entrySet().stream().collect(Collectors.toMap(
+                        Map.Entry::getKey, e -> List.copyOf(e.getValue()))),
                 g.getUsers().stream().sorted(Comparator.comparing(AppUser::getUsername, String.CASE_INSENSITIVE_ORDER))
                         .map(u -> new GroupController.Ref(u.getId(), u.getUsername())).toList(),
                 g.getProfiles().stream().sorted(Comparator.comparing(Profile::getName, String.CASE_INSENSITIVE_ORDER))

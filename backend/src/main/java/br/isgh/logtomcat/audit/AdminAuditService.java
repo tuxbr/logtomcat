@@ -19,6 +19,7 @@ public class AdminAuditService {
     public static final String GROUP_ACTION_REMOVED = "GROUP_ACTION_REMOVED";
     public static final String GROUP_SERVER_ADDED = "GROUP_SERVER_ADDED";
     public static final String GROUP_SERVER_REMOVED = "GROUP_SERVER_REMOVED";
+    public static final String GROUP_SERVER_FILES_CHANGED = "GROUP_SERVER_FILES_CHANGED";
     public static final String GROUP_USER_ADDED = "GROUP_USER_ADDED";
     public static final String GROUP_USER_REMOVED = "GROUP_USER_REMOVED";
 
