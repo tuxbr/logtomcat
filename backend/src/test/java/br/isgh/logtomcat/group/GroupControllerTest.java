@@ -16,6 +16,7 @@ import br.isgh.logtomcat.server.TokenCipher;
 import br.isgh.logtomcat.support.Http;
 import br.isgh.logtomcat.user.AppUser;
 import br.isgh.logtomcat.support.Users;
+import br.isgh.logtomcat.profile.Profile;
 import br.isgh.logtomcat.profile.ProfileRepository;
 import br.isgh.logtomcat.user.UserRepository;
 import java.util.Comparator;
@@ -53,6 +54,7 @@ class GroupControllerTest {
     MockHttpSession leitor;
     AppUser joao;
     AppUser maria;
+    Profile dev;
     Server s1;
     Server s2;
 
@@ -62,10 +64,12 @@ class GroupControllerTest {
         groups.deleteAll();
         servers.deleteAll();
         users.deleteAll();
+        profiles.findAll().stream().filter(p -> !p.isSystemProfile()).forEach(profiles::delete);
         Users.admin(users, profiles, "admin", "senha123", encoder);
         Users.leitor(users, "leitor", "senha123", encoder);
         joao = Users.leitor(users, "joao", "senha123", encoder);
         maria = Users.leitor(users, "maria", "senha123", encoder);
+        dev = profiles.save(new Profile("Dev", null));
         s1 = servers.save(new Server("s1", "http://127.0.0.1:1", "9", cipher.encrypt("tok")));
         s2 = servers.save(new Server("s2", "http://127.0.0.1:1", "9", cipher.encrypt("tok")));
         admin = Http.login(mvc, "admin", "senha123");
@@ -73,8 +77,13 @@ class GroupControllerTest {
     }
 
     private String body(String name, String actions, List<Long> serverIds, List<Long> userIds) {
+        return body(name, actions, serverIds, userIds, List.of());
+    }
+
+    private String body(String name, String actions, List<Long> serverIds, List<Long> userIds,
+                        List<Long> profileIds) {
         return "{\"name\":\"" + name + "\",\"actions\":" + actions + ",\"serverIds\":" + serverIds
-                + ",\"userIds\":" + userIds + "}";
+                + ",\"userIds\":" + userIds + ",\"profileIds\":" + profileIds + "}";
     }
 
     private ResultActions send(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder b,
@@ -83,7 +92,12 @@ class GroupControllerTest {
     }
 
     private long create(String name, String actions, List<Long> serverIds, List<Long> userIds) throws Exception {
-        String res = send(post("/api/groups"), body(name, actions, serverIds, userIds))
+        return create(name, actions, serverIds, userIds, List.of());
+    }
+
+    private long create(String name, String actions, List<Long> serverIds, List<Long> userIds,
+                        List<Long> profileIds) throws Exception {
+        String res = send(post("/api/groups"), body(name, actions, serverIds, userIds, profileIds))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         return ((Number) com.jayway.jsonpath.JsonPath.read(res, "$.id")).longValue();
     }
@@ -146,7 +160,7 @@ class GroupControllerTest {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("UNKNOWN_SERVER"));
         send(post("/api/groups"), body("A", "[\"SEARCH\"]", List.of(), List.of(999L)))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("UNKNOWN_USER"));
-        send(post("/api/groups"), "{\"name\":\"\",\"actions\":[],\"serverIds\":[],\"userIds\":[]}")
+        send(post("/api/groups"), "{\"name\":\"\",\"actions\":[],\"serverIds\":[],\"userIds\":[],\"profileIds\":[]}")
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("VALIDATION"));
         assertThat(groups.count()).isZero();
         assertThat(audits.count()).isZero();
@@ -213,11 +227,11 @@ class GroupControllerTest {
 
     @Test
     void elementoNuloNasListasRetorna400() throws Exception {
-        send(post("/api/groups"), "{\"name\":\"A\",\"actions\":[null],\"serverIds\":[],\"userIds\":[]}")
+        send(post("/api/groups"), "{\"name\":\"A\",\"actions\":[null],\"serverIds\":[],\"userIds\":[],\"profileIds\":[]}")
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("VALIDATION"));
-        send(post("/api/groups"), "{\"name\":\"A\",\"actions\":[],\"serverIds\":[null],\"userIds\":[]}")
+        send(post("/api/groups"), "{\"name\":\"A\",\"actions\":[],\"serverIds\":[null],\"userIds\":[],\"profileIds\":[]}")
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("VALIDATION"));
-        send(post("/api/groups"), "{\"name\":\"A\",\"actions\":[],\"serverIds\":[],\"userIds\":[null]}")
+        send(post("/api/groups"), "{\"name\":\"A\",\"actions\":[],\"serverIds\":[],\"userIds\":[null],\"profileIds\":[]}")
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("VALIDATION"));
         assertThat(groups.count()).isZero();
     }
@@ -245,6 +259,67 @@ class GroupControllerTest {
     @Test
     void excluirGrupoPublicaEventoComTodosOsMembros() throws Exception {
         long id = create("Infra", "[\"SEARCH\"]", List.of(s1.getId()), List.of(joao.getId(), maria.getId()));
+        events.clear();
+        mvc.perform(Http.csrf(delete("/api/groups/" + id)).session(admin)).andExpect(status().isNoContent());
+        assertThat(events.stream(GroupAccessChangedEvent.class).toList())
+                .containsExactly(new GroupAccessChangedEvent(Set.of("joao", "maria")));
+    }
+
+    private AppUser comPerfil(String username, Profile p) {
+        AppUser u = users.findWithProfilesByUsername(username).orElseThrow();
+        u.getProfiles().add(p);
+        return users.save(u);
+    }
+
+    @Test
+    void criaGrupoComPerfil() throws Exception {
+        send(post("/api/groups"), body("Infra", "[\"SEARCH\"]", List.of(s1.getId()), List.of(),
+                List.of(dev.getId())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.profiles[0].name").value("Dev"));
+        assertThat(auditPairs()).contains("GROUP_PROFILE_ADDED Dev");
+    }
+
+    @Test
+    void rejeitaAdministradorNoGrupo() throws Exception {
+        Long adminProfile = profiles.findBySystemProfileTrue().orElseThrow().getId();
+        send(post("/api/groups"), body("Infra", "[]", List.of(), List.of(), List.of(adminProfile)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("SYSTEM_PROFILE"));
+        send(post("/api/groups"), body("Infra", "[]", List.of(), List.of(), List.of(999999L)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("UNKNOWN_PROFILE"));
+        assertThat(groups.count()).isZero();
+    }
+
+    @Test
+    void tirarPerfilPublicaMembrosDoPerfil() throws Exception {
+        comPerfil("joao", dev);
+        long id = create("Infra", "[\"SEARCH\"]", List.of(s1.getId()), List.of(), List.of(dev.getId()));
+        events.clear();
+        audits.deleteAll();
+        send(put("/api/groups/" + id), body("Infra", "[\"SEARCH\"]", List.of(s1.getId()), List.of()))
+                .andExpect(status().isOk());
+        assertThat(events.stream(GroupAccessChangedEvent.class).toList())
+                .containsExactly(new GroupAccessChangedEvent(Set.of("joao")));
+        assertThat(auditPairs()).containsExactly("GROUP_PROFILE_REMOVED Dev");
+    }
+
+    @Test
+    void perderServidorIncluiMembrosPorPerfil() throws Exception {
+        comPerfil("joao", dev);
+        long id = create("Infra", "[\"SEARCH\"]", List.of(s1.getId(), s2.getId()), List.of(maria.getId()),
+                List.of(dev.getId()));
+        events.clear();
+        send(put("/api/groups/" + id), body("Infra", "[\"SEARCH\"]", List.of(s1.getId()), List.of(maria.getId()),
+                List.of(dev.getId()))).andExpect(status().isOk());
+        assertThat(events.stream(GroupAccessChangedEvent.class).toList())
+                .containsExactly(new GroupAccessChangedEvent(Set.of("joao", "maria")));
+    }
+
+    @Test
+    void excluirGrupoIncluiMembrosPorPerfil() throws Exception {
+        comPerfil("joao", dev);
+        long id = create("Infra", "[\"SEARCH\"]", List.of(s1.getId()), List.of(maria.getId()),
+                List.of(dev.getId()));
         events.clear();
         mvc.perform(Http.csrf(delete("/api/groups/" + id)).session(admin)).andExpect(status().isNoContent());
         assertThat(events.stream(GroupAccessChangedEvent.class).toList())

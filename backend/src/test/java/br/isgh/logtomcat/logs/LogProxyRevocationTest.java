@@ -266,7 +266,7 @@ class LogProxyRevocationTest {
         assertThat(stream).isNotDone();
 
         admin(login("admin"), "PUT", "/api/groups/" + g.getId(), "{\"name\":\"g\",\"actions\":[\"SEARCH\",\"STREAM\",\"DOWNLOAD\"],"
-                + "\"serverIds\":[" + server.getId() + "],\"userIds\":[" + maria.getId() + "]}");
+                + "\"serverIds\":[" + server.getId() + "],\"userIds\":[" + maria.getId() + "],\"profileIds\":[]}");
 
         stream.get(5, TimeUnit.SECONDS);
     }

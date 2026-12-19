@@ -1,6 +1,8 @@
 package br.isgh.logtomcat.group;
 
 import br.isgh.logtomcat.audit.AdminAuditService;
+import br.isgh.logtomcat.profile.Profile;
+import br.isgh.logtomcat.profile.ProfileRepository;
 import br.isgh.logtomcat.server.Server;
 import br.isgh.logtomcat.server.ServerRepository;
 import br.isgh.logtomcat.user.AppUser;
@@ -26,14 +28,16 @@ public class GroupService {
     private final AccessGroupRepository groups;
     private final ServerRepository servers;
     private final UserRepository users;
+    private final ProfileRepository profiles;
     private final AdminAuditService audit;
     private final ApplicationEventPublisher events;
 
     public GroupService(AccessGroupRepository groups, ServerRepository servers, UserRepository users,
-                        AdminAuditService audit, ApplicationEventPublisher events) {
+                        ProfileRepository profiles, AdminAuditService audit, ApplicationEventPublisher events) {
         this.groups = groups;
         this.servers = servers;
         this.users = users;
+        this.profiles = profiles;
         this.audit = audit;
         this.events = events;
     }
@@ -47,6 +51,7 @@ public class GroupService {
         String name = req.name().trim();
         Set<Server> newServers = resolveServers(req);
         Set<AppUser> newUsers = resolveUsers(req);
+        Set<Profile> newProfiles = resolveProfiles(req);
         if (groups.existsByNameIgnoreCase(name)) {
             throw taken();
         }
@@ -54,6 +59,7 @@ public class GroupService {
         g.getActions().addAll(req.actions());
         g.getServers().addAll(newServers);
         g.getUsers().addAll(newUsers);
+        g.getProfiles().addAll(newProfiles);
         save(g);
 
         audit.record(actor, AdminAuditService.GROUP_CREATED, AdminAuditService.GROUP, name, null);
@@ -66,6 +72,9 @@ public class GroupService {
         for (String u : usernames(g.getUsers())) {
             audit.record(actor, AdminAuditService.GROUP_USER_ADDED, AdminAuditService.GROUP, name, u);
         }
+        for (String p : profileNames(g.getProfiles())) {
+            audit.record(actor, AdminAuditService.GROUP_PROFILE_ADDED, AdminAuditService.GROUP, name, p);
+        }
         return view(g);
     }
 
@@ -74,6 +83,7 @@ public class GroupService {
         String name = req.name().trim();
         Set<Server> newServers = resolveServers(req);
         Set<AppUser> newUsers = resolveUsers(req);
+        Set<Profile> newProfiles = resolveProfiles(req);
         if (groups.existsByNameIgnoreCaseAndIdNot(name, id)) {
             throw taken();
         }
@@ -83,6 +93,7 @@ public class GroupService {
         oldActions.addAll(g.getActions());
         Set<Server> oldServers = new HashSet<>(g.getServers());
         Set<AppUser> oldUsers = new HashSet<>(g.getUsers());
+        Set<Profile> oldProfiles = new HashSet<>(g.getProfiles());
 
         g.setName(name);
         g.setDescription(req.description());
@@ -92,6 +103,8 @@ public class GroupService {
         g.getServers().addAll(newServers);
         g.getUsers().retainAll(newUsers);
         g.getUsers().addAll(newUsers);
+        g.getProfiles().retainAll(newProfiles);
+        g.getProfiles().addAll(newProfiles);
         save(g);
 
         if (!oldName.equals(name)) {
@@ -120,10 +133,21 @@ public class GroupService {
             audit.record(actor, AdminAuditService.GROUP_USER_ADDED, AdminAuditService.GROUP, name, u);
         }
 
+        Set<Profile> profilesOut = minus(oldProfiles, g.getProfiles());
+        for (String p : profileNames(profilesOut)) {
+            audit.record(actor, AdminAuditService.GROUP_PROFILE_REMOVED, AdminAuditService.GROUP, name, p);
+        }
+        for (String p : profileNames(minus(g.getProfiles(), oldProfiles))) {
+            audit.record(actor, AdminAuditService.GROUP_PROFILE_ADDED, AdminAuditService.GROUP, name, p);
+        }
+
         Set<String> affected = new HashSet<>(usernames(usersOut));
+        affected.addAll(usernamesOfProfiles(profilesOut));
         if (!actionsOut.isEmpty() || !serversOut.isEmpty()) {
             affected.addAll(usernames(oldUsers));
             affected.addAll(usernames(g.getUsers()));
+            affected.addAll(usernamesOfProfiles(oldProfiles));
+            affected.addAll(usernamesOfProfiles(g.getProfiles()));
         }
         publish(affected);
         return view(g);
@@ -132,6 +156,7 @@ public class GroupService {
     public void delete(Long id, String actor) {
         AccessGroup g = groups.findById(id).orElseThrow(() -> new GroupException(HttpStatus.NOT_FOUND, "NOT_FOUND"));
         Set<String> members = new HashSet<>(usernames(g.getUsers()));
+        members.addAll(usernamesOfProfiles(g.getProfiles()));
         String name = g.getName();
         groups.delete(g);
         groups.flush();
@@ -179,6 +204,29 @@ public class GroupService {
         return found;
     }
 
+    private Set<Profile> resolveProfiles(GroupController.GroupRequest req) {
+        Set<Long> ids = new HashSet<>(req.profileIds());
+        Set<Profile> found = new HashSet<>(profiles.findAllById(ids));
+        if (found.size() != ids.size()) {
+            throw new GroupException(HttpStatus.BAD_REQUEST, "UNKNOWN_PROFILE");
+        }
+        if (found.stream().anyMatch(Profile::isSystemProfile)) {
+            throw new GroupException(HttpStatus.BAD_REQUEST, "SYSTEM_PROFILE");
+        }
+        return found;
+    }
+
+    private Set<String> usernamesOfProfiles(Collection<Profile> ps) {
+        if (ps.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(users.findUsernamesByProfileIds(ps.stream().map(Profile::getId).toList()));
+    }
+
+    private static List<String> profileNames(Collection<Profile> ps) {
+        return ps.stream().map(Profile::getName).sorted(String.CASE_INSENSITIVE_ORDER).toList();
+    }
+
     private static <T> Set<T> minus(Collection<T> a, Collection<T> b) {
         Set<T> out = new LinkedHashSet<>(a);
         out.removeAll(b);
@@ -203,6 +251,8 @@ public class GroupService {
                 g.getServers().stream().sorted(Comparator.comparing(Server::getName, String.CASE_INSENSITIVE_ORDER))
                         .map(s -> new GroupController.Ref(s.getId(), s.getName())).toList(),
                 g.getUsers().stream().sorted(Comparator.comparing(AppUser::getUsername, String.CASE_INSENSITIVE_ORDER))
-                        .map(u -> new GroupController.Ref(u.getId(), u.getUsername())).toList());
+                        .map(u -> new GroupController.Ref(u.getId(), u.getUsername())).toList(),
+                g.getProfiles().stream().sorted(Comparator.comparing(Profile::getName, String.CASE_INSENSITIVE_ORDER))
+                        .map(p -> new GroupController.Ref(p.getId(), p.getName())).toList());
     }
 }

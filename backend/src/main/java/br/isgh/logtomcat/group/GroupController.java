@@ -27,12 +27,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class GroupController {
     public record GroupRequest(@NotBlank @Size(max = 100) String name, @Size(max = 500) String description,
                                @NotNull Set<@NotNull ServerAction> actions,
-                               @NotNull Set<@NotNull Long> serverIds, @NotNull Set<@NotNull Long> userIds) {}
+                               @NotNull Set<@NotNull Long> serverIds, @NotNull Set<@NotNull Long> userIds,
+                               @NotNull Set<@NotNull Long> profileIds) {}
 
     public record Ref(Long id, String name) {}
 
     public record GroupView(Long id, String name, String description, List<String> actions, List<Ref> servers,
-                            List<Ref> users) {}
+                            List<Ref> users, List<Ref> profiles) {}
 
     private final GroupService service;
 
