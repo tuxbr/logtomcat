@@ -26,8 +26,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/groups")
 public class GroupController {
     public record GroupRequest(@NotBlank @Size(max = 100) String name, @Size(max = 500) String description,
-                               @NotNull Set<ServerAction> actions, @NotNull Set<Long> serverIds,
-                               @NotNull Set<Long> userIds) {}
+                               @NotNull Set<@NotNull ServerAction> actions,
+                               @NotNull Set<@NotNull Long> serverIds, @NotNull Set<@NotNull Long> userIds) {}
 
     public record Ref(Long id, String name) {}
 
