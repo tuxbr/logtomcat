@@ -12,13 +12,15 @@ Painel web para consultar os logs `catalina.*` de vários Tomcats em um só luga
         |  HTTP + Bearer token (por servidor, guardado cifrado)
         +--> logagent (war no Tomcat A)  --> $CATALINA_BASE/logs/catalina.*
         +--> logagent (war no Tomcat B)  --> ...
+        +--> logagent-docker (container no host Docker)  --> logs dos containers liberados
 ```
 
 - `frontend/`: SPA Angular. No build, é empacotada dentro do jar do backend (`static/`), então há um único artefato.
 - `backend/`: API, autenticação, cadastro de servidores, proxy dos logs e auditoria.
 - `agent/`: aplicação web (.war) instalada em cada Tomcat, somente leitura. Veja [agent/README.md](agent/README.md).
+- `docker-agent/`: agente (`logagent-docker`) que roda como container em cada host Docker e lê só o log dos containers liberados, também somente leitura. Veja [docker-agent/README.md](docker-agent/README.md).
 
-Requisitos: o **backend precisa de Java 25**; o **agente roda em Java 8 ou superior** (Tomcat 9 ou 10.x).
+Requisitos: o **backend precisa de Java 25**; o **agente roda em Java 8 ou superior** (Tomcat 9 ou 10.x). Os requisitos do agente Docker estão em [docker-agent/README.md](docker-agent/README.md).
 
 > Aviso: com o Tomcat parado, o log não fica disponível no painel. O agente roda dentro do Tomcat, então o servidor aparece como OFFLINE (em até 30 s) e os arquivos só voltam a ser lidos quando o Tomcat subir novamente.
 
@@ -86,6 +88,20 @@ docker run -d --name logtomcat -p 8080:8080 \
 
 Restrinja o acesso ao agente por IP (somente o backend) conforme descrito em [agent/README.md](agent/README.md).
 
+## Containers Docker
+
+Além dos Tomcats, o painel mostra o log de aplicações que rodam em containers Docker (por exemplo, uma API Spring Boot), na mesma tela e com as mesmas regras: grupos, ações (Ver, Buscar, Ao vivo, Baixar), auditoria e encerramento de streams. Quem só precisa ler log não ganha acesso ao Portainer nem ao host.
+
+O acesso ao Docker é feito pelo **agente Docker** (`docker-agent/`), que fica no host, lê apenas os containers listados na configuração dele e não executa nenhuma ação sobre eles (reiniciar, parar, console). Instalação, configuração e segurança estão em [docker-agent/README.md](docker-agent/README.md). Quando o container é removido, o log some do painel: o histórico é o que o Docker mantém.
+
+Para cadastrar um host Docker:
+
+1. Suba o agente Docker no host e defina o token dele (veja [docker-agent/README.md](docker-agent/README.md)).
+2. Em "Servidores", como admin, escolha o **Tipo** "Docker" e informe a URL base do agente (ex.: `http://logagent-docker:8080`) e o token.
+3. Use "Testar conexão" para validar. Os containers do host aparecem como arquivos na tela de logs.
+
+Nos grupos, é possível liberar só alguns containers de um host (veja abaixo).
+
 ## Grupos e permissões
 
 O acesso aos servidores vem de **grupos**. O admin gerencia tudo nas telas "Perfis", "Grupos", "Usuários" e "Servidores".
@@ -101,6 +117,15 @@ O acesso de um usuário a um servidor é a **soma** de duas fontes:
 2. grupos que incluem algum perfil dele.
 
 Um usuário que não chega a um servidor por nenhum grupo não o vê.
+
+**Containers por grupo.** Para cada servidor Docker ligado a um grupo, o admin escolhe:
+
+- **Todos os containers** (padrão): o grupo libera todos os containers do servidor, como acontece com os Tomcats.
+- **Escolher**: o grupo libera só os containers marcados. A lista vem ao vivo do agente; se ele estiver fora do ar, aparecem os já gravados e dá para digitar um nome.
+
+O acesso a um container também é a **soma** dos grupos: um grupo que libera "Todos" vale para todos os containers, e grupos que escolhem somam os seus. Um usuário restrito só vê, no visualizador, os containers liberados para ele; os demais nem aparecem na lista. Tirar um container do grupo encerra na hora os streams ao vivo e downloads abertos desse usuário nele.
+
+Um servidor Docker que tenha containers escolhidos em algum grupo não pode ter o tipo trocado até que essas escolhas sejam removidas.
 
 Remover um usuário ou perfil de um grupo, tirar um servidor ou uma ação de um grupo, trocar os perfis de um usuário, desativar um usuário ou excluir um perfil ou servidor encerra na hora os streams ao vivo e os downloads abertos que dependiam dessa permissão.
 
