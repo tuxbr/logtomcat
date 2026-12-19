@@ -5,6 +5,9 @@ import br.isgh.logtomcat.dockeragent.docker.DockerGateway;
 import br.isgh.logtomcat.dockeragent.logs.LogService;
 import br.isgh.logtomcat.dockeragent.logs.LogEntry;
 import br.isgh.logtomcat.dockeragent.logs.SearchResult;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.io.OutputStream;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -33,11 +36,13 @@ public class ApiController {
     private final DockerGateway gateway;
     private final LogService logs;
     private final AgentProperties props;
+    private final SseFollow sse;
 
-    public ApiController(DockerGateway gateway, LogService logs, AgentProperties props) {
+    public ApiController(DockerGateway gateway, LogService logs, AgentProperties props, SseFollow sse) {
         this.gateway = gateway;
         this.logs = logs;
         this.props = props;
+        this.sse = sse;
     }
 
     @GetMapping("/info")
@@ -52,6 +57,46 @@ public class ApiController {
     @GetMapping("/files")
     public List<Map<String, Object>> files() {
         return logs.files();
+    }
+
+    @GetMapping("/files/{name}/stream")
+    public void stream(@PathVariable String name, HttpServletResponse resp) throws IOException {
+        sse.stream(name, resp);
+    }
+
+    /** Cabecalhos so saem na primeira escrita: erro antes disso ainda vira JSON; sem Content-Length (chunked). */
+    @GetMapping("/files/{name}/download")
+    public void download(@PathVariable String name, HttpServletResponse resp) throws IOException {
+        OutputStream out = new OutputStream() {
+            private OutputStream target;
+
+            private OutputStream target() throws IOException {
+                if (target == null) {
+                    resp.setStatus(HttpServletResponse.SC_OK);
+                    resp.setContentType("text/plain; charset=UTF-8");
+                    resp.setHeader("Content-Disposition", "attachment; filename=\"" + name + ".log\"");
+                    target = resp.getOutputStream();
+                }
+                return target;
+            }
+
+            @Override
+            public void write(int b) throws IOException {
+                target().write(b);
+            }
+
+            @Override
+            public void write(byte[] b, int off, int len) throws IOException {
+                target().write(b, off, len);
+            }
+
+            @Override
+            public void flush() throws IOException {
+                target().flush();
+            }
+        };
+        logs.download(name, out);
+        out.flush(); // confirma os cabecalhos mesmo com log vazio e evita Content-Length automatico
     }
 
     @GetMapping("/files/{name}/{action}")

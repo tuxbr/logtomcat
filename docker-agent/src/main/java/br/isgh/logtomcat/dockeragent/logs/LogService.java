@@ -6,6 +6,9 @@ import br.isgh.logtomcat.dockeragent.docker.DockerGateway;
 import br.isgh.logtomcat.dockeragent.docker.LogRequest;
 import br.isgh.logtomcat.dockeragent.docker.LogSubscription;
 import br.isgh.logtomcat.dockeragent.docker.Target;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -15,8 +18,11 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -24,7 +30,11 @@ public class LogService {
 
     private static final Duration TAIL_TIMEOUT = Duration.ofSeconds(30);
 
+    private static final Logger LOG = LoggerFactory.getLogger(LogService.class);
+
     private volatile Duration searchTimeout = Duration.ofSeconds(10);
+    private volatile Duration reconnectDelay = Duration.ofSeconds(1);
+    private volatile Duration retryDelay = Duration.ofSeconds(2);
     private final DockerGateway gateway;
     private final AgentProperties props;
     private final TargetResolver resolver;
@@ -89,6 +99,179 @@ public class LogService {
         }
         idx.sort(Comparator.comparing(keys::get));
         return idx.stream().map(collected::get).toList();
+    }
+
+    /** Esperas do follow: antes de reconectar e entre tentativas quando o nome nao resolve. */
+    public void setReconnectDelays(Duration reconnect, Duration retry) {
+        this.reconnectDelay = reconnect;
+        this.retryDelay = retry;
+    }
+
+    /**
+     * Escreve o log inteiro (sem carimbo, uma linha por \n, UTF-8). Container sai em streaming; service e
+     * acumulado para ordenar as replicas por carimbo. Erros antes da primeira escrita propagam normalmente.
+     */
+    public void download(String name, OutputStream out) throws IOException {
+        Target target = resolver.resolve(name);
+        boolean sorted = target.kind() == Target.Kind.SERVICE;
+        List<DockerLine> collected = new ArrayList<>();
+        IOException[] failure = {null};
+        Consumer<String> sink = raw -> {
+            DockerLine line = DockerLine.parse(raw);
+            if (sorted) {
+                synchronized (collected) {
+                    collected.add(line);
+                }
+            } else if (failure[0] == null) {
+                try {
+                    out.write((line.text() + "\n").getBytes(StandardCharsets.UTF_8));
+                } catch (IOException e) {
+                    failure[0] = e;
+                }
+            }
+        };
+        try (LogSubscription sub = gateway.logs(target, new LogRequest(null, null, null, false), sink)) {
+            while (!sub.awaitCompletion(Duration.ofMillis(200))) {
+                if (failure[0] != null) {
+                    break; // cliente foi embora
+                }
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Download interrompido", e);
+        }
+        if (failure[0] != null) {
+            throw failure[0];
+        }
+        if (sorted) {
+            synchronized (collected) {
+                for (DockerLine line : orderForTarget(target, collected)) {
+                    out.write((line.text() + "\n").getBytes(StandardCharsets.UTF_8));
+                }
+            }
+        }
+    }
+
+    /**
+     * Acompanha o log desde agora. A primeira abertura e sincrona (erros propagam); depois uma thread
+     * virtual reabre a assinatura quando o Docker a encerra (container recriado, service atualizado),
+     * a partir do carimbo da ultima linha entregue. onReset avisa que o fluxo recomecou em outro alvo.
+     */
+    public LogSubscription follow(String name, Consumer<List<String>> onLines, Runnable onReset) {
+        Follower follower = new Follower(name, resolver.resolve(name), onLines, onReset);
+        follower.start();
+        return follower;
+    }
+
+    private final class Follower implements LogSubscription {
+        private final String name;
+        private final Consumer<List<String>> onLines;
+        private final Runnable onReset;
+        private volatile boolean closed;
+        private volatile LogSubscription current;
+        private volatile Instant lastTimestamp;
+        private volatile Thread thread;
+        private Target target;
+        private Instant since = Instant.now();
+
+        Follower(String name, Target target, Consumer<List<String>> onLines, Runnable onReset) {
+            this.name = name;
+            this.target = target;
+            this.onLines = onLines;
+            this.onReset = onReset;
+        }
+
+        void start() {
+            current = open();
+            thread = Thread.ofVirtual().name("follow-" + name).start(this::run);
+        }
+
+        private LogSubscription open() {
+            return gateway.logs(target, new LogRequest(null, since, null, true), this::onRaw);
+        }
+
+        private void onRaw(String raw) {
+            if (closed) {
+                return;
+            }
+            DockerLine line = DockerLine.parse(raw);
+            if (line.timestamp() != null) {
+                lastTimestamp = line.timestamp();
+            }
+            onLines.accept(List.of(line.text()));
+        }
+
+        private void run() {
+            boolean resetSent = false;
+            try {
+                while (!closed) {
+                    while (!closed && !current.awaitCompletion(Duration.ofMillis(500))) {
+                        // segue esperando a assinatura terminar
+                    }
+                    if (closed) {
+                        return;
+                    }
+                    Thread.sleep(reconnectDelay);
+                    Target resolved = null;
+                    while (!closed && resolved == null) {
+                        try {
+                            resolved = resolver.resolve(name);
+                        } catch (RuntimeException e) {
+                            Thread.sleep(retryDelay); // nome sumiu (recriando); tenta de novo sem fechar
+                        }
+                    }
+                    if (closed) {
+                        return;
+                    }
+                    boolean changed = resolved.kind() == Target.Kind.SERVICE || !resolved.id().equals(target.id());
+                    if (changed && !resetSent) {
+                        onReset.run();
+                        resetSent = true;
+                    }
+                    Instant last = lastTimestamp;
+                    if (last != null) {
+                        since = last.plusNanos(1);
+                    }
+                    target = resolved;
+                    try {
+                        current = open();
+                        resetSent = false;
+                    } catch (RuntimeException e) {
+                        LOG.warn("logagent: falha ao reabrir o follow de {}", name, e);
+                        Thread.sleep(retryDelay);
+                    }
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+
+        @Override
+        public boolean awaitCompletion(Duration timeout) throws InterruptedException {
+            Thread t = thread;
+            if (t == null) {
+                return true;
+            }
+            return t.join(timeout);
+        }
+
+        @Override
+        public boolean isFinished() {
+            return closed;
+        }
+
+        @Override
+        public void close() {
+            closed = true;
+            Thread t = thread;
+            if (t != null) {
+                t.interrupt();
+            }
+            LogSubscription c = current;
+            if (c != null) {
+                c.close();
+            }
+        }
     }
 
     /** Prazo da busca; ao estourar, devolve o que achou com truncated=true. */
