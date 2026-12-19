@@ -14,7 +14,7 @@
         </button>
       </li>
     } @empty {
-      <li class="rail-empty">Nenhum servidor cadastrado.</li>
+      <li class="rail-empty">{{ isAdmin() ? 'Nenhum servidor cadastrado.' : 'Nenhum servidor disponível.' }}</li>
     }
   </ul>
 </aside>
@@ -134,7 +134,7 @@
     }
     <app-log-lines class="lines" [lines]="visibleLines()" [term]="highlightTerm()" [regex]="regex()"
                    [autoScroll]="autoScroll() && !paused()" (userScrolledUp)="autoScroll.set(!$event)" />
-    @if (serversLoaded() && servers().length === 0) {
+    @if (serversLoaded() && servers().length === 0 && !isAdmin()) {
       <div class="screen-empty">
         <p class="screen-empty-title">Você ainda não tem acesso a nenhum servidor.</p>
         <p>Peça ao administrador para incluí-lo em um grupo.</p>

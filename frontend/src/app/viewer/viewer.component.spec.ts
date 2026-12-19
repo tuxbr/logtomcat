@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
+import { AuthService } from '../core/auth.service';
 import { ServerAction, ServerSummary } from '../core/models';
 import { todayLogName } from './log-format';
 import { EVENT_SOURCE_FACTORY } from './live-stream.service';
@@ -440,6 +441,42 @@ describe('ViewerComponent', () => {
       const { el } = await setupWith([]);
       expect(el.textContent).toContain('Você ainda não tem acesso a nenhum servidor.');
       expect(el.textContent).toContain('Peça ao administrador para incluí-lo em um grupo.');
+    });
+
+    it('LEITOR com lista vazia vê "Nenhum servidor disponível." e o estado sem acesso', async () => {
+      const { el } = await setupWith([]);
+      expect(el.querySelector('.rail-empty')?.textContent).toContain('Nenhum servidor disponível.');
+      expect(el.textContent).not.toContain('Nenhum servidor cadastrado.');
+      expect(el.textContent).toContain('Você ainda não tem acesso a nenhum servidor.');
+    });
+
+    it('ADMIN com lista vazia vê "Nenhum servidor cadastrado." e não o estado sem acesso', async () => {
+      FakeEventSource.instances = [];
+      TestBed.configureTestingModule({
+        imports: [ViewerComponent],
+        providers: [provideZonelessChangeDetection(), provideHttpClient(), provideHttpClientTesting()],
+      });
+      TestBed.inject(AuthService).user.set({ username: 'admin', role: 'ADMIN' });
+      http = TestBed.inject(HttpTestingController);
+      const fixture = TestBed.createComponent(ViewerComponent);
+      fixture.detectChanges();
+      http.expectOne('/api/servers').flush([]);
+      await fixture.whenStable();
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector('.rail-empty')?.textContent).toContain('Nenhum servidor cadastrado.');
+      expect(el.textContent).not.toContain('Você ainda não tem acesso');
+      expect(el.textContent).toContain('Escolha um servidor');
+    });
+
+    it('404 ao listar arquivos mostra a mensagem e recarrega os servidores', async () => {
+      const { fixture, c, el } = await setupWith(SERVERS);
+      c['selectServer'](1);
+      http.expectOne('/api/servers/1/files').flush({ error: 'NOT_FOUND' }, { status: 404, statusText: 'Not Found' });
+      await fixture.whenStable();
+      expect(el.textContent).toContain('Arquivo não encontrado');
+      http.expectOne('/api/servers').flush([SERVERS[1]]);
+      await fixture.whenStable();
+      expect(el.querySelectorAll('.srv').length).toBe(1);
     });
 
     it('não mostra estado sem acesso enquanto carrega', () => {

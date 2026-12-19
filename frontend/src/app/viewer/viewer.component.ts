@@ -9,6 +9,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { ApiService } from '../core/api.service';
+import { AuthService } from '../core/auth.service';
 import { LogFileInfo, ServerAction, ServerSummary } from '../core/models';
 import { LogLinesComponent } from './log-lines.component';
 import { LiveEvent, LiveStreamService } from './live-stream.service';
@@ -51,6 +52,7 @@ const MSG_CONNECTION_LOST = `Conexão perdida. ${MSG_UNAVAILABLE}`;
 export class ViewerComponent {
   private readonly api = inject(ApiService);
   private readonly live = inject(LiveStreamService);
+  protected readonly isAdmin = inject(AuthService).isAdmin;
   private readonly logLines = viewChild(LogLinesComponent);
 
   protected readonly servers = signal<ServerSummary[]>([]);
@@ -291,6 +293,8 @@ export class ViewerComponent {
         }
         this.connectionMessage.set((ev.reason && LIVE_ERRORS[ev.reason]) || MSG_CONNECTION_LOST);
         this.connectionLost.set(true);
+        // o servidor pode ter saído do acesso do usuário: atualiza a lista
+        if (ev.reason === 'NOT_FOUND') this.loadServers();
         break;
     }
   }
@@ -364,6 +368,8 @@ export class ViewerComponent {
         break;
       case 404:
         this.error.set('Arquivo não encontrado. Ele pode ter sido rotacionado.');
+        // se foi o servidor que saiu do acesso do usuário, ele deve sumir da lista
+        this.loadServers();
         break;
       case 429:
       case 503:
