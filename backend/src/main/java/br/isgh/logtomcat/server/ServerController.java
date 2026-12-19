@@ -30,21 +30,16 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/servers")
 public class ServerController {
-    /** {@code groups} e {@code grants} so vao para o admin; para o leitor ficam nulos e somem do JSON. */
+    /** {@code groups} so vai para o admin; para o leitor fica nulo e some do JSON. */
     public record ServerView(Long id, String name, String baseUrl, String tomcatVersion, String status,
                              List<String> actions,
-                             @JsonInclude(JsonInclude.Include.NON_NULL) List<Ref> groups,
-                             @JsonInclude(JsonInclude.Include.NON_NULL) List<GrantView> grants) {}
-    public record GrantRequest(Long userId, Long profileId, @NotNull Set<@NotNull ServerAction> actions) {}
-    public record GrantView(Long id, Ref user, Ref profile, List<String> actions) {}
+                             @JsonInclude(JsonInclude.Include.NON_NULL) List<Ref> groups) {}
     public record CreateRequest(@NotBlank @Size(max = 100) String name, @NotBlank @Size(max = 500) String baseUrl,
                                 @Size(max = 20) String tomcatVersion, @NotBlank String token,
-                                @NotNull Set<@NotNull Long> groupIds,
-                                @NotNull List<@NotNull @Valid GrantRequest> grants) {}
+                                @NotNull Set<@NotNull Long> groupIds) {}
     public record UpdateRequest(@NotBlank @Size(max = 100) String name, @NotBlank @Size(max = 500) String baseUrl,
                                 @Size(max = 20) String tomcatVersion, String token,
-                                @NotNull Set<@NotNull Long> groupIds,
-                                @NotNull List<@NotNull @Valid GrantRequest> grants) {}
+                                @NotNull Set<@NotNull Long> groupIds) {}
 
     private final ServerRepository servers;
     private final TokenCipher cipher;
@@ -76,8 +71,8 @@ public class ServerController {
         UserAccess userAccess = access.forUser(user.getName());
         List<Server> visible = servers.findAll().stream().filter(s -> userAccess.canSee(s.getId())).toList();
         Map<Long, String> statuses = statusService.statuses(visible);
-        Map<Long, ServerAccessAdminService.Details> details = userAccess.admin()
-                ? accessAdmin.details(visible.stream().map(Server::getId).toList()) : Map.of();
+        Map<Long, List<Ref>> details = userAccess.admin()
+                ? accessAdmin.groupsOf(visible.stream().map(Server::getId).toList()) : Map.of();
         return visible.stream().map(s -> view(s, statuses.get(s.getId()), userAccess.on(s.getId()),
                 details.get(s.getId()))).toList();
     }
@@ -97,14 +92,14 @@ public class ServerController {
             saved = tx.execute(st -> {
                 Server created = servers.saveAndFlush(
                         new Server(name, url, blankToNull(body.tomcatVersion()), cipher.encrypt(body.token())));
-                accessAdmin.apply(created, body.groupIds(), body.grants(), principal.getName());
-                return new Saved(created, accessAdmin.details(List.of(created.getId())).get(created.getId()));
+                accessAdmin.apply(created, body.groupIds(), principal.getName());
+                return new Saved(created, accessAdmin.groupsOf(List.of(created.getId())).get(created.getId()));
             });
         } catch (DataIntegrityViolationException e) {
             return error(HttpStatus.CONFLICT, "NAME_TAKEN");
         }
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(view(saved.server(), statusService.status(saved.server()), ServerAction.ALL, saved.details()));
+                .body(view(saved.server(), statusService.status(saved.server()), ServerAction.ALL, saved.groups()));
     }
 
     @PutMapping("/{id}")
@@ -135,8 +130,8 @@ public class ServerController {
                     s.setTokenEnc(cipher.encrypt(body.token()));
                 }
                 s = servers.saveAndFlush(s);
-                accessAdmin.apply(s, body.groupIds(), body.grants(), principal.getName());
-                return new Saved(s, accessAdmin.details(List.of(id)).get(id));
+                accessAdmin.apply(s, body.groupIds(), principal.getName());
+                return new Saved(s, accessAdmin.groupsOf(List.of(id)).get(id));
             });
         } catch (DataIntegrityViolationException e) {
             return error(HttpStatus.CONFLICT, "NAME_TAKEN");
@@ -146,7 +141,7 @@ public class ServerController {
         }
         statusService.evict(id);
         return ResponseEntity.ok(view(saved.server(), statusService.status(saved.server()), ServerAction.ALL,
-                saved.details()));
+                saved.groups()));
     }
 
     @DeleteMapping("/{id}")
@@ -190,7 +185,7 @@ public class ServerController {
         return ResponseEntity.ok(out);
     }
 
-    private record Saved(Server server, ServerAccessAdminService.Details details) {}
+    private record Saved(Server server, List<Ref> groups) {}
 
     @ExceptionHandler(GroupException.class)
     ResponseEntity<?> onRule(GroupException e) {
@@ -198,11 +193,11 @@ public class ServerController {
     }
 
     private static ServerView view(Server s, String status, Collection<ServerAction> allowed,
-                                   ServerAccessAdminService.Details details) {
+                                   List<Ref> groups) {
         List<String> actions = java.util.Arrays.stream(ServerAction.values())
                 .filter(allowed::contains).map(Enum::name).toList();
         return new ServerView(s.getId(), s.getName(), s.getBaseUrl(), s.getTomcatVersion(), status, actions,
-                details == null ? null : details.groups(), details == null ? null : details.grants());
+                groups);
     }
 
     private static String blankToNull(String v) {

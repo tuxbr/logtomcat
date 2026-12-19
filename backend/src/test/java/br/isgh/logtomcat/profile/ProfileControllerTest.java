@@ -41,7 +41,6 @@ class ProfileControllerTest {
     @Autowired UserRepository users;
     @Autowired ProfileRepository profiles;
     @Autowired AccessGroupRepository groups;
-    @Autowired br.isgh.logtomcat.group.ServerGrantRepository serverGrants;
     @Autowired br.isgh.logtomcat.server.ServerRepository servers;
     @Autowired br.isgh.logtomcat.server.TokenCipher cipher;
     @Autowired AdminAuditRepository audits;
@@ -212,7 +211,7 @@ class ProfileControllerTest {
     }
 
     @Test
-    void excluirPerfilEmGrupoEComAcessoDiretoLimpaVinculos() throws Exception {
+    void excluirPerfilEmGrupoLimpaVinculo() throws Exception {
         var server = servers.save(new br.isgh.logtomcat.server.Server("s", "http://h:1", "9", cipher.encrypt("t")));
         long dev = create("Dev");
         long outro = create("Outro");
@@ -220,10 +219,6 @@ class ProfileControllerTest {
         var outroProfile = profiles.findById(outro).orElseThrow();
         var group = br.isgh.logtomcat.support.Grants.profileGroup(groups, "g",
                 Set.of(br.isgh.logtomcat.group.ServerAction.SEARCH), List.of(server), List.of(devProfile, outroProfile));
-        br.isgh.logtomcat.support.Grants.direct(serverGrants, server, devProfile,
-                Set.of(br.isgh.logtomcat.group.ServerAction.SEARCH));
-        br.isgh.logtomcat.support.Grants.direct(serverGrants, server, outroProfile,
-                Set.of(br.isgh.logtomcat.group.ServerAction.SEARCH));
 
         mvc.perform(Http.csrf(delete("/api/profiles/" + dev)).session(admin)).andExpect(status().isNoContent());
 
@@ -231,8 +226,5 @@ class ProfileControllerTest {
                 .andExpect(jsonPath("$[0].id").value(group.getId()))
                 .andExpect(jsonPath("$[0].profiles.length()").value(1))
                 .andExpect(jsonPath("$[0].profiles[0].name").value("Outro"));
-        var remaining = serverGrants.findByServerId(server.getId());
-        assertThat(remaining).hasSize(1);
-        assertThat(remaining.get(0).getProfile().getId()).isEqualTo(outro);
     }
 }

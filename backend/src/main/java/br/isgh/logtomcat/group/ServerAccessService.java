@@ -16,13 +16,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class ServerAccessService {
     private final UserRepository users;
     private final AccessGroupRepository groups;
-    private final ServerGrantRepository serverGrants;
 
-    public ServerAccessService(UserRepository users, AccessGroupRepository groups,
-                               ServerGrantRepository serverGrants) {
+    public ServerAccessService(UserRepository users, AccessGroupRepository groups) {
         this.users = users;
         this.groups = groups;
-        this.serverGrants = serverGrants;
     }
 
     @Transactional(readOnly = true)
@@ -41,9 +38,6 @@ public class ServerAccessService {
             for (Server server : group.getServers()) {
                 add(grants, server.getId(), group.getActions());
             }
-        }
-        for (ServerGrant grant : serverGrants.findBySubject(username, profileIds)) {
-            add(grants, grant.getServer().getId(), grant.getActions());
         }
         return new UserAccess(false, grants);
     }

@@ -6,7 +6,6 @@ import br.isgh.logtomcat.group.AccessGroup;
 import br.isgh.logtomcat.group.AccessGroupRepository;
 import br.isgh.logtomcat.group.GroupAccessChangedEvent;
 import br.isgh.logtomcat.group.ServerAction;
-import br.isgh.logtomcat.group.ServerGrantRepository;
 import br.isgh.logtomcat.server.Server;
 import br.isgh.logtomcat.server.ServerRepository;
 import br.isgh.logtomcat.server.TokenCipher;
@@ -47,7 +46,6 @@ class LogProxyRevocationTest {
     @Autowired ProfileRepository profiles;
     @Autowired ServerRepository servers;
     @Autowired AccessGroupRepository groups;
-    @Autowired ServerGrantRepository serverGrants;
     @Autowired TokenCipher cipher;
     @Autowired PasswordEncoder encoder;
     @Autowired ApplicationEventPublisher events;
@@ -330,18 +328,7 @@ class LogProxyRevocationTest {
     }
 
     @Test
-    void removerDiretoFechaStream() throws Exception {
-        groups.deleteAll();
-        Grants.direct(serverGrants, server, joao, ServerAction.GRANTABLE);
-        Grants.direct(serverGrants, server, maria, ServerAction.GRANTABLE);
-        String body = "{\"name\":\"a\",\"baseUrl\":\"" + fake.baseUrl() + "\",\"groupIds\":[],\"grants\":[{\"userId\":"
-                + maria.getId() + ",\"actions\":[\"SEARCH\",\"STREAM\",\"DOWNLOAD\"]}]}";
-        assertStreamDoJoaoTerminaEDaMariaContinua("PUT", "/api/servers/" + server.getId(), body);
-    }
-
-    @Test
     void tirarGrupoPelaTelaDoServidorFechaStream() throws Exception {
-        // "todos" (joao e maria) esta no servidor; joao tem tambem outro grupo so dele
         groups.deleteAll();
         AccessGroup g = Grants.grant(groups, "g", ServerAction.GRANTABLE, List.of(server), List.of(joao));
         CompletableFuture<Void> stream = drain(openStream(login("joao")));
@@ -349,7 +336,7 @@ class LogProxyRevocationTest {
         assertThat(stream).isNotDone();
 
         admin(login("admin"), "PUT", "/api/servers/" + server.getId(), "{\"name\":\"a\",\"baseUrl\":\""
-                + fake.baseUrl() + "\",\"groupIds\":[],\"grants\":[]}");
+                + fake.baseUrl() + "\",\"groupIds\":[]}");
 
         stream.get(5, TimeUnit.SECONDS);
         assertThat(groups.findById(g.getId())).isPresent();
