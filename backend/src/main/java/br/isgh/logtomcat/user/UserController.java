@@ -19,12 +19,12 @@ import org.springframework.web.bind.annotation.*;
 public class UserController {
     public record Ref(Long id, String name) {}
     public record UserView(Long id, String username, List<Ref> profiles, boolean admin, boolean active,
-                           boolean initialAdmin) {}
+                           boolean initialAdmin, boolean mustChangePassword) {}
     public record CreateRequest(@NotBlank @Size(max = 100) String username,
                                 @NotNull @Size(min = 8, max = 72) String password,
-                                @NotNull Set<@NotNull Long> profileIds) {}
+                                @NotNull Set<@NotNull Long> profileIds, Boolean mustChangePassword) {}
     public record UpdateRequest(Set<@NotNull Long> profileIds, Boolean active) {}
-    public record PasswordRequest(@NotNull @Size(min = 8, max = 72) String password) {}
+    public record PasswordRequest(@NotNull @Size(min = 8, max = 72) String password, Boolean mustChangePassword) {}
 
     private final UserService service;
     private final UserRepository users;
@@ -69,6 +69,7 @@ public class UserController {
             return ResponseEntity.notFound().build();
         }
         u.setPasswordHash(encoder.encode(body.password()));
+        u.setMustChangePassword(Boolean.TRUE.equals(body.mustChangePassword()));
         users.save(u);
         events.publishEvent(new UserAccessChangedEvent(u.getUsername()));
         return ResponseEntity.noContent().build();

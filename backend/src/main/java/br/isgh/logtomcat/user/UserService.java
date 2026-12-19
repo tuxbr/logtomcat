@@ -47,6 +47,7 @@ public class UserService {
         Set<Profile> chosen = resolve(req.profileIds());
         AppUser created = new AppUser(username, encoder.encode(req.password()));
         created.getProfiles().addAll(chosen);
+        created.setMustChangePassword(Boolean.TRUE.equals(req.mustChangePassword()));
         AppUser saved;
         try {
             saved = users.saveAndFlush(created);
@@ -123,6 +124,6 @@ public class UserService {
         List<UserController.Ref> refs = u.getProfiles().stream().sorted(Comparator.comparing(Profile::getName, String.CASE_INSENSITIVE_ORDER))
                 .map(p -> new UserController.Ref(p.getId(), p.getName())).toList();
         return new UserController.UserView(u.getId(), u.getUsername(), refs, u.isAdmin(), u.isActive(),
-                u.isInitialAdmin());
+                u.isInitialAdmin(), u.isMustChangePassword());
     }
 }

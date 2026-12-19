@@ -72,7 +72,8 @@ class UserControllerTest {
     void adminListaSemHash() throws Exception {
         mvc.perform(get("/api/users").session(admin)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2))
-                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("assword"))));
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("passwordHash"))))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("$2"))));
     }
 
     @Test
@@ -84,7 +85,8 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.admin").value(false))
                 .andExpect(jsonPath("$.active").value(true))
                 .andExpect(jsonPath("$.id").isNumber())
-                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("assword"))));
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("passwordHash"))))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("$2"))));
         assertThat(encoder.matches("12345678", users.findByUsername("novo").get().getPasswordHash())).isTrue();
     }
 
@@ -366,5 +368,43 @@ class UserControllerTest {
         mvc.perform(get("/api/users").session(admin)).andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.username=='inicial')].initialAdmin").value(true))
                 .andExpect(jsonPath("$[?(@.username=='admin')].initialAdmin").value(false));
+    }
+
+    @Test
+    void criaUsuarioComTrocaObrigatoria() throws Exception {
+        mvc.perform(csrf(post("/api/users")).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"novo\",\"password\":\"senha1234\",\"profileIds\":[],\"mustChangePassword\":true}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.mustChangePassword").value(true));
+        assertThat(users.findByUsername("novo").get().isMustChangePassword()).isTrue();
+    }
+
+    @Test
+    void criacaoSemCampoNaoObrigaTroca() throws Exception {
+        create("novo", "senha1234", "");
+        assertThat(users.findByUsername("novo").get().isMustChangePassword()).isFalse();
+    }
+
+    @Test
+    void resetComMarcaObrigaTroca() throws Exception {
+        Long id = users.findByUsername("leitor").get().getId();
+        mvc.perform(csrf(post("/api/users/" + id + "/password")).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"password\":\"novasenha1\",\"mustChangePassword\":true}")).andExpect(status().isNoContent());
+        assertThat(users.findById(id).get().isMustChangePassword()).isTrue();
+    }
+
+    @Test
+    void resetSemMarcaLimpaMarcaAnterior() throws Exception {
+        AppUser l = users.findByUsername("leitor").get();
+        l.setMustChangePassword(true);
+        users.save(l);
+        mvc.perform(csrf(post("/api/users/" + l.getId() + "/password")).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"password\":\"novasenha1\"}")).andExpect(status().isNoContent());
+        assertThat(users.findById(l.getId()).get().isMustChangePassword()).isFalse();
+    }
+
+    @Test
+    void listaMostraMustChangePassword() throws Exception {
+        mvc.perform(get("/api/users").session(admin))
+                .andExpect(jsonPath("$[?(@.username=='leitor')].mustChangePassword").value(false));
     }
 }

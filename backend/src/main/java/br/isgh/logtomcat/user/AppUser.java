@@ -20,6 +20,9 @@ public class AppUser {
     /** Usuario criado na instalacao: nunca perde o perfil Administrador nem e desativado. */
     @Column(name = "initial_admin", nullable = false)
     private boolean initialAdmin;
+    /** Marcado pelo administrador: ate trocar a senha, o usuario so alcanca a troca de senha. */
+    @Column(name = "must_change_password", nullable = false)
+    private boolean mustChangePassword;
 
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(name = "user_profile", joinColumns = @JoinColumn(name = "user_id"),
@@ -42,6 +45,8 @@ public class AppUser {
     public Set<Profile> getProfiles() { return profiles; }
     public boolean isInitialAdmin() { return initialAdmin; }
     public void markInitialAdmin() { this.initialAdmin = true; }
+    public boolean isMustChangePassword() { return mustChangePassword; }
+    public void setMustChangePassword(boolean mustChangePassword) { this.mustChangePassword = mustChangePassword; }
     /** Autoridade da sessao: ROLE_ADMIN para quem tem o perfil Administrador, ROLE_LEITOR para os demais. */
     public String authority() { return isAdmin() ? "ROLE_ADMIN" : "ROLE_LEITOR"; }
     public boolean isAdmin() { return profiles.stream().anyMatch(Profile::isSystemProfile); }
