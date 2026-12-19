@@ -2,11 +2,18 @@ package br.isgh.logtomcat.logs;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import br.isgh.logtomcat.group.AccessGroupRepository;
+import br.isgh.logtomcat.group.ServerAction;
 import br.isgh.logtomcat.server.Server;
 import br.isgh.logtomcat.server.ServerRepository;
 import br.isgh.logtomcat.server.TokenCipher;
 import br.isgh.logtomcat.support.FakeAgent;
+import br.isgh.logtomcat.support.Grants;
+import br.isgh.logtomcat.user.AppUser;
+import br.isgh.logtomcat.user.Role;
+import br.isgh.logtomcat.user.UserRepository;
 import br.isgh.logtomcat.web.AsyncHandoffFilter;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -27,6 +34,8 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 class LogProxyHandoffTest {
     @Autowired LogProxyController controller;
     @Autowired ServerRepository servers;
+    @Autowired AccessGroupRepository groups;
+    @Autowired UserRepository users;
     @Autowired TokenCipher cipher;
 
     FakeAgent fake = new FakeAgent();
@@ -35,8 +44,12 @@ class LogProxyHandoffTest {
     void stop() { fake.close(); }
 
     private void assertEsperaASaidaDosFiltros(String baseUrl, String name, String op, String expectedBody) throws Exception {
+        groups.deleteAll();
         servers.deleteAll();
+        users.deleteAll();
+        AppUser joao = users.save(new AppUser("joao", "x", Role.LEITOR));
         Server s = servers.save(new Server("a", baseUrl, "9", cipher.encrypt("tok")));
+        Grants.grant(groups, "todos", ServerAction.GRANTABLE, List.of(s), List.of(joao));
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/servers/" + s.getId() + "/files/" + name + "/" + op);
         MockHttpServletResponse res = new MockHttpServletResponse();
         AtomicReference<ResponseEntity<StreamingResponseBody>> entity = new AtomicReference<>();

@@ -4,10 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import br.isgh.logtomcat.audit.AuditEvent;
 import br.isgh.logtomcat.audit.AuditRepository;
+import br.isgh.logtomcat.group.AccessGroupRepository;
+import br.isgh.logtomcat.group.ServerAction;
 import br.isgh.logtomcat.server.Server;
 import br.isgh.logtomcat.server.ServerRepository;
 import br.isgh.logtomcat.server.TokenCipher;
 import br.isgh.logtomcat.support.FakeAgent;
+import br.isgh.logtomcat.support.Grants;
 import br.isgh.logtomcat.support.TruncatedAgent;
 import br.isgh.logtomcat.user.AppUser;
 import br.isgh.logtomcat.user.Role;
@@ -27,6 +30,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,20 +48,23 @@ class LogProxyControllerTest {
     @LocalServerPort int port;
     @Autowired UserRepository users;
     @Autowired ServerRepository servers;
+    @Autowired AccessGroupRepository groups;
     @Autowired AuditRepository audits;
     @Autowired TokenCipher cipher;
     @Autowired PasswordEncoder encoder;
 
     FakeAgent fake;
+    AppUser joao;
     CookieManager cookies;
     HttpClient client;
 
     @BeforeEach
     void seed() throws Exception {
         audits.deleteAll();
+        groups.deleteAll();
         servers.deleteAll();
         users.deleteAll();
-        users.save(new AppUser("joao", encoder.encode("senha123"), Role.LEITOR));
+        joao = users.save(new AppUser("joao", encoder.encode("senha123"), Role.LEITOR));
         users.save(new AppUser("admin", encoder.encode("senha123"), Role.ADMIN));
         fake = new FakeAgent();
         cookies = new CookieManager();
@@ -94,8 +101,69 @@ class LogProxyControllerTest {
         return client.send(HttpRequest.newBuilder(URI.create(url(path))).GET().build(), HttpResponse.BodyHandlers.ofString());
     }
 
-    private Server save(String name, String baseUrl) {
+    /** Servidor fora de qualquer grupo. */
+    private Server saveSemGrupo(String name, String baseUrl) {
         return servers.save(new Server(name, baseUrl, "9", cipher.encrypt("tok-" + name)));
+    }
+
+    /** Servidor com todas as acoes concedidas ao joao. */
+    private Server save(String name, String baseUrl) {
+        Server s = saveSemGrupo(name, baseUrl);
+        Grants.grant(groups, "todos-" + name, ServerAction.GRANTABLE, List.of(s), List.of(joao));
+        return s;
+    }
+
+    private static final String BASE = "/files/catalina.out/";
+
+    @Test
+    void semAcessoAoServidorResponde404ESemAuditoria() throws Exception {
+        Server s = saveSemGrupo("a", fake.baseUrl());
+        String root = "/api/servers/" + s.getId();
+        for (String path : List.of("/files", BASE + "tail", BASE + "search?text=a", BASE + "download")) {
+            HttpResponse<String> r = get(root + path);
+            assertThat(r.statusCode()).as(path).isEqualTo(404);
+            assertThat(r.body()).as(path).isEqualTo("{\"error\":\"NOT_FOUND\"}");
+        }
+        assertSseError(get(root + BASE + "stream"), "NOT_FOUND");
+        assertThat(audits.count()).isZero();
+        assertThat(fake.requestCount()).isZero();
+    }
+
+    @Test
+    void comAcessoSemAcaoResponde403ESemAuditoria() throws Exception {
+        Server s = saveSemGrupo("a", fake.baseUrl());
+        Grants.grant(groups, "so-ver", Set.of(), List.of(s), List.of(joao));
+        String root = "/api/servers/" + s.getId();
+        for (String path : List.of(BASE + "search?text=a", BASE + "download")) {
+            HttpResponse<String> r = get(root + path);
+            assertThat(r.statusCode()).as(path).isEqualTo(403);
+            assertThat(r.body()).as(path).isEqualTo("{\"error\":\"FORBIDDEN_ACTION\"}");
+        }
+        assertSseError(get(root + BASE + "stream"), "FORBIDDEN_ACTION");
+        assertThat(audits.count()).isZero();
+        assertThat(fake.requestCount()).isZero();
+    }
+
+    @Test
+    void comVIEWListaETailPassam() throws Exception {
+        fake.respond("/api/files", 200, "[]");
+        fake.respond("/api/files/catalina.out/tail", 200, "{\"lines\":[]}");
+        Server s = saveSemGrupo("a", fake.baseUrl());
+        Grants.grant(groups, "so-ver", Set.of(), List.of(s), List.of(joao));
+        String root = "/api/servers/" + s.getId();
+        assertThat(get(root + "/files").statusCode()).isEqualTo(200);
+        assertThat(get(root + BASE + "tail").statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void adminAcessaSemGrupo() throws Exception {
+        fake.respond("/api/files/catalina.out/search", 200, "{\"entries\":[],\"truncated\":false}");
+        Server s = saveSemGrupo("a", fake.baseUrl());
+        HttpClient admin = login(new CookieManager(), "admin", "senha123");
+        HttpResponse<String> r = admin.send(HttpRequest.newBuilder(
+                URI.create(url("/api/servers/" + s.getId() + BASE + "search?text=a"))).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(r.statusCode()).isEqualTo(200);
     }
 
     @Test

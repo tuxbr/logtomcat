@@ -2,10 +2,13 @@ package br.isgh.logtomcat.logs;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import br.isgh.logtomcat.group.AccessGroupRepository;
+import br.isgh.logtomcat.group.ServerAction;
 import br.isgh.logtomcat.server.Server;
 import br.isgh.logtomcat.server.ServerRepository;
 import br.isgh.logtomcat.server.TokenCipher;
 import br.isgh.logtomcat.support.FakeAgent;
+import br.isgh.logtomcat.support.Grants;
 import br.isgh.logtomcat.user.AppUser;
 import br.isgh.logtomcat.user.Role;
 import br.isgh.logtomcat.user.UserRepository;
@@ -32,6 +35,8 @@ class LogProxyStarvationTest {
     @LocalServerPort int port;
     @Autowired UserRepository users;
     @Autowired ServerRepository servers;
+    @Autowired AccessGroupRepository groups;
+    AppUser joao;
     @Autowired TokenCipher cipher;
     @Autowired PasswordEncoder encoder;
 
@@ -44,12 +49,14 @@ class LogProxyStarvationTest {
 
     @Test
     void streamsTravadosNaoAtrasamAsOutrasRequisicoes() throws Exception {
+        groups.deleteAll();
         servers.deleteAll();
         users.deleteAll();
-        users.save(new AppUser("joao", encoder.encode("senha123"), Role.LEITOR));
+        joao = users.save(new AppUser("joao", encoder.encode("senha123"), Role.LEITOR));
         fake.sse("/api/files/big.log/stream", List.of());
         fake.respond("/api/files", 200, "[]");
         Server s = servers.save(new Server("a", fake.baseUrl(), "9", cipher.encrypt("tok")));
+        Grants.grant(groups, "todos", ServerAction.GRANTABLE, List.of(s), List.of(joao));
 
         CookieManager jar = new CookieManager();
         HttpClient client = HttpClient.newBuilder().cookieHandler(jar).version(HttpClient.Version.HTTP_1_1).build();

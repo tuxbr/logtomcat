@@ -3,6 +3,9 @@ package br.isgh.logtomcat.logs;
 import br.isgh.logtomcat.agent.AgentClient;
 import br.isgh.logtomcat.agent.AgentUnavailableException;
 import br.isgh.logtomcat.audit.AuditService;
+import br.isgh.logtomcat.group.ServerAccessService;
+import br.isgh.logtomcat.group.ServerAction;
+import br.isgh.logtomcat.group.UserAccess;
 import br.isgh.logtomcat.server.Server;
 import br.isgh.logtomcat.server.ServerRepository;
 import br.isgh.logtomcat.web.AsyncHandoffFilter;
@@ -59,8 +62,11 @@ public class LogProxyController {
     private final AgentClient agent;
     private final AuditService audit;
     private final OpenStreams openStreams;
+    private final ServerAccessService access;
 
-    public LogProxyController(ServerRepository servers, AgentClient agent, AuditService audit, OpenStreams openStreams) {
+    public LogProxyController(ServerRepository servers, AgentClient agent, AuditService audit, OpenStreams openStreams,
+                              ServerAccessService access) {
+        this.access = access;
         this.openStreams = openStreams;
         this.servers = servers;
         this.agent = agent;
@@ -69,40 +75,45 @@ public class LogProxyController {
 
     @GetMapping
     public ResponseEntity<byte[]> files(@PathVariable Long id, HttpServletRequest req, Principal user) {
-        return json(id, null, null, AuditService.LIST, SHORT, req, user);
+        return json(id, null, null, AuditService.LIST, ServerAction.VIEW, SHORT, req, user);
     }
 
     @GetMapping("/{name}/tail")
     public ResponseEntity<byte[]> tail(@PathVariable Long id, @PathVariable String name,
                                        HttpServletRequest req, Principal user) {
-        return json(id, name, "tail", AuditService.TAIL, SHORT, req, user);
+        return json(id, name, "tail", AuditService.TAIL, ServerAction.VIEW, SHORT, req, user);
     }
 
     @GetMapping("/{name}/search")
     public ResponseEntity<byte[]> search(@PathVariable Long id, @PathVariable String name,
                                          HttpServletRequest req, Principal user) {
-        return json(id, name, "search", AuditService.SEARCH, SEARCH, req, user);
+        return json(id, name, "search", AuditService.SEARCH, ServerAction.SEARCH, SEARCH, req, user);
     }
 
     @GetMapping("/{name}/stream")
     public ResponseEntity<StreamingResponseBody> stream(@PathVariable Long id, @PathVariable String name,
                                                         HttpServletRequest req, HttpServletResponse res,
                                                         Principal user) {
-        return streamed(id, name, "stream", AuditService.STREAM, Kind.STREAM, req, res, user);
+        return streamed(id, name, "stream", AuditService.STREAM, ServerAction.STREAM, Kind.STREAM, req, res, user);
     }
 
     @GetMapping("/{name}/download")
     public ResponseEntity<StreamingResponseBody> download(@PathVariable Long id, @PathVariable String name,
                                                           HttpServletRequest req, HttpServletResponse res,
                                                           Principal user) {
-        return streamed(id, name, "download", AuditService.DOWNLOAD, Kind.DOWNLOAD, req, res, user);
+        return streamed(id, name, "download", AuditService.DOWNLOAD, ServerAction.DOWNLOAD, Kind.DOWNLOAD, req, res, user);
     }
 
-    private ResponseEntity<byte[]> json(Long id, String name, String op, String action, Duration deadline,
+    private ResponseEntity<byte[]> json(Long id, String name, String op, String action, ServerAction required,
+                                        Duration deadline,
                                         HttpServletRequest req, Principal user) {
         Server s = servers.findById(id).orElse(null);
-        if (s == null) {
+        UserAccess granted = access.forUser(user.getName());
+        if (s == null || !granted.canSee(s.getId())) {
             return error(HttpStatus.NOT_FOUND, "NOT_FOUND");
+        }
+        if (!granted.can(s.getId(), required)) {
+            return error(HttpStatus.FORBIDDEN, "FORBIDDEN_ACTION");
         }
         audit.record(user.getName(), s, name, action);
         AgentClient.Buffered r;
@@ -125,7 +136,8 @@ public class LogProxyController {
         return error(HttpStatus.BAD_GATEWAY, agentErrorCode(status));
     }
 
-    private ResponseEntity<StreamingResponseBody> streamed(Long id, String name, String op, String action, Kind kind,
+    private ResponseEntity<StreamingResponseBody> streamed(Long id, String name, String op, String action, ServerAction required,
+                                                           Kind kind,
                                                            HttpServletRequest req, HttpServletResponse res,
                                                            Principal user) {
         // @GetMapping tambem atende HEAD; HEAD nao pode abrir um stream no agente nem gerar auditoria.
@@ -134,8 +146,12 @@ public class LogProxyController {
         }
         req.setAttribute(KIND_ATTR, kind);
         Server s = servers.findById(id).orElse(null);
-        if (s == null) {
+        UserAccess granted = access.forUser(user.getName());
+        if (s == null || !granted.canSee(s.getId())) {
             return failed(kind, req, HttpStatus.NOT_FOUND, "NOT_FOUND");
+        }
+        if (!granted.can(s.getId(), required)) {
+            return failed(kind, req, HttpStatus.FORBIDDEN, "FORBIDDEN_ACTION");
         }
         audit.record(user.getName(), s, name, action);
         HttpResponse<InputStream> r;

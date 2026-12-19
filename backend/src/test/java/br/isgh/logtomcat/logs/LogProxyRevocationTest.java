@@ -2,10 +2,13 @@ package br.isgh.logtomcat.logs;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import br.isgh.logtomcat.group.AccessGroupRepository;
+import br.isgh.logtomcat.group.ServerAction;
 import br.isgh.logtomcat.server.Server;
 import br.isgh.logtomcat.server.ServerRepository;
 import br.isgh.logtomcat.server.TokenCipher;
 import br.isgh.logtomcat.support.FakeAgent;
+import br.isgh.logtomcat.support.Grants;
 import br.isgh.logtomcat.user.AppUser;
 import br.isgh.logtomcat.user.Role;
 import br.isgh.logtomcat.user.UserRepository;
@@ -34,6 +37,7 @@ class LogProxyRevocationTest {
     @LocalServerPort int port;
     @Autowired UserRepository users;
     @Autowired ServerRepository servers;
+    @Autowired AccessGroupRepository groups;
     @Autowired TokenCipher cipher;
     @Autowired PasswordEncoder encoder;
 
@@ -44,6 +48,7 @@ class LogProxyRevocationTest {
 
     @BeforeEach
     void seed() {
+        groups.deleteAll();
         servers.deleteAll();
         users.deleteAll();
         joao = users.save(new AppUser("joao", encoder.encode("senha123"), Role.LEITOR));
@@ -51,6 +56,7 @@ class LogProxyRevocationTest {
         users.save(new AppUser("admin", encoder.encode("senha123"), Role.ADMIN));
         fake.sse("/api/files/catalina.out/stream", List.of("event: lines\ndata: [\"a\"]\n\n"));
         server = servers.save(new Server("a", fake.baseUrl(), "9", cipher.encrypt("tok")));
+        Grants.grant(groups, "todos", ServerAction.GRANTABLE, List.of(server), List.of(joao, maria));
     }
 
     @AfterEach

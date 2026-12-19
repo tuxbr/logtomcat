@@ -2,10 +2,13 @@ package br.isgh.logtomcat.logs;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import br.isgh.logtomcat.group.AccessGroupRepository;
+import br.isgh.logtomcat.group.ServerAction;
 import br.isgh.logtomcat.server.Server;
 import br.isgh.logtomcat.server.ServerRepository;
 import br.isgh.logtomcat.server.TokenCipher;
 import br.isgh.logtomcat.support.FakeAgent;
+import br.isgh.logtomcat.support.Grants;
 import br.isgh.logtomcat.user.AppUser;
 import br.isgh.logtomcat.user.Role;
 import br.isgh.logtomcat.user.UserRepository;
@@ -36,6 +39,8 @@ class LogProxyBusyTest {
     @LocalServerPort int port;
     @Autowired UserRepository users;
     @Autowired ServerRepository servers;
+    @Autowired AccessGroupRepository groups;
+    AppUser joao;
     @Autowired TokenCipher cipher;
     @Autowired PasswordEncoder encoder;
 
@@ -47,9 +52,10 @@ class LogProxyBusyTest {
     private String url(String path) { return "http://127.0.0.1:" + port + path; }
 
     private HttpClient loggedClient() throws Exception {
+        groups.deleteAll();
         servers.deleteAll();
         users.deleteAll();
-        users.save(new AppUser("joao", encoder.encode("senha123"), Role.LEITOR));
+        joao = users.save(new AppUser("joao", encoder.encode("senha123"), Role.LEITOR));
         CookieManager jar = new CookieManager();
         HttpClient client = HttpClient.newBuilder().cookieHandler(jar).version(HttpClient.Version.HTTP_1_1).build();
         client.send(HttpRequest.newBuilder(URI.create(url("/api/auth/me"))).GET().build(),
@@ -76,6 +82,7 @@ class LogProxyBusyTest {
         HttpClient client = loggedClient();
         fake.sse("/api/files/catalina.out/stream", List.of("event: lines\ndata: [\"a\"]\n\n"));
         Server s = servers.save(new Server("a", fake.baseUrl(), "9", cipher.encrypt("tok")));
+        Grants.grant(groups, "todos", ServerAction.GRANTABLE, List.of(s), List.of(joao));
 
         HttpRequest stream = streamRequest(s);
         List<InputStream> open = new ArrayList<>();
@@ -115,6 +122,7 @@ class LogProxyBusyTest {
         HttpClient client = loggedClient();
         fake.sse("/api/files/catalina.out/stream", List.of("event: lines\ndata: [\"a\"]\n\n"));
         Server s = servers.save(new Server("a", fake.baseUrl(), "9", cipher.encrypt("tok")));
+        Grants.grant(groups, "todos", ServerAction.GRANTABLE, List.of(s), List.of(joao));
         HttpRequest stream = streamRequest(s);
 
         HttpResponse<InputStream> first = client.send(stream, HttpResponse.BodyHandlers.ofInputStream());

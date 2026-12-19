@@ -2,10 +2,13 @@ package br.isgh.logtomcat.logs;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import br.isgh.logtomcat.group.AccessGroupRepository;
+import br.isgh.logtomcat.group.ServerAction;
 import br.isgh.logtomcat.server.Server;
 import br.isgh.logtomcat.server.ServerRepository;
 import br.isgh.logtomcat.server.TokenCipher;
 import br.isgh.logtomcat.support.FakeAgent;
+import br.isgh.logtomcat.support.Grants;
 import br.isgh.logtomcat.user.AppUser;
 import br.isgh.logtomcat.user.Role;
 import br.isgh.logtomcat.user.UserRepository;
@@ -53,11 +56,13 @@ class LogProxyShutdownTest {
         port = ctx.getEnvironment().getProperty("local.server.port", Integer.class);
         UserRepository users = ctx.getBean(UserRepository.class);
         ServerRepository servers = ctx.getBean(ServerRepository.class);
+        AccessGroupRepository groups = ctx.getBean(AccessGroupRepository.class);
         TokenCipher cipher = ctx.getBean(TokenCipher.class);
         PasswordEncoder encoder = ctx.getBean(PasswordEncoder.class);
-        users.save(new AppUser("joao", encoder.encode("senha123"), Role.LEITOR));
+        AppUser joao = users.save(new AppUser("joao", encoder.encode("senha123"), Role.LEITOR));
         fake.sse("/api/files/big.log/stream", List.of("data: oi\n\n"));
         Server s = servers.save(new Server("a", fake.baseUrl(), "9", cipher.encrypt("tok")));
+        Grants.grant(groups, "todos", ServerAction.GRANTABLE, List.of(s), List.of(joao));
 
         CookieManager jar = new CookieManager();
         HttpClient client = HttpClient.newBuilder().cookieHandler(jar).version(HttpClient.Version.HTTP_1_1).build();
