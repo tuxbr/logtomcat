@@ -131,6 +131,26 @@ class ServerAccessServiceTest {
     }
 
     @Test
+    void doisGruposRestritosEmArquivosDiferentesNaoSeMisturam() {
+        groups.save(restrict(grant(groups, "g1", Set.of(ServerAction.SEARCH), List.of(s1), List.of(leitor)), s1, "a"));
+        groups.save(restrict(grant(groups, "g2", Set.of(ServerAction.DOWNLOAD), List.of(s1), List.of(leitor)), s1, "b"));
+        UserAccess access = service.forUser("leitor");
+        assertThat(access.can(s1.getId(), "a", ServerAction.SEARCH)).isTrue();
+        assertThat(access.can(s1.getId(), "a", ServerAction.DOWNLOAD)).isFalse();
+        assertThat(access.can(s1.getId(), "b", ServerAction.DOWNLOAD)).isTrue();
+        assertThat(access.can(s1.getId(), "b", ServerAction.SEARCH)).isFalse();
+    }
+
+    @Test
+    void grupoSoComRestricaoSemAcoesVeSoOseuArquivo() {
+        groups.save(restrict(grant(groups, "g1", Set.of(), List.of(s1), List.of(leitor)), s1, "a"));
+        UserAccess access = service.forUser("leitor");
+        assertThat(access.on(s1.getId(), "a")).isEqualTo(EnumSet.of(ServerAction.VIEW));
+        assertThat(access.on(s1.getId(), "b")).isEmpty();
+        assertThat(access.canSee(s1.getId(), "b")).isFalse();
+    }
+
+    @Test
     void grupoInativoNaoContaComRestricao() {
         AccessGroup g = grant(groups, "g1", Set.of(ServerAction.SEARCH), List.of(s1), List.of(leitor));
         restrict(g, s1, "chatbot-api");

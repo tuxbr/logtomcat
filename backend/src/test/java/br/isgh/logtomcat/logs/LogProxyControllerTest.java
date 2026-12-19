@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import br.isgh.logtomcat.audit.AuditEvent;
 import br.isgh.logtomcat.audit.AuditRepository;
+import br.isgh.logtomcat.group.AccessGroup;
 import br.isgh.logtomcat.group.AccessGroupRepository;
 import br.isgh.logtomcat.group.ServerAction;
 import br.isgh.logtomcat.server.Server;
@@ -266,6 +267,99 @@ class LogProxyControllerTest {
         HttpResponse<String> dl = get(base + off.getId() + "/files/catalina.out/download");
         assertThat(dl.statusCode()).isEqualTo(502);
         assertThat(dl.body()).isEqualTo("{\"error\":\"AGENT_UNAVAILABLE\"}");
+    }
+
+    /** Servidor docker com um grupo do joao restrito aos containers dados. */
+    private Server restrito(Set<ServerAction> actions, String... containers) {
+        Server s = saveSemGrupo("d", fake.baseUrl());
+        AccessGroup g = Grants.grant(groups, "restrito", actions, List.of(s), List.of(joao));
+        groups.save(Grants.restrict(g, s, containers));
+        return s;
+    }
+
+    @Test
+    void listaFiltradaPreservaOsCamposDosItens() throws Exception {
+        fake.respond("/api/files", 200, "[{\"name\":\"chatbot-api\",\"size\":1,\"extra\":{\"k\":[1,2]}},"
+                + "{\"name\":\"portal\",\"size\":2}]");
+        Server s = restrito(ServerAction.GRANTABLE, "chatbot-api");
+        HttpResponse<String> r = get("/api/servers/" + s.getId() + "/files");
+        assertThat(r.statusCode()).isEqualTo(200);
+        assertThat(r.headers().firstValue("Content-Type").orElse("")).startsWith("application/json");
+        tools.jackson.databind.JsonNode json = new tools.jackson.databind.ObjectMapper().readTree(r.body());
+        assertThat(json.size()).isEqualTo(1);
+        assertThat(json.get(0).get("name").asString()).isEqualTo("chatbot-api");
+        assertThat(json.get(0).get("size").asInt()).isEqualTo(1);
+        assertThat(json.get(0).get("extra").get("k").size()).isEqualTo(2);
+    }
+
+    @Test
+    void adminRecebeListaSemFiltro() throws Exception {
+        fake.respond("/api/files", 200, "[{\"name\":\"chatbot-api\"},{\"name\":\"portal\"}]");
+        Server s = saveSemGrupo("d", fake.baseUrl());
+        HttpClient admin = login(new CookieManager(), "admin", "senha123");
+        HttpResponse<String> r = admin.send(HttpRequest.newBuilder(
+                URI.create(url("/api/servers/" + s.getId() + "/files"))).GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(new tools.jackson.databind.ObjectMapper().readTree(r.body()).size()).isEqualTo(2);
+    }
+
+    @Test
+    void listaQueNaoEhArrayVira502() throws Exception {
+        Server s = restrito(ServerAction.GRANTABLE, "chatbot-api");
+        for (String body : List.of("{\"name\":\"portal\"}", "nao eh json")) {
+            fake.respond("/api/files", 200, body);
+            HttpResponse<String> r = get("/api/servers/" + s.getId() + "/files");
+            assertThat(r.statusCode()).as(body).isEqualTo(502);
+            assertThat(r.body()).isEqualTo("{\"error\":\"AGENT_ERROR\"}");
+        }
+    }
+
+    @Test
+    void tailDeContainerNaoLiberadoResponde404SemChamarAgenteNemAuditar() throws Exception {
+        fake.respond("/api/files/portal/tail", 200, "{\"lines\":[]}");
+        Server s = restrito(ServerAction.GRANTABLE, "chatbot-api");
+        String root = "/api/servers/" + s.getId() + "/files/portal/";
+        for (String path : List.of("tail", "search?text=a", "download")) {
+            HttpResponse<String> r = get(root + path);
+            assertThat(r.statusCode()).as(path).isEqualTo(404);
+            assertThat(r.body()).as(path).isEqualTo("{\"error\":\"NOT_FOUND\"}");
+        }
+        assertThat(fake.requestCount()).isZero();
+        assertThat(audits.count()).isZero();
+    }
+
+    @Test
+    void acaoNaoLiberadaNoContainerResponde403() throws Exception {
+        fake.respond("/api/files/chatbot-api/tail", 200, "{\"lines\":[]}");
+        Server s = restrito(Set.of(ServerAction.SEARCH), "chatbot-api");
+        String root = "/api/servers/" + s.getId() + "/files/chatbot-api/";
+        assertThat(get(root + "tail").statusCode()).isEqualTo(200);
+        HttpResponse<String> r = get(root + "download");
+        assertThat(r.statusCode()).isEqualTo(403);
+        assertThat(r.body()).isEqualTo("{\"error\":\"FORBIDDEN_ACTION\"}");
+        assertSseError(get(root + "stream"), "FORBIDDEN_ACTION");
+    }
+
+    @Test
+    void streamDeContainerNaoLiberadoDaEventoNotFound() throws Exception {
+        Server s = restrito(ServerAction.GRANTABLE, "chatbot-api");
+        assertSseError(get("/api/servers/" + s.getId() + "/files/portal/stream"), "NOT_FOUND");
+        assertThat(fake.requestCount()).isZero();
+        assertThat(audits.count()).isZero();
+    }
+
+    @Test
+    void doisGruposRestritosEmArquivosDiferentesNaoSeMisturam() throws Exception {
+        fake.respond("/api/files/a/download", 200, "dados", "application/octet-stream", 0);
+        fake.respond("/api/files/b/download", 200, "dados", "application/octet-stream", 0);
+        Server s = saveSemGrupo("d", fake.baseUrl());
+        groups.save(Grants.restrict(Grants.grant(groups, "g1", Set.of(ServerAction.SEARCH), List.of(s), List.of(joao)), s, "a"));
+        groups.save(Grants.restrict(Grants.grant(groups, "g2", Set.of(ServerAction.DOWNLOAD), List.of(s), List.of(joao)), s, "b"));
+        String root = "/api/servers/" + s.getId() + "/files/";
+        HttpResponse<String> negado = get(root + "a/download");
+        assertThat(negado.statusCode()).isEqualTo(403);
+        assertThat(negado.body()).isEqualTo("{\"error\":\"FORBIDDEN_ACTION\"}");
+        assertThat(get(root + "b/download").statusCode()).isEqualTo(200);
+        assertThat(get(root + "b/search?text=x").statusCode()).isEqualTo(403);
     }
 
     private static void assertSseError(HttpResponse<String> r, String code) {

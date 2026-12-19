@@ -42,14 +42,16 @@ public class OpenStreams implements DisposableBean {
         private final InputStream in;
         private final String username;
         private final long serverId;
+        private final String file;
         private final ServerAction action;
         /** System.nanoTime() do inicio da leitura em andamento; 0 quando nao esta lendo (ex.: escrevendo no cliente). */
         private volatile long readingSince;
 
-        private Upstream(InputStream in, String username, long serverId, ServerAction action) {
+        private Upstream(InputStream in, String username, long serverId, String file, ServerAction action) {
             this.in = in;
             this.username = username;
             this.serverId = serverId;
+            this.file = file;
             this.action = action;
         }
 
@@ -83,8 +85,8 @@ public class OpenStreams implements DisposableBean {
     }
 
     /** Registra o stream; se o desligamento ja comecou, fecha na hora. */
-    Upstream register(InputStream in, String username, long serverId, ServerAction action) {
-        Upstream u = new Upstream(in, username, serverId, action);
+    Upstream register(InputStream in, String username, long serverId, String file, ServerAction action) {
+        Upstream u = new Upstream(in, username, serverId, file, action);
         open.put(in, u);
         if (closing) {
             closeAll();
@@ -125,7 +127,7 @@ public class OpenStreams implements DisposableBean {
             try {
                 UserAccess granted = access.forUser(username);
                 open.values().removeIf(u -> {
-                    if (!u.username.equals(username) || granted.can(u.serverId, null, u.action)) {
+                    if (!u.username.equals(username) || granted.can(u.serverId, u.file, u.action)) {
                         return false;
                     }
                     closeQuietly(u.in);

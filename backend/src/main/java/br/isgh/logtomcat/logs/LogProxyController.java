@@ -20,6 +20,10 @@ import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.time.Duration;
 import java.util.concurrent.RejectedExecutionException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
 import org.springframework.core.task.TaskRejectedException;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
@@ -63,9 +67,11 @@ public class LogProxyController {
     private final AuditService audit;
     private final OpenStreams openStreams;
     private final ServerAccessService access;
+    private final ObjectMapper mapper;
 
     public LogProxyController(ServerRepository servers, AgentClient agent, AuditService audit, OpenStreams openStreams,
-                              ServerAccessService access) {
+                              ServerAccessService access, ObjectMapper mapper) {
+        this.mapper = mapper;
         this.access = access;
         this.openStreams = openStreams;
         this.servers = servers;
@@ -109,11 +115,9 @@ public class LogProxyController {
                                         HttpServletRequest req, Principal user) {
         Server s = servers.findById(id).orElse(null);
         UserAccess granted = access.forUser(user.getName());
-        if (s == null || !granted.canSee(s.getId())) {
-            return error(HttpStatus.NOT_FOUND, "NOT_FOUND");
-        }
-        if (!granted.can(s.getId(), null, required)) {
-            return error(HttpStatus.FORBIDDEN, "FORBIDDEN_ACTION");
+        String denied = s == null ? "NOT_FOUND" : denial(granted, s.getId(), name, required);
+        if (denied != null) {
+            return error("NOT_FOUND".equals(denied) ? HttpStatus.NOT_FOUND : HttpStatus.FORBIDDEN, denied);
         }
         audit.record(user.getName(), s, name, action);
         AgentClient.Buffered r;
@@ -127,7 +131,14 @@ public class LogProxyController {
             return error(HttpStatus.BAD_GATEWAY, "AGENT_ERROR");
         }
         if (status >= 200 && status < 300) {
-            return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(r.body());
+            byte[] body = r.body();
+            if (name == null) {
+                body = visibleOnly(body, granted, s.getId());
+                if (body == null) {
+                    return error(HttpStatus.BAD_GATEWAY, "AGENT_ERROR");
+                }
+            }
+            return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(body);
         }
         if (passThrough(status)) {
             String ct = r.contentType() != null ? r.contentType() : MediaType.APPLICATION_JSON_VALUE;
@@ -147,11 +158,9 @@ public class LogProxyController {
         req.setAttribute(KIND_ATTR, kind);
         Server s = servers.findById(id).orElse(null);
         UserAccess granted = access.forUser(user.getName());
-        if (s == null || !granted.canSee(s.getId())) {
-            return failed(kind, req, HttpStatus.NOT_FOUND, "NOT_FOUND");
-        }
-        if (!granted.can(s.getId(), null, required)) {
-            return failed(kind, req, HttpStatus.FORBIDDEN, "FORBIDDEN_ACTION");
+        String denied = s == null ? "NOT_FOUND" : denial(granted, s.getId(), name, required);
+        if (denied != null) {
+            return failed(kind, req, "NOT_FOUND".equals(denied) ? HttpStatus.NOT_FOUND : HttpStatus.FORBIDDEN, denied);
         }
         audit.record(user.getName(), s, name, action);
         HttpResponse<InputStream> r;
@@ -165,16 +174,16 @@ public class LogProxyController {
         InputStream in = r.body();
         if (status >= 200 && status < 300) {
             req.setAttribute(UPSTREAM_ATTR, in);
-            OpenStreams.Upstream upstream = openStreams.register(in, user.getName(), s.getId(), required);
+            OpenStreams.Upstream upstream = openStreams.register(in, user.getName(), s.getId(), name, required);
             // Revalida depois de registrar: uma revogacao confirmada entre a checagem e o registro nao viu este stream.
             // O listener roda apos o commit, entao ou ele ve o registro ou esta leitura ve a revogacao.
             UserAccess current = access.forUser(user.getName());
-            if (!current.canSee(s.getId()) || !current.can(s.getId(), null, required)) {
+            String revoked = denial(current, s.getId(), name, required);
+            if (revoked != null) {
                 openStreams.unregister(in);
                 closeQuietly(in);
                 req.removeAttribute(UPSTREAM_ATTR);
-                return current.canSee(s.getId()) ? failed(kind, req, HttpStatus.FORBIDDEN, "FORBIDDEN_ACTION")
-                        : failed(kind, req, HttpStatus.NOT_FOUND, "NOT_FOUND");
+                return failed(kind, req, "NOT_FOUND".equals(revoked) ? HttpStatus.NOT_FOUND : HttpStatus.FORBIDDEN, revoked);
             }
             return ResponseEntity.status(status).headers(successHeaders(kind, r))
                     .body(copy(in, upstream, kind == Kind.DOWNLOAD, req, res, openStreams));
@@ -195,6 +204,40 @@ public class LogProxyController {
         }
         closeQuietly(in);
         return streamedError(req, HttpStatus.BAD_GATEWAY, agentErrorCode(status));
+    }
+
+    /**
+     * Codigo de recusa ou nulo se liberado. Sem arquivo (listagem) vale o servidor; com arquivo, o container
+     * nao liberado some (NOT_FOUND) e a acao nao liberada nele e FORBIDDEN_ACTION.
+     */
+    private static String denial(UserAccess granted, long serverId, String file, ServerAction required) {
+        if (file == null ? !granted.canSee(serverId) : !granted.canSee(serverId, file)) {
+            return "NOT_FOUND";
+        }
+        return granted.can(serverId, file, required) ? null : "FORBIDDEN_ACTION";
+    }
+
+    /** Remove da listagem do agente os arquivos que o usuario nao ve; nulo se o corpo nao for um array JSON. */
+    private byte[] visibleOnly(byte[] body, UserAccess granted, long serverId) {
+        if (granted.admin()) {
+            return body;
+        }
+        try {
+            JsonNode root = mapper.readTree(body);
+            if (root == null || !root.isArray()) {
+                return null;
+            }
+            ArrayNode kept = mapper.createArrayNode();
+            for (JsonNode item : root) {
+                JsonNode name = item.get("name");
+                if (name != null && name.isString() && granted.canSee(serverId, name.asString())) {
+                    kept.add(item);
+                }
+            }
+            return mapper.writeValueAsBytes(kept);
+        } catch (JacksonException e) {
+            return null;
+        }
     }
 
     private static ResponseEntity<StreamingResponseBody> failed(Kind kind, HttpServletRequest req, HttpStatus status,

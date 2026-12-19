@@ -109,8 +109,12 @@ class LogProxyRevocationTest {
     }
 
     private InputStream openStream(Session s, Server target) throws Exception {
+        return openStream(s, target, "catalina.out");
+    }
+
+    private InputStream openStream(Session s, Server target, String file) throws Exception {
         HttpResponse<InputStream> r = s.client().send(HttpRequest.newBuilder(
-                URI.create(url("/api/servers/" + target.getId() + "/files/catalina.out/stream")))
+                URI.create(url("/api/servers/" + target.getId() + "/files/" + file + "/stream")))
                 .timeout(Duration.ofSeconds(30)).GET().build(), HttpResponse.BodyHandlers.ofInputStream());
         assertThat(r.statusCode()).isEqualTo(200);
         assertThat(r.body().read()).isNotEqualTo(-1);
@@ -221,6 +225,33 @@ class LogProxyRevocationTest {
 
         InputStream in = resposta.get(10, TimeUnit.SECONDS).body();
         drain(in).get(5, TimeUnit.SECONDS); // TimeoutException se o stream ficar aberto
+    }
+
+    @Test
+    void revogacaoPorContainer() throws Exception {
+        groups.deleteAll();
+        fake.sse("/api/files/chatbot-api/stream", List.of("event: lines\ndata: [\"a\"]\n\n"));
+        fake.sse("/api/files/portal/stream", List.of("event: lines\ndata: [\"p\"]\n\n"));
+        Server docker = new Server("d", fake.baseUrl(), "9", cipher.encrypt("tok"));
+        docker.setType(br.isgh.logtomcat.server.ServerType.DOCKER);
+        docker = servers.save(docker);
+        AccessGroup g = Grants.grant(groups, "g", ServerAction.GRANTABLE, List.of(docker), List.of(joao));
+        groups.save(Grants.restrict(g, docker, "chatbot-api", "portal"));
+        Session sessao = login("joao");
+        CompletableFuture<Void> chatbot = drain(openStream(sessao, docker, "chatbot-api"));
+        InputStream portalIn = openStream(sessao, docker, "portal");
+        CompletableFuture<Void> portal = drain(portalIn);
+        Thread.sleep(200);
+        assertThat(chatbot).isNotDone();
+
+        admin(login("admin"), "PUT", "/api/groups/" + g.getId(), "{\"name\":\"g\",\"actions\":[\"SEARCH\",\"STREAM\",\"DOWNLOAD\"],"
+                + "\"serverIds\":[" + docker.getId() + "],\"serverFiles\":{\"" + docker.getId() + "\":[\"portal\"]},"
+                + "\"userIds\":[" + joao.getId() + "],\"profileIds\":[]}");
+
+        chatbot.get(5, TimeUnit.SECONDS); // TimeoutException se o stream do container revogado seguir aberto
+        Thread.sleep(300);
+        assertThat(portal).as("stream do container ainda liberado segue aberto").isNotDone();
+        portalIn.close();
     }
 
     @Test
