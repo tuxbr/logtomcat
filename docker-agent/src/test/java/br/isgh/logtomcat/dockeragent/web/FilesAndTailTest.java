@@ -100,7 +100,8 @@ class FilesAndTailTest {
 
     @Test
     void acaoDesconhecida404() throws Exception {
-        mvc.perform(auth(get("/api/files/chatbot-api/xyz"))).andExpect(status().isNotFound());
+        mvc.perform(auth(get("/api/files/chatbot-api/xyz"))).andExpect(status().isNotFound())
+                .andExpect(content().json("{\"error\":\"NOT_FOUND\"}"));
     }
 
     @Test
@@ -112,12 +113,35 @@ class FilesAndTailTest {
     }
 
     @Test
-    void linesInvalido400() throws Exception {
-        mvc.perform(auth(get("/api/files/chatbot-api/tail?lines=0")))
-                .andExpect(status().isBadRequest())
-                .andExpect(content().json("{\"error\":\"BAD_REQUEST\"}"));
+    void linesNaoNumerico400() throws Exception {
         mvc.perform(auth(get("/api/files/chatbot-api/tail?lines=abc")))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(content().json("{\"error\":\"BAD_REQUEST\",\"message\":\"Par\u00e2metro lines inv\u00e1lido\"}"));
+    }
+
+    @Test
+    void linesZeroENegativoViramUm() throws Exception {
+        mvc.perform(auth(get("/api/files/chatbot-api/tail?lines=0")))
+                .andExpect(status().isOk())
+                .andExpect(content().json("{\"lines\":[\"tres\"]}", true));
+        mvc.perform(auth(get("/api/files/chatbot-api/tail?lines=-5")))
+                .andExpect(status().isOk())
+                .andExpect(content().json("{\"lines\":[\"tres\"]}", true));
+    }
+
+    @Test
+    void rotaDesconhecida404Json() throws Exception {
+        mvc.perform(auth(get("/api/nope")))
+                .andExpect(status().isNotFound())
+                .andExpect(content().json("{\"error\":\"NOT_FOUND\"}"));
+    }
+
+    @Test
+    void erroInesperado500Json() throws Exception {
+        gateway.failLogs("c1", new IllegalStateException("boom"));
+        mvc.perform(auth(get("/api/files/chatbot-api/tail")))
+                .andExpect(status().isInternalServerError())
+                .andExpect(content().json("{\"error\":\"INTERNAL\"}"));
     }
 
     @Test

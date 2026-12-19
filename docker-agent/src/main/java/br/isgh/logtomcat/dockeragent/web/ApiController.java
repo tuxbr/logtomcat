@@ -52,19 +52,16 @@ public class ApiController {
         return Map.of("lines", logs.tail(name, intParam(lines, DEFAULT_LINES)));
     }
 
-    /** Inteiro positivo; acima de maxLines e limitado, zero, negativo ou lixo e 400. */
+    /** Como o agente Tomcat: vazio usa o padrao, lixo e 400, numeros sao limitados a [1, maxLines]. */
     private int intParam(String value, int def) {
         long n = def;
         if (value != null && !value.isEmpty()) {
             try {
                 n = Long.parseLong(value.trim());
             } catch (NumberFormatException e) {
-                throw new AgentError(400, "BAD_REQUEST");
-            }
-            if (n < 1) {
-                throw new AgentError(400, "BAD_REQUEST");
+                throw new AgentError(400, "BAD_REQUEST", "Par\u00e2metro lines inv\u00e1lido");
             }
         }
-        return (int) Math.min(n, props.maxLines());
+        return (int) Math.max(1, Math.min(n, props.maxLines()));
     }
 }
