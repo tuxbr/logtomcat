@@ -4,3 +4,6 @@ dist/
 *.db
 .angular/
 data/
+.node-install/
+docker/extra-certs/*
+!docker/extra-certs/.gitkeep

@@ -1,0 +1,36 @@
+# Exemplo. Gere a chave com: openssl rand -base64 32
+services:
+  logtomcat:
+    build: .
+    image: logtomcat:latest
+    ports:
+      - "8080:8080"
+    environment:
+      LOGTOMCAT_SECRET_KEY: ${LOGTOMCAT_SECRET_KEY:?defina LOGTOMCAT_SECRET_KEY (openssl rand -base64 32)}
+      LOGTOMCAT_ADMIN_USER: ${LOGTOMCAT_ADMIN_USER:-admin}
+      LOGTOMCAT_ADMIN_PASSWORD: ${LOGTOMCAT_ADMIN_PASSWORD:?defina LOGTOMCAT_ADMIN_PASSWORD}
+      # Para usar PostgreSQL, descomente estas linhas e o servico "db" abaixo:
+      # SPRING_PROFILES_ACTIVE: postgres
+      # DB_URL: jdbc:postgresql://db:5432/logtomcat
+      # DB_USER: logtomcat
+      # DB_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD}
+    volumes:
+      - logtomcat-data:/app/data
+    # Streams SSE abertos seguram o desligamento ate 10 s (timeout-per-shutdown-phase);
+    # 20 s evita o SIGKILL do Docker antes do fim do encerramento gracioso.
+    stop_grace_period: 20s
+    restart: unless-stopped
+    # depends_on: [db]
+
+  # db:
+  #   image: postgres:17
+  #   environment:
+  #     POSTGRES_DB: logtomcat
+  #     POSTGRES_USER: logtomcat
+  #     POSTGRES_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD}
+  #   volumes:
+  #     - pgdata:/var/lib/postgresql/data
+
+volumes:
+  logtomcat-data:
+  # pgdata:

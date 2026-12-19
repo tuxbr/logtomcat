@@ -1,0 +1,13 @@
+.git
+.superpowers
+.claude
+docs
+**/node_modules
+**/dist
+**/.angular
+**/.node-install
+**/target
+**/data
+*.db
+agent
+frontend/README.md
