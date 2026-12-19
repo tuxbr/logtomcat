@@ -33,6 +33,8 @@ export function adminErrorMessage(err: unknown): string {
       return 'Um dos perfis não existe mais. Recarregue a página.';
     case 'UNKNOWN_GROUP':
       return 'Um dos grupos não existe mais. Recarregue a página.';
+    case 'INVALID_SERVER_FILES':
+      return 'Escolha de containers inválida: só servidores Docker do grupo aceitam containers.';
     case 'VALIDATION':
       return 'Verifique os campos obrigatórios.';
   }

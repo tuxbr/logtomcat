@@ -7,7 +7,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { ApiService } from '../core/api.service';
 import { CONFIRM } from '../core/dialogs';
-import { AccessGroup, ServerInput, ServerSummary, ServerType } from '../core/models';
+import { AccessGroup, ServerGroupRef, ServerInput, ServerSummary, ServerType } from '../core/models';
 import { adminErrorMessage } from './admin-errors';
 
 @Component({
@@ -112,7 +112,11 @@ import { adminErrorMessage } from './admin-errors';
       </ng-container>
       <ng-container matColumnDef="groups">
         <th mat-header-cell *matHeaderCellDef>Grupos</th>
-        <td mat-cell *matCellDef="let s">{{ s.groups?.length ?? 0 }}</td>
+        <td mat-cell *matCellDef="let s">{{ s.groups?.length ?? 0 }}
+          @for (g of partialGroups(s); track g.id) {
+            <div class="parcial">{{ g.name }} (alguns containers)</div>
+          }
+        </td>
       </ng-container>
       <ng-container matColumnDef="test">
         <th mat-header-cell *matHeaderCellDef>Conexão</th>
@@ -141,6 +145,7 @@ import { adminErrorMessage } from './admin-errors';
     .msg { background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); padding: 6px 10px; border-radius: 4px; }
     .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: #9e9e9e; }
     .dot.online { background: #2e7d32; }
+    .parcial { font-size: 12px; color: var(--mat-sys-on-surface-variant); }
     .actions { white-space: nowrap; text-align: right; }
   `,
 })
@@ -192,6 +197,10 @@ export class ServersComponent {
   protected startEdit(s: ServerSummary): void {
     this.fill(s.id, s.name, s.baseUrl, s.type, s.tomcatVersion ?? '');
     this.groupIds.set((s.groups ?? []).map((g) => g.id));
+  }
+
+  protected partialGroups(s: ServerSummary): ServerGroupRef[] {
+    return (s.groups ?? []).filter((g) => g.partial);
   }
 
   protected setType(t: ServerType): void {

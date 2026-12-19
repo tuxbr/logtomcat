@@ -4,8 +4,8 @@ import br.isgh.logtomcat.audit.AdminAuditService;
 import br.isgh.logtomcat.group.AccessGroup;
 import br.isgh.logtomcat.group.AccessGroupRepository;
 import br.isgh.logtomcat.group.GroupAccessChangedEvent;
-import br.isgh.logtomcat.group.GroupController.Ref;
 import br.isgh.logtomcat.group.GroupException;
+import br.isgh.logtomcat.server.ServerController.GroupRef;
 import br.isgh.logtomcat.profile.Profile;
 import br.isgh.logtomcat.user.AppUser;
 import br.isgh.logtomcat.user.UserRepository;
@@ -68,17 +68,18 @@ public class ServerAccessAdminService {
         }
     }
 
-    /** Grupos de cada servidor, por nome. */
+    /** Grupos de cada servidor, por nome; {@code partial} quando o grupo libera so alguns containers. */
     @Transactional(readOnly = true)
-    public Map<Long, List<Ref>> groupsOf(Collection<Long> serverIds) {
-        Map<Long, List<Ref>> out = new HashMap<>();
+    public Map<Long, List<GroupRef>> groupsOf(Collection<Long> serverIds) {
+        Map<Long, List<GroupRef>> out = new HashMap<>();
         for (Long id : serverIds) {
             out.put(id, new ArrayList<>());
         }
         for (AccessGroup g : groups.findAllByOrderByNameAsc()) {
             for (Server s : g.getServers()) {
                 if (out.containsKey(s.getId())) {
-                    out.get(s.getId()).add(new Ref(g.getId(), g.getName()));
+                    boolean partial = g.getServerFiles().stream().anyMatch(f -> f.serverId().equals(s.getId()));
+                    out.get(s.getId()).add(new GroupRef(g.getId(), g.getName(), partial));
                 }
             }
         }

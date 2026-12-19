@@ -62,6 +62,43 @@ import { adminErrorMessage } from './admin-errors';
               }
             </mat-select>
           </mat-form-field>
+          @for (s of dockerSelected(); track s.id) {
+            <section class="containers" [attr.aria-label]="'Containers de ' + s.name">
+              <div class="containers-head">
+                <strong>{{ s.name }}</strong>
+                <mat-form-field appearance="outline" class="small">
+                  <mat-label>Containers</mat-label>
+                  <mat-select [value]="modeOf(s.id)" (selectionChange)="setMode(s.id, $event.value)">
+                    <mat-option value="ALL">Todos os containers</mat-option>
+                    <mat-option value="CHOOSE">Escolher</mat-option>
+                  </mat-select>
+                </mat-form-field>
+              </div>
+              @if (modeOf(s.id) === 'CHOOSE') {
+                @if (fileErrors()[s.id]) {
+                  <p class="aviso" role="status">Agente fora do ar: não foi possível listar os containers. Digite o nome para adicionar.</p>
+                }
+                <div class="acoes">
+                  @for (f of optionsOf(s.id); track f.name) {
+                    <mat-checkbox [checked]="f.chosen" (change)="toggleFile(s.id, f.name, $event.checked)">
+                      {{ f.name }}@if (f.missing) { <em> (não encontrado no agente)</em> }
+                    </mat-checkbox>
+                  }
+                </div>
+                <div class="adicionar">
+                  <mat-form-field appearance="outline" class="small">
+                    <mat-label>Nome do container</mat-label>
+                    <input matInput #novo [attr.aria-label]="'Nome do container de ' + s.name"
+                      (keydown.enter)="addFile(s.id, novo.value); novo.value = ''; $event.preventDefault()" />
+                  </mat-form-field>
+                  <button mat-button type="button" (click)="addFile(s.id, novo.value); novo.value = ''">Adicionar</button>
+                </div>
+                @if (chosenCount(s.id) === 0) {
+                  <p class="aviso">Escolha ao menos um container, ou volte para "Todos os containers".</p>
+                }
+              }
+            </section>
+          }
           <mat-form-field appearance="outline" class="wide">
             <mat-label>Usuários</mat-label>
             <mat-select multiple [value]="userIds()" (selectionChange)="userIds.set($event.value)">
@@ -136,6 +173,11 @@ import { adminErrorMessage } from './admin-errors';
     mat-card-content { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; }
     .wide { width: 360px; }
     .acoes { display: flex; flex-wrap: wrap; align-items: center; width: 100%; }
+    .containers { width: 100%; border-left: 3px solid var(--mat-sys-outline-variant); padding-left: 12px; }
+    .containers-head { display: flex; align-items: center; gap: 12px; }
+    .small { width: 220px; }
+    .adicionar { display: flex; align-items: center; gap: 8px; }
+    .aviso { margin: 0 0 8px; color: var(--mat-sys-on-surface-variant); }
     .dica { width: 100%; margin: 0; color: var(--mat-sys-on-surface-variant); }
     .msg { background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); padding: 6px 10px; border-radius: 4px; }
     .buttons { white-space: nowrap; text-align: right; }
@@ -163,8 +205,23 @@ export class GroupsComponent {
   protected readonly userIds = signal<number[]>([]);
   protected readonly profileIds = signal<number[]>([]);
   protected readonly saving = signal(false);
+  /** Por servidor Docker: null = todos os containers; lista = só esses. Servidor ausente = todos. */
+  protected readonly serverFiles = signal<Record<number, string[] | null>>({});
+  /** Containers que o agente listou, por servidor. */
+  protected readonly listed = signal<Record<number, string[]>>({});
+  /** Servidores cuja listagem falhou (agente fora do ar). */
+  protected readonly fileErrors = signal<Record<number, boolean>>({});
 
-  protected readonly canSave = computed(() => !this.saving() && this.name().trim() !== '');
+  protected readonly dockerSelected = computed(() =>
+    this.allServers().filter((s) => s.type === 'DOCKER' && this.serverIds().includes(s.id)),
+  );
+  protected readonly canSave = computed(
+    () =>
+      !this.saving() &&
+      this.name().trim() !== '' &&
+      // Escolher sem nenhum container viraria "todos" no backend: não deixa salvar.
+      this.dockerSelected().every((s) => this.serverFiles()[s.id] == null || this.serverFiles()[s.id]!.length > 0),
+  );
   protected readonly allProfiles = signal<Profile[]>([]);
   /** O perfil de sistema (Administrador) não é atribuível a grupos. */
   protected readonly selectableProfiles = computed(() => this.allProfiles().filter((p) => !p.system));
@@ -204,7 +261,7 @@ export class GroupsComponent {
   }
 
   protected startNew(): void {
-    this.fill(null, '', '', [], [], [], []);
+    this.fill(null, '', '', [], [], [], [], {});
   }
 
   protected startEdit(g: AccessGroup): void {
@@ -216,7 +273,55 @@ export class GroupsComponent {
       g.servers.map((s) => s.id),
       g.users.map((u) => u.id),
       g.profiles.map((p) => p.id),
+      g.serverFiles ?? {},
     );
+    for (const id of Object.keys(g.serverFiles ?? {})) this.loadFiles(Number(id));
+  }
+
+  protected modeOf(serverId: number): 'ALL' | 'CHOOSE' {
+    return this.serverFiles()[serverId] == null ? 'ALL' : 'CHOOSE';
+  }
+
+  protected setMode(serverId: number, mode: 'ALL' | 'CHOOSE'): void {
+    if (mode === 'ALL') {
+      this.serverFiles.update((m) => ({ ...m, [serverId]: null }));
+      return;
+    }
+    this.serverFiles.update((m) => ({ ...m, [serverId]: m[serverId] ?? [] }));
+    this.loadFiles(serverId);
+  }
+
+  protected chosenCount(serverId: number): number {
+    return this.serverFiles()[serverId]?.length ?? 0;
+  }
+
+  /** Containers do agente mais os gravados; os gravados que o agente não listou ficam marcados como ausentes. */
+  protected optionsOf(serverId: number): { name: string; chosen: boolean; missing: boolean }[] {
+    const chosen = this.serverFiles()[serverId] ?? [];
+    const listed = this.listed()[serverId] ?? [];
+    const known = this.fileErrors()[serverId] === false || serverId in this.listed();
+    const names = [...listed, ...chosen.filter((c) => !listed.includes(c))];
+    return names.map((name) => ({
+      name,
+      chosen: chosen.includes(name),
+      missing: known && !listed.includes(name),
+    }));
+  }
+
+  protected toggleFile(serverId: number, name: string, on: boolean): void {
+    this.serverFiles.update((m) => {
+      const cur = (m[serverId] ?? []).filter((n) => n !== name);
+      return { ...m, [serverId]: on ? [...cur, name] : cur };
+    });
+  }
+
+  protected addFile(serverId: number, raw: string): void {
+    const name = raw.trim();
+    if (!name) return;
+    this.serverFiles.update((m) => {
+      const cur = m[serverId] ?? [];
+      return { ...m, [serverId]: cur.includes(name) ? cur : [...cur, name] };
+    });
   }
 
   protected cancel(): void {
@@ -232,6 +337,7 @@ export class GroupsComponent {
       serverIds: this.serverIds(),
       userIds: this.userIds(),
       profileIds: this.profileIds(),
+      serverFiles: this.serverFilesBody(),
     };
     const desc = this.description().trim();
     if (desc) body.description = desc;
@@ -278,6 +384,7 @@ export class GroupsComponent {
     serverIds: number[],
     userIds: number[],
     profileIds: number[],
+    serverFiles: Record<number, string[]>,
   ): void {
     this.editingId.set(id);
     this.name.set(name);
@@ -286,8 +393,32 @@ export class GroupsComponent {
     this.serverIds.set(serverIds);
     this.userIds.set(userIds);
     this.profileIds.set(profileIds);
+    this.serverFiles.set({ ...serverFiles });
+    this.listed.set({});
+    this.fileErrors.set({});
     this.message.set(null);
     this.editing.set(true);
+  }
+
+  /** Só servidores selecionados e não Tomcat, com lista não vazia. Sempre enviado, senão o PUT apaga as restrições. */
+  private serverFilesBody(): Record<number, string[]> {
+    const out: Record<number, string[]> = {};
+    for (const id of this.serverIds()) {
+      const files = this.serverFiles()[id];
+      const server = this.allServers().find((s) => s.id === id);
+      if (files && files.length > 0 && server?.type !== 'TOMCAT') out[id] = [...files];
+    }
+    return out;
+  }
+
+  private loadFiles(serverId: number): void {
+    this.api.listFiles(serverId).subscribe({
+      next: (l) => {
+        this.listed.update((m) => ({ ...m, [serverId]: l.map((f) => f.name) }));
+        this.fileErrors.update((m) => ({ ...m, [serverId]: false }));
+      },
+      error: () => this.fileErrors.update((m) => ({ ...m, [serverId]: true })),
+    });
   }
 
   private load(): void {

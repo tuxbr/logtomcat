@@ -43,6 +43,18 @@ describe('ServersComponent', () => {
 
   afterEach(() => http.verify());
 
+  it('marca grupo que restringe containers do servidor', async () => {
+    const { fixture, el } = await setup();
+    const c = fixture.componentInstance as C;
+    c['servers'].set([
+      { ...LIST[1], groups: [{ id: 1, name: 'Infra', partial: true }, { id: 2, name: 'Livre', partial: false }] },
+    ]);
+    await fixture.whenStable();
+    const text = el.querySelector('tr.mat-mdc-row')!.textContent ?? '';
+    expect(text).toContain('Infra (alguns containers)');
+    expect(text).not.toContain('Livre (alguns containers)');
+  });
+
   it('lista servidores com status', async () => {
     const { el } = await setup();
     const rows = el.querySelectorAll('tr.mat-mdc-row');

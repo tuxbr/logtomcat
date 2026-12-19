@@ -395,6 +395,17 @@ class ServerControllerTest {
     }
 
     @Test
+    void adminVeSeGrupoRestringeContainers() throws Exception {
+        Server s = save("a", CLOSED);
+        var restrito = Grants.grant(groups, "restrito", Set.of(ServerAction.SEARCH), List.of(s), List.of());
+        groups.save(Grants.restrict(restrito, s, "web"));
+        Grants.grant(groups, "livre", Set.of(ServerAction.SEARCH), List.of(s), List.of());
+        mvc.perform(get("/api/servers").session(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].groups[?(@.name=='restrito')].partial").value(true))
+                .andExpect(jsonPath("$[0].groups[?(@.name=='livre')].partial").value(false));
+    }
+
+    @Test
     void leitorNaoVeGrupos() throws Exception {
         Server s = save("a", CLOSED);
         Grants.grant(groups, "g", Set.of(ServerAction.SEARCH), List.of(s), List.of(leitorUser));

@@ -3,7 +3,6 @@ package br.isgh.logtomcat.server;
 import br.isgh.logtomcat.agent.AgentClient;
 import br.isgh.logtomcat.agent.AgentUnavailableException;
 import br.isgh.logtomcat.agent.TokenDecryptException;
-import br.isgh.logtomcat.group.GroupController.Ref;
 import br.isgh.logtomcat.group.GroupException;
 import br.isgh.logtomcat.group.ServerAccessService;
 import br.isgh.logtomcat.group.ServerAction;
@@ -30,11 +29,13 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/servers")
 public class ServerController {
+    /** Grupo de um servidor; {@code partial} = o grupo so libera alguns containers dele. */
+    public record GroupRef(Long id, String name, boolean partial) {}
     /** {@code groups} so vai para o admin; para o leitor fica nulo e some do JSON. */
     public record ServerView(Long id, String name, String baseUrl, String tomcatVersion, ServerType type,
                              String status,
                              List<String> actions,
-                             @JsonInclude(JsonInclude.Include.NON_NULL) List<Ref> groups) {}
+                             @JsonInclude(JsonInclude.Include.NON_NULL) List<GroupRef> groups) {}
     public record CreateRequest(@NotBlank @Size(max = 100) String name, @NotBlank @Size(max = 500) String baseUrl,
                                 @Size(max = 20) String tomcatVersion, ServerType type,
                                 @NotBlank String token,
@@ -74,7 +75,7 @@ public class ServerController {
         UserAccess userAccess = access.forUser(user.getName());
         List<Server> visible = servers.findAll().stream().filter(s -> userAccess.canSee(s.getId())).toList();
         Map<Long, String> statuses = statusService.statuses(visible);
-        Map<Long, List<Ref>> details = userAccess.admin()
+        Map<Long, List<GroupRef>> details = userAccess.admin()
                 ? accessAdmin.groupsOf(visible.stream().map(Server::getId).toList()) : Map.of();
         return visible.stream().map(s -> view(s, statuses.get(s.getId()), userAccess.on(s.getId()),
                 details.get(s.getId()))).toList();
@@ -192,7 +193,7 @@ public class ServerController {
         return ResponseEntity.ok(out);
     }
 
-    private record Saved(Server server, List<Ref> groups) {}
+    private record Saved(Server server, List<GroupRef> groups) {}
 
     @ExceptionHandler(GroupException.class)
     ResponseEntity<?> onRule(GroupException e) {
@@ -200,7 +201,7 @@ public class ServerController {
     }
 
     private static ServerView view(Server s, String status, Collection<ServerAction> allowed,
-                                   List<Ref> groups) {
+                                   List<GroupRef> groups) {
         List<String> actions = java.util.Arrays.stream(ServerAction.values())
                 .filter(allowed::contains).map(Enum::name).toList();
         return new ServerView(s.getId(), s.getName(), s.getBaseUrl(), s.getTomcatVersion(), s.getType(), status,

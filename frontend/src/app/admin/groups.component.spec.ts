@@ -31,6 +31,20 @@ const GROUPS: AccessGroup[] = [
 const SERVERS: ServerSummary[] = [
   { id: 1, name: 'srv-app01', baseUrl: 'http://a', type: 'TOMCAT', status: 'ONLINE', actions: ['VIEW', 'SEARCH', 'STREAM', 'DOWNLOAD'] },
   { id: 2, name: 'srv-app02', baseUrl: 'http://b', type: 'TOMCAT', status: 'ONLINE', actions: ['VIEW', 'SEARCH', 'STREAM', 'DOWNLOAD'] },
+  { id: 3, name: 'docker01', baseUrl: 'http://d', type: 'DOCKER', status: 'ONLINE', actions: ['VIEW', 'SEARCH', 'STREAM', 'DOWNLOAD'] },
+];
+
+const RESTRICTED: AccessGroup = {
+  ...GROUPS[0],
+  id: 8,
+  name: 'Restrito',
+  servers: [{ id: 1, name: 'srv-app01' }, { id: 3, name: 'docker01' }],
+  serverFiles: { 3: ['web', 'velho'] },
+};
+
+const FILES = [
+  { name: 'web', size: 0, lastModified: 0 },
+  { name: 'db', size: 0, lastModified: 0 },
 ];
 
 const USERS: AppUserRow[] = [
@@ -101,7 +115,7 @@ describe('GroupsComponent', () => {
     c['profileIds'].set([3]);
     c['save']();
     const req = http.expectOne('/api/groups');
-    expect(req.request.body).toEqual({ name: 'Dev', actions: [], serverIds: [], userIds: [], profileIds: [3] });
+    expect(req.request.body).toEqual({ name: 'Dev', actions: [], serverIds: [], userIds: [], profileIds: [3], serverFiles: {} });
     req.flush(GROUPS[0], { status: 201, statusText: 'Created' });
     http.expectOne('/api/groups').flush(GROUPS);
     await fixture.whenStable();
@@ -123,7 +137,7 @@ describe('GroupsComponent', () => {
     c['save']();
     const req = http.expectOne('/api/groups');
     expect(req.request.method).toBe('POST');
-    expect(req.request.body).toEqual({ name: 'Infra', actions: ['SEARCH'], serverIds: [1], userIds: [2], profileIds: [] });
+    expect(req.request.body).toEqual({ name: 'Infra', actions: ['SEARCH'], serverIds: [1], userIds: [2], profileIds: [], serverFiles: {} });
     req.flush(GROUPS[0], { status: 201, statusText: 'Created' });
     http.expectOne('/api/groups').flush(GROUPS);
     await fixture.whenStable();
@@ -159,9 +173,134 @@ describe('GroupsComponent', () => {
     expect(req.request.method).toBe('PUT');
     expect(req.request.body.description).toBe('Time de infraestrutura');
     expect(req.request.body.profileIds).toEqual([5]);
+    expect(req.request.body.serverFiles).toEqual({});
     req.flush(GROUPS[0]);
     http.expectOne('/api/groups').flush(GROUPS);
     await fixture.whenStable();
+  });
+
+  it('servidor Docker selecionado oferece Todos/Escolher; Tomcat não', async () => {
+    const { fixture, c, el } = await setup();
+    c['startNew']();
+    c['serverIds'].set([1]);
+    await fixture.whenStable();
+    expect(el.textContent).not.toContain('Todos os containers');
+    c['serverIds'].set([1, 3]);
+    await fixture.whenStable();
+    expect(el.textContent).toContain('docker01');
+    expect(el.textContent).toContain('Todos os containers');
+  });
+
+  it('escolher chama listFiles e salvar envia os escolhidos', async () => {
+    const { fixture, c, el } = await setup();
+    c['startNew']();
+    c['name'].set('G');
+    c['serverIds'].set([3]);
+    c['setMode'](3, 'CHOOSE');
+    http.expectOne('/api/servers/3/files').flush(FILES);
+    await fixture.whenStable();
+    expect(el.textContent).toContain('web');
+    expect(el.textContent).toContain('db');
+    c['toggleFile'](3, 'web', true);
+    c['save']();
+    const req = http.expectOne('/api/groups');
+    expect(req.request.body.serverFiles).toEqual({ 3: ['web'] });
+    req.flush(GROUPS[0], { status: 201, statusText: 'Created' });
+    http.expectOne('/api/groups').flush(GROUPS);
+    await fixture.whenStable();
+  });
+
+  it('Todos não envia a chave; Escolher sem nenhum container não deixa salvar', async () => {
+    const { fixture, c } = await setup();
+    c['startNew']();
+    c['name'].set('G');
+    c['serverIds'].set([3]);
+    c['setMode'](3, 'CHOOSE');
+    http.expectOne('/api/servers/3/files').flush(FILES);
+    await fixture.whenStable();
+    expect(c['canSave']()).toBe(false);
+    c['setMode'](3, 'ALL');
+    expect(c['canSave']()).toBe(true);
+    c['save']();
+    const req = http.expectOne('/api/groups');
+    expect(req.request.body.serverFiles).toEqual({});
+    req.flush(GROUPS[0], { status: 201, statusText: 'Created' });
+    http.expectOne('/api/groups').flush(GROUPS);
+    await fixture.whenStable();
+  });
+
+  it('editar grupo restrito carrega o modo Escolher e remarca nomes', async () => {
+    const { fixture, c, el } = await setup();
+    c['startEdit'](RESTRICTED);
+    http.expectOne('/api/servers/3/files').flush(FILES);
+    await fixture.whenStable();
+    expect(c['serverFiles']()).toEqual({ 3: ['web', 'velho'] });
+    const boxes = Array.from(el.querySelectorAll('mat-checkbox')).map((b) => b.textContent?.trim() ?? '');
+    expect(boxes.some((t) => t.startsWith('web'))).toBe(true);
+    expect(boxes.find((t) => t.startsWith('velho'))).toContain('não encontrado no agente');
+  });
+
+  it('salvar sem mexer nos containers reenvia o mesmo serverFiles', async () => {
+    const { fixture, c } = await setup();
+    c['startEdit'](RESTRICTED);
+    http.expectOne('/api/servers/3/files').flush(FILES);
+    c['save']();
+    const req = http.expectOne('/api/groups/8');
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body.serverFiles).toEqual({ 3: ['web', 'velho'] });
+    req.flush(RESTRICTED);
+    http.expectOne('/api/groups').flush(GROUPS);
+    await fixture.whenStable();
+  });
+
+  it('salvar reenvia serverFiles mesmo se a listagem do agente falhou', async () => {
+    const { fixture, c } = await setup();
+    c['startEdit'](RESTRICTED);
+    http.expectOne('/api/servers/3/files').flush({}, { status: 502, statusText: 'Bad Gateway' });
+    c['save']();
+    const req = http.expectOne('/api/groups/8');
+    expect(req.request.body.serverFiles).toEqual({ 3: ['web', 'velho'] });
+    req.flush(RESTRICTED);
+    http.expectOne('/api/groups').flush(GROUPS);
+    await fixture.whenStable();
+  });
+
+  it('tirar o servidor do grupo descarta a restrição; Tomcat nunca tem entrada', async () => {
+    const { fixture, c } = await setup();
+    c['startEdit'](RESTRICTED);
+    http.expectOne('/api/servers/3/files').flush(FILES);
+    c['serverFiles'].update((m: Record<number, string[] | null>) => ({ ...m, 1: ['x'] }));
+    c['serverIds'].set([1]);
+    c['save']();
+    const req = http.expectOne('/api/groups/8');
+    expect(req.request.body.serverFiles).toEqual({});
+    req.flush(RESTRICTED);
+    http.expectOne('/api/groups').flush(GROUPS);
+    await fixture.whenStable();
+  });
+
+  it('listFiles com erro avisa, mantém gravados e permite digitar nome', async () => {
+    const { fixture, c, el } = await setup();
+    c['startEdit'](RESTRICTED);
+    http.expectOne('/api/servers/3/files').flush({}, { status: 502, statusText: 'Bad Gateway' });
+    await fixture.whenStable();
+    expect(el.textContent).toContain('Agente fora do ar');
+    expect(c['serverFiles']()[3]).toEqual(['web', 'velho']);
+    expect(el.querySelector('input[aria-label="Nome do container de docker01"]')).not.toBeNull();
+    c['addFile'](3, ' novo ');
+    expect(c['serverFiles']()[3]).toEqual(['web', 'velho', 'novo']);
+    c['toggleFile'](3, 'velho', false);
+    expect(c['serverFiles']()[3]).toEqual(['web', 'novo']);
+  });
+
+  it('mostra erro INVALID_SERVER_FILES', async () => {
+    const { fixture, c, el } = await setup();
+    c['startNew']();
+    c['name'].set('G');
+    c['save']();
+    http.expectOne('/api/groups').flush({ error: 'INVALID_SERVER_FILES' }, { status: 400, statusText: 'Bad Request' });
+    await fixture.whenStable();
+    expect(el.textContent).toContain('containers');
   });
 
   it('desativar pede confirmação e chama PUT active=false', async () => {

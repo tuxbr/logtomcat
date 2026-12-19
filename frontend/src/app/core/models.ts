@@ -31,7 +31,12 @@ export interface ServerSummary {
   status: 'ONLINE' | 'OFFLINE';
   actions: ServerAction[];
   /** Só para administradores. */
-  groups?: Ref[];
+  groups?: ServerGroupRef[];
+}
+
+/** Grupo de um servidor; `partial` = o grupo só libera alguns containers dele. */
+export interface ServerGroupRef extends Ref {
+  partial?: boolean;
 }
 
 export interface ServerInput {
@@ -147,6 +152,8 @@ export interface AccessGroup {
   users: Ref[];
   profiles: Ref[];
   active: boolean;
+  /** Só servidores restritos a alguns containers; ausente = todos. */
+  serverFiles?: Record<number, string[]>;
 }
 
 export interface GroupInput {
@@ -156,6 +163,8 @@ export interface GroupInput {
   serverIds: number[];
   userIds: number[];
   profileIds: number[];
+  /** Sempre enviado: o que faltar aqui vira "todos os containers". */
+  serverFiles: Record<number, string[]>;
 }
 
 export interface Profile {
