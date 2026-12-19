@@ -23,6 +23,13 @@ export class AuthService {
     );
   }
 
+  /** Troca a própria senha; no sucesso, a marca de troca obrigatória deixa de valer. */
+  changePassword(currentPassword: string, newPassword: string): Observable<void> {
+    return this.http.post<void>('/api/auth/password', { currentPassword, newPassword }).pipe(
+      tap(() => this.user.update((u) => u && { ...u, mustChangePassword: false })),
+    );
+  }
+
   /** Carrega o usuário da sessão atual. Também faz o backend emitir o cookie XSRF-TOKEN. */
   async loadMe(): Promise<void> {
     try {

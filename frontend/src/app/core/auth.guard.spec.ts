@@ -4,7 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRouteSnapshot, Router, RouterStateSnapshot, UrlTree, provideRouter } from '@angular/router';
 import { AuthService } from './auth.service';
-import { adminGuard, authGuard } from './auth.guard';
+import { adminGuard, authGuard, passwordChangeGuard } from './auth.guard';
 
 describe('guards', () => {
   let auth: AuthService;
@@ -29,19 +29,39 @@ describe('guards', () => {
   });
 
   it('authGuard libera usuário logado', () => {
-    auth.user.set({ username: 'ana', role: 'LEITOR', profiles: [] });
+    auth.user.set({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false });
     expect(run(authGuard)).toBe(true);
   });
 
+  it('authGuard manda marcado para /trocar-senha', () => {
+    auth.user.set({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: true });
+    const result = run(authGuard);
+    expect(result instanceof UrlTree).toBe(true);
+    expect(router.serializeUrl(result as UrlTree)).toBe('/trocar-senha');
+  });
+
+  it('passwordChangeGuard manda quem não está logado para /login', () => {
+    const result = run(passwordChangeGuard);
+    expect(result instanceof UrlTree).toBe(true);
+    expect(router.serializeUrl(result as UrlTree)).toBe('/login');
+  });
+
+  it('passwordChangeGuard libera logado, marcado ou não', () => {
+    auth.user.set({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false });
+    expect(run(passwordChangeGuard)).toBe(true);
+    auth.user.set({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: true });
+    expect(run(passwordChangeGuard)).toBe(true);
+  });
+
   it('adminGuard bloqueia LEITOR', () => {
-    auth.user.set({ username: 'ana', role: 'LEITOR', profiles: [] });
+    auth.user.set({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false });
     const result = run(adminGuard);
     expect(result instanceof UrlTree).toBe(true);
     expect(router.serializeUrl(result as UrlTree)).toBe('/');
   });
 
   it('adminGuard libera ADMIN', () => {
-    auth.user.set({ username: 'root', role: 'ADMIN', profiles: [] });
+    auth.user.set({ username: 'root', role: 'ADMIN', profiles: [], mustChangePassword: false });
     expect(run(adminGuard)).toBe(true);
   });
 });

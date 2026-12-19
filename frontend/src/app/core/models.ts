@@ -4,6 +4,8 @@ export interface User {
   username: string;
   role: Role;
   profiles: string[];
+  /** Marcado pelo administrador: até trocar a senha, só a tela de troca fica disponível. */
+  mustChangePassword: boolean;
 }
 
 export type ServerAction = 'VIEW' | 'SEARCH' | 'STREAM' | 'DOWNLOAD';

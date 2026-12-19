@@ -26,7 +26,7 @@ describe('authInterceptor', () => {
     ctrl = TestBed.inject(HttpTestingController);
     auth = TestBed.inject(AuthService);
     router = TestBed.inject(Router);
-    auth.user.set({ username: 'ana', role: 'LEITOR', profiles: [] });
+    auth.user.set({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false });
   });
 
   afterEach(() => ctrl.verify());
@@ -47,6 +47,26 @@ describe('authInterceptor', () => {
     ctrl.expectOne('/api/auth/login').flush(null, { status: 401, statusText: 'Unauthorized' });
     await call;
     expect(auth.user()).not.toBeNull();
+    expect(nav).not.toHaveBeenCalled();
+  });
+
+  it('403 PASSWORD_CHANGE_REQUIRED marca o usuário e vai para /trocar-senha', async () => {
+    const nav = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    const call = firstValueFrom(http.get('/api/servers')).catch((e) => e);
+    ctrl.expectOne('/api/servers').flush({ error: 'PASSWORD_CHANGE_REQUIRED' }, { status: 403, statusText: 'Forbidden' });
+    const err = await call;
+    expect(err.status).toBe(403);
+    expect(auth.user()?.mustChangePassword).toBe(true);
+    expect(nav).toHaveBeenCalledWith('/trocar-senha');
+  });
+
+  it('403 comum não redireciona', async () => {
+    const nav = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    const call = firstValueFrom(http.get('/api/users')).catch((e) => e);
+    ctrl.expectOne('/api/users').flush({ error: 'FORBIDDEN' }, { status: 403, statusText: 'Forbidden' });
+    const err = await call;
+    expect(err.status).toBe(403);
+    expect(auth.user()?.mustChangePassword).toBe(false);
     expect(nav).not.toHaveBeenCalled();
   });
 

@@ -2,7 +2,15 @@ import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { AuthService } from './auth.service';
 
-export const authGuard: CanActivateFn = () =>
+/** Exige sessão; quem precisa trocar a senha vai para a tela de troca. */
+export const authGuard: CanActivateFn = () => {
+  const user = inject(AuthService).user();
+  if (!user) return inject(Router).parseUrl('/login');
+  return user.mustChangePassword ? inject(Router).parseUrl('/trocar-senha') : true;
+};
+
+/** Tela de troca de senha: qualquer usuário logado (troca obrigatória ou voluntária). */
+export const passwordChangeGuard: CanActivateFn = () =>
   inject(AuthService).user() ? true : inject(Router).parseUrl('/login');
 
 export const adminGuard: CanActivateFn = () =>
