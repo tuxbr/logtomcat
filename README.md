@@ -41,11 +41,25 @@ export LOGTOMCAT_ADMIN_USER=admin
 export LOGTOMCAT_ADMIN_PASSWORD='troque-esta-senha'
 
 cd backend
-mvn verify                      # compila o frontend (npm ci + ng build) e gera target/logtomcat-1.0.0.jar
-java -jar target/logtomcat-1.0.0.jar
+./mvnw verify                   # compila o frontend (npm ci + ng build) e gera target/logtomcat-1.0.0.jar
+java -jar target/logtomcat-1.0.0.jar   # exige Java 25
 ```
 
-Acesse `http://localhost:8080`. Para pular o build do Angular (por exemplo, no desenvolvimento do backend): `mvn verify -Dfrontend.skip=true`.
+Acesse `http://localhost:8080`. Para pular o build do Angular (por exemplo, no desenvolvimento do backend): `./mvnw verify -Dfrontend.skip=true`.
+
+**JDK e Maven.** O `mvnw` (no Windows, `mvnw.cmd`) baixa e usa o Maven 3.9.11, então não é preciso ter o Maven instalado. O projeto exige Java 25. Se o `JAVA_HOME` da máquina apontar para um JDK mais antigo (que precisa ser no mínimo o 8, para rodar o próprio Maven), o perfil `jdk25-toolchain` do `pom.xml` entra sozinho e compila, testa e roda com o JDK 25 declarado em `~/.m2/toolchains.xml`:
+
+```xml
+<toolchains>
+  <toolchain>
+    <type>jdk</type>
+    <provides><version>25</version></provides>
+    <configuration><jdkHome>C:\Java\jdk-25.0.5.1+2</jdkHome></configuration>
+  </toolchain>
+</toolchains>
+```
+
+Com o `JAVA_HOME` já no 25, como no Dockerfile, o perfil não entra e o toolchain não é necessário.
 
 Desenvolvimento do frontend: `cd frontend && npm start` (proxy de `/api` para `localhost:8080`, veja `frontend/proxy.conf.json`).
 
