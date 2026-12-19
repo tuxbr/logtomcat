@@ -20,9 +20,16 @@ export type ViewMode = 'live' | 'tail' | 'filter';
 /** Máximo de linhas mantidas em memória no modo ao vivo (as mais antigas são descartadas). */
 export const MAX_LIVE_LINES = 20000;
 
-export const MSG_UNAVAILABLE = 'Servidor indisponível: o Tomcat pode estar fora do ar.';
+export const MSG_UNAVAILABLE = 'Servidor indisponível: o agente pode estar fora do ar.';
 
 const MSG_FORBIDDEN_ACTION = 'Você não tem mais permissão para esta ação.';
+
+/** Erros 503 do agente (Docker) repassados pelo backend com o código; valem para tail, busca e stream. */
+const AGENT_ERRORS: Record<string, string> = {
+  LOG_DRIVER_UNSUPPORTED: 'O container usa um driver de log que não permite leitura (use json-file, local ou journald).',
+  NOT_A_MANAGER: 'O agente Docker não está em um nó manager do Swarm.',
+  NOT_CONFIGURED: 'O agente não está configurado (token ausente).',
+};
 
 /** Mensagem do modo ao vivo por código do evento "error" do stream; os demais caem na de conexão perdida. */
 const LIVE_ERRORS: Record<string, string> = {
@@ -30,6 +37,7 @@ const LIVE_ERRORS: Record<string, string> = {
   BUSY: 'Painel sobrecarregado no momento. Tente novamente em instantes.',
   NOT_FOUND: 'Arquivo não encontrado. Ele pode ter sido rotacionado.',
   FORBIDDEN_ACTION: MSG_FORBIDDEN_ACTION,
+  ...AGENT_ERRORS,
 };
 const MSG_CONNECTION_LOST = `Conexão perdida. ${MSG_UNAVAILABLE}`;
 
@@ -84,6 +92,7 @@ export class ViewerComponent {
   protected readonly connectionLost = signal(false);
   /** Texto do aviso exibido com o botão Reconectar quando o stream cai ou não pode começar. */
   protected readonly connectionMessage = signal(MSG_CONNECTION_LOST);
+  protected readonly msgUnavailable = MSG_UNAVAILABLE;
 
   protected readonly server = computed(() => this.servers().find((s) => s.id === this.serverId()) ?? null);
   protected readonly can = computed(() => new Set<ServerAction>(this.server()?.actions ?? []));
@@ -371,8 +380,12 @@ export class ViewerComponent {
         // se foi o servidor que saiu do acesso do usuário, ele deve sumir da lista
         this.loadServers();
         break;
+      case 503: {
+        const code = err.error?.error;
+        this.error.set((typeof code === 'string' && AGENT_ERRORS[code]) || 'Servidor ocupado. Tente novamente em instantes.');
+        break;
+      }
       case 429:
-      case 503:
         this.error.set('Servidor ocupado. Tente novamente em instantes.');
         break;
       default:

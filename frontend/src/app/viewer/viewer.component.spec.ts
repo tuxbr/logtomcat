@@ -161,7 +161,7 @@ describe('ViewerComponent', () => {
     const { fixture, c, el } = await setup();
     c['selectServer'](2);
     await fixture.whenStable();
-    expect(el.textContent).toContain('Servidor indisponível: o Tomcat pode estar fora do ar.');
+    expect(el.textContent).toContain('Servidor indisponível: o agente pode estar fora do ar.');
     expect(c['controlsDisabled']()).toBe(true);
     // nenhuma chamada de arquivos para servidor offline
     http.expectNone('/api/servers/2/files');
@@ -174,8 +174,60 @@ describe('ViewerComponent', () => {
       .expectOne('/api/servers/1/files')
       .flush({ error: 'AGENT_UNAVAILABLE' }, { status: 502, statusText: 'Bad Gateway' });
     await fixture.whenStable();
-    expect(el.textContent).toContain('Servidor indisponível: o Tomcat pode estar fora do ar.');
+    expect(el.textContent).toContain('Servidor indisponível: o agente pode estar fora do ar.');
     expect(c['controlsDisabled']()).toBe(true);
+  });
+
+  it('nenhum aviso de indisponibilidade cita o Tomcat', async () => {
+    const { fixture, c, el } = await setup();
+    c['selectServer'](2);
+    await fixture.whenStable();
+    const alerts = Array.from(el.querySelectorAll('[role="alert"]')).map((a) => a.textContent ?? '');
+    expect(alerts.length).toBeGreaterThan(0);
+    expect(alerts.join(' ')).not.toContain('Tomcat');
+  });
+
+  const DOCKER_ERRORS: [string, string][] = [
+    ['LOG_DRIVER_UNSUPPORTED', 'O container usa um driver de log que não permite leitura (use json-file, local ou journald).'],
+    ['NOT_A_MANAGER', 'O agente Docker não está em um nó manager do Swarm.'],
+    ['NOT_CONFIGURED', 'O agente não está configurado (token ausente).'],
+  ];
+  for (const [code, msg] of DOCKER_ERRORS) {
+    it(`503 ${code} na listagem e no tail mostra mensagem própria`, async () => {
+      const { fixture, c, el } = await setup();
+      c['servers'].set([...SERVERS, DOCKER]);
+      c['selectServer'](3);
+      http.expectOne('/api/servers/3/files').flush({ error: code }, { status: 503, statusText: 'Service Unavailable' });
+      await fixture.whenStable();
+      expect(el.textContent).toContain(msg);
+      expect(el.textContent).not.toContain('Servidor ocupado');
+    });
+
+    it(`503 ${code} no tail e na busca mostra mensagem própria`, async () => {
+      const { fixture, c, el } = await setup();
+      c['servers'].set([...SERVERS, DOCKER]);
+      c['selectServer'](3);
+      http.expectOne('/api/servers/3/files').flush(files('chatbot-api'));
+      await fixture.whenStable();
+      expectTail(3, 'chatbot-api').flush({ error: code }, { status: 503, statusText: 'Service Unavailable' });
+      await fixture.whenStable();
+      expect(el.textContent).toContain(msg);
+      expect(el.textContent).not.toContain('Servidor ocupado');
+      c['setMode']('filter');
+      c['text'].set('x');
+      c['refresh']();
+      http.expectOne((r) => r.url.endsWith('/search')).flush({ error: code }, { status: 503, statusText: 'Service Unavailable' });
+      await fixture.whenStable();
+      expect(el.textContent).toContain(msg);
+    });
+  }
+
+  it('503 sem código conhecido continua "Servidor ocupado"', async () => {
+    const { fixture, c, el } = await setup();
+    c['selectServer'](1);
+    http.expectOne('/api/servers/1/files').flush({ error: 'BUSY' }, { status: 503, statusText: 'Service Unavailable' });
+    await fixture.whenStable();
+    expect(el.textContent).toContain('Servidor ocupado. Tente novamente em instantes.');
   });
 
   it('link de download aponta para o arquivo selecionado', async () => {
@@ -295,7 +347,7 @@ describe('ViewerComponent', () => {
       es.onerror?.();
       await fixture.whenStable();
       expect(el.textContent).toContain('Conexão perdida');
-      expect(el.textContent).toContain('Servidor indisponível: o Tomcat pode estar fora do ar.');
+      expect(el.textContent).toContain('Servidor indisponível: o agente pode estar fora do ar.');
       const btn = Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes('Reconectar'))!;
       btn.click();
       expectTail(1, 'catalina.out').flush({ lines: ['nova'] });
@@ -309,14 +361,17 @@ describe('ViewerComponent', () => {
     for (const [code, msg] of [
       ['TOO_MANY_STREAMS', 'Limite de conexões ao vivo deste servidor atingido. Feche outras abas ao vivo ou tente mais tarde.'],
       ['BUSY', 'Painel sobrecarregado no momento. Tente novamente em instantes.'],
-      ['AGENT_UNAVAILABLE', 'Conexão perdida. Servidor indisponível: o Tomcat pode estar fora do ar.'],
+      ['AGENT_UNAVAILABLE', 'Conexão perdida. Servidor indisponível: o agente pode estar fora do ar.'],
+      ['LOG_DRIVER_UNSUPPORTED', 'O container usa um driver de log que não permite leitura (use json-file, local ou journald).'],
+      ['NOT_A_MANAGER', 'O agente Docker não está em um nó manager do Swarm.'],
+      ['NOT_CONFIGURED', 'O agente não está configurado (token ausente).'],
     ]) {
       it(`erro ${code} do stream mostra mensagem própria com Reconectar, sem reconectar sozinho`, async () => {
         const { fixture, c, es, el } = await openLive();
         es.serverError(JSON.stringify({ error: code }));
         await fixture.whenStable();
         expect(el.textContent).toContain(msg);
-        if (code !== 'AGENT_UNAVAILABLE') expect(el.textContent).not.toContain('Tomcat pode estar fora do ar');
+        if (code !== 'AGENT_UNAVAILABLE') expect(el.textContent).not.toContain('o agente pode estar fora do ar');
         expect(es.closed).toBe(true);
         expect(FakeEventSource.instances.length).toBe(1);
         const btn = Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes('Reconectar'))!;
