@@ -208,4 +208,44 @@ class GroupControllerTest {
                 .andExpect(status().isOk());
         assertThat(events.stream(GroupAccessChangedEvent.class).toList()).isEmpty();
     }
+
+    @Test
+    void elementoNuloNasListasRetorna400() throws Exception {
+        send(post("/api/groups"), "{\"name\":\"A\",\"actions\":[null],\"serverIds\":[],\"userIds\":[]}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("VALIDATION"));
+        send(post("/api/groups"), "{\"name\":\"A\",\"actions\":[],\"serverIds\":[null],\"userIds\":[]}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("VALIDATION"));
+        send(post("/api/groups"), "{\"name\":\"A\",\"actions\":[],\"serverIds\":[],\"userIds\":[null]}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("VALIDATION"));
+        assertThat(groups.count()).isZero();
+    }
+
+    @Test
+    void removerServidorDoGrupoPublicaEventoComTodosOsMembros() throws Exception {
+        long id = create("Infra", "[\"SEARCH\"]", List.of(s1.getId(), s2.getId()), List.of(joao.getId(), maria.getId()));
+        events.clear();
+        send(put("/api/groups/" + id), body("Infra", "[\"SEARCH\"]", List.of(s1.getId()), List.of(joao.getId(), maria.getId())))
+                .andExpect(status().isOk());
+        assertThat(events.stream(GroupAccessChangedEvent.class).toList())
+                .containsExactly(new GroupAccessChangedEvent(Set.of("joao", "maria")));
+    }
+
+    @Test
+    void removerAcaoDoGrupoPublicaEventoComTodosOsMembros() throws Exception {
+        long id = create("Infra", "[\"SEARCH\",\"STREAM\"]", List.of(s1.getId()), List.of(joao.getId(), maria.getId()));
+        events.clear();
+        send(put("/api/groups/" + id), body("Infra", "[\"SEARCH\"]", List.of(s1.getId()), List.of(joao.getId(), maria.getId())))
+                .andExpect(status().isOk());
+        assertThat(events.stream(GroupAccessChangedEvent.class).toList())
+                .containsExactly(new GroupAccessChangedEvent(Set.of("joao", "maria")));
+    }
+
+    @Test
+    void excluirGrupoPublicaEventoComTodosOsMembros() throws Exception {
+        long id = create("Infra", "[\"SEARCH\"]", List.of(s1.getId()), List.of(joao.getId(), maria.getId()));
+        events.clear();
+        mvc.perform(Http.csrf(delete("/api/groups/" + id)).session(admin)).andExpect(status().isNoContent());
+        assertThat(events.stream(GroupAccessChangedEvent.class).toList())
+                .containsExactly(new GroupAccessChangedEvent(Set.of("joao", "maria")));
+    }
 }

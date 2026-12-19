@@ -145,6 +145,39 @@ class LogProxyControllerTest {
     }
 
     @Test
+    void concessaoDeUmaSoAcaoLiberaApenasOEndpointDela() throws Exception {
+        fake.respond("/api/files/catalina.out/search", 200, "{\"entries\":[],\"truncated\":false}");
+        fake.respond("/api/files/catalina.out/download", 200, "dados", "application/octet-stream", 0);
+        fake.sse("/api/files/catalina.out/stream", List.of("event: lines\ndata: []\n\n"));
+        Map<ServerAction, String> endpoint = Map.of(ServerAction.STREAM, "stream",
+                ServerAction.SEARCH, "search?text=a", ServerAction.DOWNLOAD, "download");
+        for (ServerAction granted : ServerAction.GRANTABLE) {
+            groups.deleteAll();
+            servers.deleteAll();
+            Server s = saveSemGrupo("s-" + granted, fake.baseUrl());
+            Grants.grant(groups, "so-" + granted, Set.of(granted), List.of(s), List.of(joao));
+            String root = "/api/servers/" + s.getId() + BASE;
+            for (ServerAction action : ServerAction.GRANTABLE) {
+                String path = root + endpoint.get(action);
+                if (action == granted && action == ServerAction.STREAM) {
+                    HttpResponse<InputStream> r = client.send(HttpRequest.newBuilder(URI.create(url(path))).GET().build(),
+                            HttpResponse.BodyHandlers.ofInputStream());
+                    assertThat(r.statusCode()).as(granted + " em " + action).isEqualTo(200);
+                    r.body().close(); // o stream do agente falso nunca termina
+                } else if (action == granted) {
+                    assertThat(get(path).statusCode()).as(granted + " em " + action).isEqualTo(200);
+                } else if (action == ServerAction.STREAM) {
+                    assertSseError(get(path), "FORBIDDEN_ACTION");
+                } else {
+                    HttpResponse<String> r = get(path);
+                    assertThat(r.statusCode()).as(granted + " em " + action).isEqualTo(403);
+                    assertThat(r.body()).isEqualTo("{\"error\":\"FORBIDDEN_ACTION\"}");
+                }
+            }
+        }
+    }
+
+    @Test
     void comVIEWListaETailPassam() throws Exception {
         fake.respond("/api/files", 200, "[]");
         fake.respond("/api/files/catalina.out/tail", 200, "{\"lines\":[]}");
