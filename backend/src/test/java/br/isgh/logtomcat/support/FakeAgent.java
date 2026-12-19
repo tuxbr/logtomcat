@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 /** Agente falso para testes: respostas programaveis por caminho, atraso e modo SSE. */
 public class FakeAgent implements AutoCloseable {
     private record Reply(int status, String body, String contentType, long delayMs, List<String> sseChunks, boolean stall,
-                         Map<String, String> headers) {}
+                         Map<String, String> headers, boolean silentAfterChunks) {}
 
     private final HttpServer server;
     private final Map<String, Reply> routes = new ConcurrentHashMap<>();
@@ -56,25 +56,31 @@ public class FakeAgent implements AutoCloseable {
     }
 
     public FakeAgent respond(String path, int status, String body, String contentType, long delayMs) {
-        routes.put(path, new Reply(status, body, contentType, delayMs, null, false, Map.of()));
+        routes.put(path, new Reply(status, body, contentType, delayMs, null, false, Map.of(), false));
         return this;
     }
 
     /** Resposta com cabecalhos extras (ex.: Content-Disposition). */
     public FakeAgent respondWithHeaders(String path, int status, String body, String contentType, Map<String, String> headers) {
-        routes.put(path, new Reply(status, body, contentType, 0, null, false, Map.copyOf(headers)));
+        routes.put(path, new Reply(status, body, contentType, 0, null, false, Map.copyOf(headers), false));
         return this;
     }
 
     /** Modo SSE: escreve os chunks e mantem a conexao aberta ate o cliente desconectar. */
     public FakeAgent sse(String path, List<String> chunks) {
-        routes.put(path, new Reply(200, null, "text/event-stream", 0, chunks, false, Map.of()));
+        routes.put(path, new Reply(200, null, "text/event-stream", 0, chunks, false, Map.of(), false));
+        return this;
+    }
+
+    /** Modo SSE de agente travado: escreve os chunks e depois fica em silencio (sem ping), com a conexao aberta. */
+    public FakeAgent sseThenSilent(String path, List<String> chunks) {
+        routes.put(path, new Reply(200, null, "text/event-stream", 0, chunks, false, Map.of(), true));
         return this;
     }
 
     /** Envia os cabecalhos (Content-Length 100) e trava o corpo por stallMs. */
     public FakeAgent stallBody(String path, long stallMs) {
-        routes.put(path, new Reply(200, "", "application/json", stallMs, null, true, Map.of()));
+        routes.put(path, new Reply(200, "", "application/json", stallMs, null, true, Map.of(), false));
         return this;
     }
 
@@ -132,6 +138,10 @@ public class FakeAgent implements AutoCloseable {
             for (String c : r.sseChunks()) {
                 out.write(c.getBytes(StandardCharsets.UTF_8));
                 out.flush();
+            }
+            if (r.silentAfterChunks()) {
+                Thread.sleep(60_000); // agente pendurado: nem dados nem ping
+                return;
             }
             while (true) {
                 Thread.sleep(50);

@@ -25,6 +25,8 @@ server:
 logtomcat:
   stream:
     max-concurrent: 200
+    # sem bytes do agente por este tempo (ele manda ping a cada 15 s), o stream/download e encerrado
+    idle-timeout: 45s
   secret:
     key: ${LOGTOMCAT_SECRET_KEY:}
   admin:

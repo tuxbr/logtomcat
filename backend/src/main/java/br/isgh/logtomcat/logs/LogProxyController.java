@@ -142,9 +142,9 @@ public class LogProxyController {
         InputStream in = r.body();
         if (status >= 200 && status < 300) {
             req.setAttribute(UPSTREAM_ATTR, in);
-            openStreams.register(in);
+            OpenStreams.Upstream upstream = openStreams.register(in, user.getName());
             return ResponseEntity.status(status).headers(successHeaders(kind, r))
-                    .body(copy(in, kind == Kind.DOWNLOAD, req, res, openStreams));
+                    .body(copy(in, upstream, kind == Kind.DOWNLOAD, req, res, openStreams));
         }
         if (passThrough(status)) {
             byte[] body;
@@ -218,8 +218,10 @@ public class LogProxyController {
      * normalmente, curta (ou completa, se chunked).</li>
      * <li>stream: apenas encerra; SSE nao tem "completo" e o EventSource reconecta (ex.: agente reiniciado).</li>
      * </ul>
+     * A espera por bytes do agente e marcada em {@code upstream}: {@link OpenStreams} fecha o stream se o agente
+     * ficar mudo alem do limite, e a leitura falha como acima.
      */
-    private static StreamingResponseBody copy(InputStream in, boolean abortOnUpstreamFailure,
+    private static StreamingResponseBody copy(InputStream in, OpenStreams.Upstream upstream, boolean abortOnUpstreamFailure,
                                               HttpServletRequest req, HttpServletResponse res,
                                               OpenStreams openStreams) {
         // O Spring 7 entrega ao StreamingResponseBody um OutputStream cujo flush() nao faz nada; sem flush real cada
@@ -230,13 +232,16 @@ public class LogProxyController {
                 byte[] buf = new byte[BUFFER];
                 while (true) {
                     int n;
+                    upstream.reading();
                     try {
                         n = in.read(buf);
-                    } catch (IOException upstreamFailed) { // inclui EOF antes do Content-Length
+                    } catch (IOException upstreamFailed) { // inclui EOF antes do Content-Length e o vigia de inatividade
                         if (abortOnUpstreamFailure) {
                             throw new UpstreamAbortedException();
                         }
                         return;
+                    } finally {
+                        upstream.idle();
                     }
                     if (n == -1) {
                         return;
