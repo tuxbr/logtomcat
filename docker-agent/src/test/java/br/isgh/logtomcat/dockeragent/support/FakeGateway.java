@@ -18,6 +18,8 @@ public class FakeGateway implements DockerGateway {
 
     public String version = "27.3.1";
     public boolean swarmManager;
+    /** Quando true a assinatura nunca termina (awaitCompletion espera o prazo e devolve false). */
+    public volatile boolean hang;
     public final List<ContainerRef> containers = new ArrayList<>();
     public final List<ServiceRef> services = new ArrayList<>();
     public final Map<String, List<String>> lines = new HashMap<>();
@@ -85,13 +87,17 @@ public class FakeGateway implements DockerGateway {
         all.subList(from, all.size()).forEach(onRawLine);
         return new LogSubscription() {
             @Override
-            public boolean awaitCompletion(java.time.Duration timeout) {
+            public boolean awaitCompletion(java.time.Duration timeout) throws InterruptedException {
+                if (hang) {
+                    Thread.sleep(timeout.toMillis());
+                    return false;
+                }
                 return true;
             }
 
             @Override
             public boolean isFinished() {
-                return true;
+                return !hang;
             }
 
             @Override
