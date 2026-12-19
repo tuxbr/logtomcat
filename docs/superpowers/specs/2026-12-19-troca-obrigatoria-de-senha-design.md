@@ -7,6 +7,8 @@ Data: 2026-12-19.
 Quando o administrador cria um usuário ou redefine a senha de alguém, ele pode marcar "Obrigar troca de senha no
 próximo login". O usuário marcado entra no sistema, mas só consegue trocar a senha (ou sair) até fazer a troca.
 
+Além disso, qualquer usuário logado pode trocar a própria senha quando quiser, pelo link "Trocar senha" no cabeçalho.
+
 - **Fora do escopo:** desativar usuário (já existe); ação avulsa na lista para marcar alguém; auditoria da troca;
   política de senha além do mínimo atual de 8 caracteres.
 - **Seria uma falha:** o usuário marcado conseguir usar qualquer parte da API antes de trocar, mesmo chamando a API
@@ -45,13 +47,18 @@ próximo login". O usuário marcado entra no sistema, mas só consegue trocar a 
 - Erros: 400 `INVALID_CURRENT_PASSWORD` se a senha atual não confere; 400 `SAME_PASSWORD` se a nova é igual à atual.
   *(Minha decisão: sem isso, o usuário "troca" pela mesma senha e a obrigação perde o sentido.)*
 - Sucesso: grava o hash, limpa a marca, responde 204. A sessão atual continua.
-- O endpoint vale para qualquer usuário logado, marcado ou não, mas nesta entrega só é alcançado pela tela de troca
-  obrigatória. Nenhum link "Trocar minha senha" é adicionado ao menu.
+- O endpoint vale para qualquer usuário logado, marcado ou não. É usado tanto na troca obrigatória quanto na troca
+  voluntária.
 
 **Front:**
-- Rota `/trocar-senha`, fora do shell, como o login. Campos: senha atual, nova senha, confirmação. Botão "Sair".
-- `authGuard`: usuário com `mustChangePassword` vai para `/trocar-senha`. A rota `/trocar-senha` só aceita usuário
-  logado e marcado; os demais voltam para `/`.
+- Rota `/trocar-senha`, fora do shell, como o login. Campos: senha atual, nova senha, confirmação.
+- A mesma tela atende os dois casos:
+  - **Obrigatória** (usuário marcado): texto "Defina uma nova senha para continuar." e botão "Sair".
+  - **Voluntária** (não marcado): texto "Escolha uma nova senha." e botão "Cancelar", que volta para a página de onde
+    a pessoa veio (o link passa a URL atual em `?voltar=`; sem ela, ou se não começar com `/`, volta para `/`).
+- O cabeçalho do shell ganha o link "Trocar senha", ao lado do nome e de "Sair", para todos os usuários.
+- `authGuard`: usuário com `mustChangePassword` vai para `/trocar-senha`. A rota `/trocar-senha` aceita qualquer
+  usuário logado; sem sessão, vai para `/login`.
 - O interceptor trata 403 `PASSWORD_CHANGE_REQUIRED` levando para `/trocar-senha` (cobre quem foi marcado com a sessão
   aberta).
 - Depois de trocar, atualiza o usuário (`me`) e vai para `/`.
