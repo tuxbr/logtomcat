@@ -41,6 +41,7 @@ import { BrandMarkComponent } from '../core/brand-mark';
       min-height: 100%;
       padding: 24px;
       box-sizing: border-box;
+      background: var(--lt-petrol) url('/login-bg.svg') center / cover no-repeat;
     }
     .card {
       width: 100%;
@@ -51,9 +52,9 @@ import { BrandMarkComponent } from '../core/brand-mark';
       gap: 6px;
       padding: 32px 32px 28px;
       background: var(--lt-paper);
-      border: 1px solid var(--lt-line);
+      border: 1px solid rgba(255, 255, 255, 0.5);
       border-radius: 14px;
-      box-shadow: 0 12px 32px -18px rgba(15, 42, 54, 0.35);
+      box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.55);
     }
     .mark {
       display: flex;
