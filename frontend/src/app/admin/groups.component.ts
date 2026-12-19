@@ -14,6 +14,7 @@ import {
   AppUserRow,
   GRANTABLE_ACTIONS,
   GroupInput,
+  Profile,
   ServerAction,
   ServerSummary,
 } from '../core/models';
@@ -68,10 +69,16 @@ import { adminErrorMessage } from './admin-errors';
                 <mat-option [value]="u.id">{{ u.username }}</mat-option>
               }
             </mat-select>
-            @if (adminSelected()) {
-              <mat-hint>Administradores já veem todos os servidores.</mat-hint>
-            }
           </mat-form-field>
+          <mat-form-field appearance="outline" class="wide">
+            <mat-label>Perfis</mat-label>
+            <mat-select multiple [value]="profileIds()" (selectionChange)="profileIds.set($event.value)">
+              @for (p of selectableProfiles(); track p.id) {
+                <mat-option [value]="p.id">{{ p.name }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <p class="dica">Administradores já veem todos os servidores.</p>
         </mat-card-content>
         <mat-card-actions>
           <button mat-flat-button type="button" (click)="save()" [disabled]="!canSave()">Salvar</button>
@@ -102,6 +109,10 @@ import { adminErrorMessage } from './admin-errors';
           <th mat-header-cell *matHeaderCellDef>Usuários</th>
           <td mat-cell *matCellDef="let g">{{ g.users.length }}</td>
         </ng-container>
+        <ng-container matColumnDef="profiles">
+          <th mat-header-cell *matHeaderCellDef>Perfis</th>
+          <td mat-cell *matCellDef="let g">{{ g.profiles.length }}</td>
+        </ng-container>
         <ng-container matColumnDef="buttons">
           <th mat-header-cell *matHeaderCellDef></th>
           <td mat-cell *matCellDef="let g" class="buttons">
@@ -120,6 +131,7 @@ import { adminErrorMessage } from './admin-errors';
     mat-card-content { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; }
     .wide { width: 360px; }
     .acoes { display: flex; flex-wrap: wrap; align-items: center; width: 100%; }
+    .dica { width: 100%; margin: 0; color: var(--mat-sys-on-surface-variant); }
     .msg { background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); padding: 6px 10px; border-radius: 4px; }
     .buttons { white-space: nowrap; text-align: right; }
   `,
@@ -128,7 +140,7 @@ export class GroupsComponent {
   private readonly api = inject(ApiService);
   private readonly confirm = inject(CONFIRM);
 
-  protected readonly columns = ['name', 'actions', 'servers', 'users', 'buttons'];
+  protected readonly columns = ['name', 'actions', 'servers', 'users', 'profiles', 'buttons'];
   protected readonly grantable = GRANTABLE_ACTIONS;
   protected readonly groups = signal<AccessGroup[]>([]);
   protected readonly allServers = signal<ServerSummary[]>([]);
@@ -143,15 +155,13 @@ export class GroupsComponent {
   protected readonly actions = signal<ServerAction[]>([]);
   protected readonly serverIds = signal<number[]>([]);
   protected readonly userIds = signal<number[]>([]);
-  /** Preservados na edição; a seleção real vem na tela de grupos (Task 8). */
   protected readonly profileIds = signal<number[]>([]);
   protected readonly saving = signal(false);
 
   protected readonly canSave = computed(() => !this.saving() && this.name().trim() !== '');
-  protected readonly adminSelected = computed(() => {
-    const ids = this.userIds();
-    return this.allUsers().some((u) => u.admin && ids.includes(u.id));
-  });
+  protected readonly allProfiles = signal<Profile[]>([]);
+  /** O perfil de sistema (Administrador) não é atribuível a grupos. */
+  protected readonly selectableProfiles = computed(() => this.allProfiles().filter((p) => !p.system));
 
   constructor() {
     this.load();
@@ -162,6 +172,10 @@ export class GroupsComponent {
     this.api.listUsers().subscribe({
       next: (l) => this.allUsers.set(l),
       error: () => this.message.set('Não foi possível carregar os usuários.'),
+    });
+    this.api.listProfiles().subscribe({
+      next: (l) => this.allProfiles.set(l),
+      error: () => this.message.set('Não foi possível carregar os perfis.'),
     });
   }
 

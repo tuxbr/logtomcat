@@ -2,25 +2,26 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { PROMPT } from '../core/dialogs';
-import { AppUserRow } from '../core/models';
+import { AppUserRow, Profile } from '../core/models';
 import { adminErrorMessage } from './admin-errors';
 
 const MIN_PASSWORD = 8;
 
 @Component({
   selector: 'app-users',
-  imports: [MatTableModule, MatButtonModule, MatFormFieldModule, MatInputModule],
+  imports: [MatTableModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule],
   host: { class: 'page' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="page-head">
       <div>
         <h1 class="page-title">Usuários</h1>
-        <p class="page-lede">Leitores veem os logs de todos os servidores. Admins também cadastram servidores e usuários.</p>
+        <p class="page-lede">O acesso vem dos perfis, dos grupos e do acesso direto em cada servidor.</p>
       </div>
     </header>
 
@@ -32,6 +33,14 @@ const MIN_PASSWORD = 8;
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Senha (mín. 8)</mat-label>
         <input matInput type="password" autocomplete="new-password" [value]="newPassword()" (input)="newPassword.set(val($event))" />
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="perfis">
+        <mat-label>Perfis</mat-label>
+        <mat-select multiple [value]="newProfileIds()" (selectionChange)="newProfileIds.set($event.value)">
+          @for (p of profiles(); track p.id) {
+            <mat-option [value]="p.id">{{ p.name }}</mat-option>
+          }
+        </mat-select>
       </mat-form-field>
       <button mat-flat-button type="button" (click)="create()" [disabled]="!canCreate()">Criar usuário</button>
     </section>
@@ -48,9 +57,17 @@ const MIN_PASSWORD = 8;
           {{ u.username }}@if (u.username === me()) { (você) }
         </td>
       </ng-container>
-      <ng-container matColumnDef="role">
-        <th mat-header-cell *matHeaderCellDef>Papel</th>
-        <td mat-cell *matCellDef="let u">{{ u.admin ? 'Admin' : 'Leitor' }}</td>
+      <ng-container matColumnDef="profiles">
+        <th mat-header-cell *matHeaderCellDef>Perfis</th>
+        <td mat-cell *matCellDef="let u">
+          <span class="nomes">{{ profileNames(u) }}</span>
+          <mat-select multiple class="row-select" aria-label="Perfis" [value]="rowValue(u)"
+                      (selectionChange)="rowSelect(u, $event.value)" (openedChange)="rowClosed(u, $event)">
+            @for (p of profiles(); track p.id) {
+              <mat-option [value]="p.id">{{ p.name }}</mat-option>
+            }
+          </mat-select>
+        </td>
       </ng-container>
       <ng-container matColumnDef="active">
         <th mat-header-cell *matHeaderCellDef>Situação</th>
@@ -72,6 +89,8 @@ const MIN_PASSWORD = 8;
     .new { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
     .msg { padding: 6px 10px; border-radius: 4px; background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); }
     .msg.ok { background: var(--mat-sys-secondary-container); color: var(--mat-sys-on-secondary-container); }
+    .perfis { min-width: 200px; }
+    .row-select { max-width: 220px; }
     .actions { white-space: nowrap; text-align: right; }
   `,
 })
@@ -81,12 +100,16 @@ export class UsersComponent {
   private readonly auth = inject(AuthService);
   protected readonly me = computed(() => this.auth.user()?.username ?? null);
 
-  protected readonly columns = ['username', 'role', 'active', 'actions'];
+  protected readonly columns = ['username', 'profiles', 'active', 'actions'];
   protected readonly users = signal<AppUserRow[]>([]);
   protected readonly message = signal<{ text: string; ok: boolean } | null>(null);
 
   protected readonly newUsername = signal('');
   protected readonly newPassword = signal('');
+  protected readonly newProfileIds = signal<number[]>([]);
+  protected readonly profiles = signal<Profile[]>([]);
+  /** Seleção pendente por usuário, enviada quando o painel fecha. */
+  private readonly pending = signal<Record<number, number[]>>({});
   private readonly creating = signal(false);
   protected readonly canCreate = computed(
     () => !this.creating() && this.newUsername().trim() !== '' && this.newPassword().length >= MIN_PASSWORD,
@@ -94,6 +117,40 @@ export class UsersComponent {
 
   constructor() {
     this.load();
+    this.api.listProfiles().subscribe({
+      next: (l) => this.profiles.set(l),
+      error: () => this.message.set({ text: 'Não foi possível carregar os perfis.', ok: false }),
+    });
+  }
+
+  protected profileNames(u: AppUserRow): string {
+    return u.profiles.map((p) => p.name).join(' · ');
+  }
+
+  protected rowValue(u: AppUserRow): number[] {
+    return this.pending()[u.id] ?? u.profiles.map((p) => p.id);
+  }
+
+  protected rowSelect(u: AppUserRow, ids: number[]): void {
+    this.pending.update((m) => ({ ...m, [u.id]: ids }));
+  }
+
+  /** Envia uma única vez ao fechar o painel, e só se a seleção mudou. */
+  protected rowClosed(u: AppUserRow, opened: boolean): void {
+    if (opened) return;
+    const ids = this.pending()[u.id];
+    if (!ids) return;
+    const current = u.profiles.map((p) => p.id);
+    const same = ids.length === current.length && ids.every((id) => current.includes(id));
+    if (same) {
+      this.dropPending(u.id);
+      return;
+    }
+    this.update(u, { profileIds: ids });
+  }
+
+  private dropPending(id: number): void {
+    this.pending.update(({ [id]: _, ...rest }) => rest);
   }
 
   protected val(e: Event): string {
@@ -105,12 +162,13 @@ export class UsersComponent {
     this.creating.set(true);
     this.message.set(null);
     this.api
-      .createUser({ username: this.newUsername().trim(), password: this.newPassword(), profileIds: [] })
+      .createUser({ username: this.newUsername().trim(), password: this.newPassword(), profileIds: this.newProfileIds() })
       .subscribe({
         next: (u) => {
           this.creating.set(false);
           this.newUsername.set('');
           this.newPassword.set('');
+          this.newProfileIds.set([]);
           this.message.set({ text: `Usuário ${u.username} criado.`, ok: true });
           this.load();
         },
@@ -138,12 +196,16 @@ export class UsersComponent {
     });
   }
 
-  private update(u: AppUserRow, body: { active: boolean }): void {
+  private update(u: AppUserRow, body: { active?: boolean; profileIds?: number[] }): void {
     this.message.set(null);
     this.api.updateUser(u.id, body).subscribe({
-      next: () => this.load(),
+      next: () => {
+        this.dropPending(u.id);
+        this.load();
+      },
       error: (err: unknown) => {
         this.fail(err);
+        this.dropPending(u.id);
         this.load(); // desfaz a mudança visual do select
       },
     });

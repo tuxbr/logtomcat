@@ -3,7 +3,7 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { CONFIRM } from '../core/dialogs';
-import { AccessGroup, AppUserRow, ServerSummary } from '../core/models';
+import { AccessGroup, AppUserRow, Profile, ServerSummary } from '../core/models';
 import { GroupsComponent } from './groups.component';
 
 type C = GroupsComponent & Record<string, any>;
@@ -37,6 +37,12 @@ const USERS: AppUserRow[] = [
   { id: 2, username: 'ana', profiles: [], admin: false, active: true },
 ];
 
+const PROFILES: Profile[] = [
+  { id: 1, name: 'Administrador', description: null, system: true, userCount: 1 },
+  { id: 3, name: 'Dev', description: null, system: false, userCount: 0 },
+  { id: 5, name: 'Ops', description: null, system: false, userCount: 0 },
+];
+
 describe('GroupsComponent', () => {
   let http: HttpTestingController;
   let confirmAnswer: boolean;
@@ -60,6 +66,7 @@ describe('GroupsComponent', () => {
     http.expectOne('/api/groups').flush(GROUPS);
     http.expectOne('/api/servers').flush(SERVERS);
     http.expectOne('/api/users').flush(USERS);
+    http.expectOne('/api/profiles').flush(PROFILES);
     await fixture.whenStable();
     return { fixture, c: fixture.componentInstance as C, el: fixture.nativeElement as HTMLElement };
   }
@@ -76,6 +83,32 @@ describe('GroupsComponent', () => {
     const cells = Array.from(rows[0].querySelectorAll('td')).map((td) => td.textContent?.trim());
     expect(cells).toContain('2');
     expect(cells).toContain('3');
+  });
+
+  it('mostra coluna Perfis', async () => {
+    const { el } = await setup();
+    const headers = Array.from(el.querySelectorAll('th')).map((th) => th.textContent?.trim());
+    expect(headers).toContain('Perfis');
+    const cells = Array.from(el.querySelectorAll('tr.mat-mdc-row td')).map((td) => td.textContent?.trim());
+    expect(cells).toEqual(['Infra', 'Ver · Buscar', '2', '3', '1', 'EditarExcluir']);
+  });
+
+  it('cria grupo com perfis', async () => {
+    const { fixture, c } = await setup();
+    c['startNew']();
+    c['name'].set('Dev');
+    c['profileIds'].set([3]);
+    c['save']();
+    const req = http.expectOne('/api/groups');
+    expect(req.request.body).toEqual({ name: 'Dev', actions: [], serverIds: [], userIds: [], profileIds: [3] });
+    req.flush(GROUPS[0], { status: 201, statusText: 'Created' });
+    http.expectOne('/api/groups').flush(GROUPS);
+    await fixture.whenStable();
+  });
+
+  it('lista de perfis não oferece Administrador', async () => {
+    const { c } = await setup();
+    expect(c['selectableProfiles']().map((p: Profile) => p.name)).toEqual(['Dev', 'Ops']);
   });
 
   it('cria grupo enviando ações, servidores e usuários', async () => {
@@ -106,13 +139,9 @@ describe('GroupsComponent', () => {
     expect(el.textContent).toContain('Já existe um grupo com esse nome.');
   });
 
-  it('avisa quando admin é selecionado', async () => {
+  it('mostra sempre a dica de administradores', async () => {
     const { fixture, c, el } = await setup();
     c['startNew']();
-    c['userIds'].set([2]);
-    await fixture.whenStable();
-    expect(el.textContent).not.toContain('Administradores já veem todos os servidores.');
-    c['userIds'].set([1, 2]);
     await fixture.whenStable();
     expect(el.textContent).toContain('Administradores já veem todos os servidores.');
   });

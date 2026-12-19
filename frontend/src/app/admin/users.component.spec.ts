@@ -3,7 +3,7 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { PROMPT } from '../core/dialogs';
-import { AppUserRow } from '../core/models';
+import { AppUserRow, Profile } from '../core/models';
 import { UsersComponent } from './users.component';
 
 type C = UsersComponent & Record<string, any>;
@@ -13,11 +13,16 @@ const LIST: AppUserRow[] = [
   { id: 2, username: 'ana', profiles: [], admin: false, active: true },
 ];
 
+const PROFILES: Profile[] = [
+  { id: 1, name: 'Administrador', description: null, system: true, userCount: 1 },
+  { id: 2, name: 'Dev', description: null, system: false, userCount: 1 },
+];
+
 describe('UsersComponent', () => {
   let http: HttpTestingController;
   let promptAnswer: string | null;
 
-  async function setup() {
+  async function setup(users: AppUserRow[] = LIST) {
     promptAnswer = null;
     TestBed.configureTestingModule({
       imports: [UsersComponent],
@@ -31,7 +36,8 @@ describe('UsersComponent', () => {
     http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(UsersComponent);
     fixture.detectChanges();
-    http.expectOne('/api/users').flush(LIST);
+    http.expectOne('/api/users').flush(users);
+    http.expectOne('/api/profiles').flush(PROFILES);
     await fixture.whenStable();
     return { fixture, c: fixture.componentInstance as C, el: fixture.nativeElement as HTMLElement };
   }
@@ -42,6 +48,57 @@ describe('UsersComponent', () => {
     const { el } = await setup();
     expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(2);
     expect(el.textContent).toContain('ana');
+  });
+
+  it('cria usuário com perfis', async () => {
+    const { fixture, c } = await setup();
+    c['newUsername'].set('joao');
+    c['newPassword'].set('12345678');
+    c['newProfileIds'].set([1, 2]);
+    c['create']();
+    const req = http.expectOne('/api/users');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ username: 'joao', password: '12345678', profileIds: [1, 2] });
+    req.flush({ id: 3, username: 'joao', profiles: [], admin: false, active: true });
+    http.expectOne('/api/users').flush(LIST);
+    await fixture.whenStable();
+    expect(c['newProfileIds']()).toEqual([]);
+  });
+
+  it('lista perfis unidos', async () => {
+    const two: AppUserRow[] = [
+      { id: 1, username: 'admin', profiles: [{ id: 1, name: 'Administrador' }, { id: 2, name: 'Dev' }], admin: true, active: true },
+    ];
+    const { el } = await setup(two);
+    expect(el.querySelector('tr.mat-mdc-row')?.textContent).toContain('Administrador · Dev');
+  });
+
+  it('altera perfis da linha uma vez, ao fechar, e só se mudou', async () => {
+    const { fixture, c } = await setup();
+    c['rowClosed'](LIST[1], false); // sem seleção pendente: nada a enviar
+    http.expectNone('/api/users/2');
+    c['rowSelect'](LIST[1], [2]);
+    c['rowClosed'](LIST[1], true); // abrir não envia
+    http.expectNone('/api/users/2');
+    c['rowClosed'](LIST[1], false);
+    const put = http.expectOne('/api/users/2');
+    expect(put.request.body).toEqual({ profileIds: [2] });
+    put.flush({ ...LIST[1] });
+    http.expectOne('/api/users').flush(LIST);
+    await fixture.whenStable();
+    c['rowSelect'](LIST[1], []); // igual ao atual: não envia
+    c['rowClosed'](LIST[1], false);
+    http.expectNone('/api/users/2');
+  });
+
+  it('mostra erro LAST_ADMIN e recarrega', async () => {
+    const { fixture, c, el } = await setup();
+    c['rowSelect'](LIST[0], []);
+    c['rowClosed'](LIST[0], false);
+    http.expectOne('/api/users/1').flush({ error: 'LAST_ADMIN' }, { status: 409, statusText: 'Conflict' });
+    http.expectOne('/api/users').flush(LIST);
+    await fixture.whenStable();
+    expect(el.textContent).toContain('É preciso manter pelo menos um administrador ativo.');
   });
 
   it('cria usuário sem perfis e senha mínima de 8', async () => {
