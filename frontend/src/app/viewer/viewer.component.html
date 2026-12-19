@@ -1,102 +1,152 @@
-<section class="controls">
-  <div class="row">
-    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="server">
-      <mat-label>Servidor</mat-label>
-      <mat-select [value]="serverId()" (selectionChange)="selectServer($event.value)">
-        @for (s of servers(); track s.id) {
-          <mat-option [value]="s.id">
-            <span class="dot" [class.online]="s.status === 'ONLINE'"></span>
-            {{ s.name }}@if (s.tomcatVersion) { (Tomcat {{ s.tomcatVersion }}) }
-          </mat-option>
+<aside class="rail" aria-label="Servidores">
+  <h2 class="rail-title">Servidores</h2>
+  <p class="rail-count">{{ onlineCount() }} de {{ servers().length }} online</p>
+  <ul class="rail-list">
+    @for (s of servers(); track s.id) {
+      <li>
+        <button type="button" class="srv" [class.selected]="s.id === serverId()" [attr.aria-pressed]="s.id === serverId()"
+                (click)="selectServer(s.id)">
+          <span class="dot" [class.online]="s.status === 'ONLINE'" [attr.aria-label]="s.status === 'ONLINE' ? 'online' : 'offline'"></span>
+          <span class="srv-name">{{ s.name }}</span>
+          @if (s.tomcatVersion) {
+            <span class="srv-ver">Tomcat {{ s.tomcatVersion }}</span>
+          }
+        </button>
+      </li>
+    } @empty {
+      <li class="rail-empty">Nenhum servidor cadastrado.</li>
+    }
+  </ul>
+</aside>
+
+<section class="work">
+  <header class="head">
+    <div class="ident">
+      @if (server(); as s) {
+        <h1 class="srv-title">{{ s.name }}</h1>
+        <p class="srv-meta">
+          <span class="state" [class.online]="s.status === 'ONLINE'">{{ s.status === 'ONLINE' ? 'Online' : 'Offline' }}</span>
+          @if (s.tomcatVersion) { <span>Tomcat {{ s.tomcatVersion }}</span> }
+        </p>
+      } @else {
+        <h1 class="srv-title muted">Nenhum servidor escolhido</h1>
+      }
+    </div>
+
+    @if (server()) {
+    <div class="tools">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="file">
+        <mat-label>Arquivo</mat-label>
+        <mat-select [value]="file()" (selectionChange)="selectFile($event.value)" [disabled]="controlsDisabled()">
+          @for (f of files(); track f.name) {
+            <mat-option [value]="f.name">{{ f.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      <mat-button-toggle-group class="modes" [value]="mode()" (change)="setMode($event.value)"
+                               [disabled]="controlsDisabled()" [hideSingleSelectionIndicator]="true" aria-label="Modo">
+        <mat-button-toggle value="live">Ao vivo</mat-button-toggle>
+        <mat-button-toggle value="tail">Últimas linhas</mat-button-toggle>
+        <mat-button-toggle value="filter">Filtro</mat-button-toggle>
+      </mat-button-toggle-group>
+
+      @if (downloadHref(); as href) {
+        <a mat-stroked-button class="download" [href]="href" download>Baixar arquivo</a>
+      }
+    </div>
+    }
+  </header>
+
+  @if (server()) {
+    <div class="controls">
+      @if (mode() === 'tail') {
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="count">
+          <mat-label>Linhas</mat-label>
+          <input matInput type="number" min="1" max="10000" [value]="lineCount()"
+                 (change)="setLineCount(inputValue($event))" [disabled]="controlsDisabled()" />
+        </mat-form-field>
+        <button mat-flat-button type="button" (click)="refresh()" [disabled]="controlsDisabled() || !file()">
+          Atualizar
+        </button>
+      }
+      @if (mode() === 'live') {
+        <button mat-flat-button type="button" (click)="togglePause()" [disabled]="controlsDisabled() || !file()">
+          {{ paused() ? 'Continuar' : 'Pausar' }}@if (paused() && pending().length > 0) { ({{ pending().length }}) }
+        </button>
+        @if (!autoScroll()) {
+          <button mat-stroked-button type="button" (click)="goToEnd()">Ir para o fim</button>
         }
-      </mat-select>
-    </mat-form-field>
+      }
+      @if (mode() === 'live' || mode() === 'filter') {
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="text">
+          <mat-label>{{ mode() === 'live' ? 'Destacar e filtrar texto' : 'Texto' }}</mat-label>
+          <input matInput [value]="text()" (input)="text.set(inputValue($event))" (keyup.enter)="refresh()"
+                 [disabled]="controlsDisabled()" />
+        </mat-form-field>
+        <mat-checkbox [checked]="regex()" (change)="regex.set($event.checked)" [disabled]="controlsDisabled()">
+          regex
+        </mat-checkbox>
+      }
+      @if (mode() === 'filter') {
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="when">
+          <mat-label>De</mat-label>
+          <input matInput type="datetime-local" [value]="from()" (change)="from.set(inputValue($event))"
+                 [disabled]="controlsDisabled()" />
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="when">
+          <mat-label>Até</mat-label>
+          <input matInput type="datetime-local" [value]="to()" (change)="to.set(inputValue($event))"
+                 [disabled]="controlsDisabled()" />
+        </mat-form-field>
+        <button mat-flat-button type="button" (click)="refresh()" [disabled]="controlsDisabled() || !file()">
+          Filtrar
+        </button>
+      }
+    </div>
+  }
 
-    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="file">
-      <mat-label>Arquivo</mat-label>
-      <mat-select [value]="file()" (selectionChange)="selectFile($event.value)" [disabled]="controlsDisabled()">
-        @for (f of files(); track f.name) {
-          <mat-option [value]="f.name">{{ f.name }}</mat-option>
-        }
-      </mat-select>
-    </mat-form-field>
+  @if (error(); as msg) {
+    <p class="msg error" role="alert">{{ msg }}</p>
+  } @else if (unavailable()) {
+    <p class="msg error" role="alert">Servidor indisponível: o Tomcat pode estar fora do ar.</p>
+  }
+  @if (connectionLost()) {
+    <p class="msg error" role="alert">
+      {{ connectionMessage() }}
+      <button mat-button type="button" (click)="reconnect()">Reconectar</button>
+    </p>
+  }
+  @if (truncated()) {
+    <p class="msg warn">Resultado limitado: refine o filtro</p>
+  }
 
-    <mat-button-toggle-group [value]="mode()" (change)="setMode($event.value)" [disabled]="controlsDisabled()"
-                             aria-label="Modo">
-      <mat-button-toggle value="live">Ao vivo</mat-button-toggle>
-      <mat-button-toggle value="tail">Últimas linhas</mat-button-toggle>
-      <mat-button-toggle value="filter">Filtro</mat-button-toggle>
-    </mat-button-toggle-group>
-
-    @if (downloadHref(); as href) {
-      <a mat-stroked-button [href]="href" download>Baixar</a>
+  <div class="screen">
+    @if (loading()) {
+      <mat-progress-bar class="progress" mode="indeterminate" />
+    }
+    <app-log-lines class="lines" [lines]="visibleLines()" [term]="highlightTerm()" [regex]="regex()"
+                   [autoScroll]="autoScroll() && !paused()" (userScrolledUp)="autoScroll.set(!$event)" />
+    @if (!server()) {
+      <div class="screen-empty">
+        <p class="screen-empty-title">Escolha um servidor para ver o catalina.log</p>
+        <p>O arquivo do dia abre ao vivo. Use Últimas linhas para olhar o que já passou, ou Filtro para buscar por texto e horário.</p>
+      </div>
     }
   </div>
 
-  <div class="row">
-    @if (mode() === 'tail') {
-      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="count">
-        <mat-label>Linhas</mat-label>
-        <input matInput type="number" min="1" max="10000" [value]="lineCount()"
-               (change)="setLineCount(inputValue($event))" [disabled]="controlsDisabled()" />
-      </mat-form-field>
-      <button mat-flat-button type="button" (click)="refresh()" [disabled]="controlsDisabled() || !file()">
-        Atualizar
-      </button>
-    }
-    @if (mode() === 'live') {
-      <button mat-flat-button type="button" (click)="togglePause()" [disabled]="controlsDisabled() || !file()">
-        {{ paused() ? 'Continuar' : 'Pausar' }}@if (paused() && pending().length > 0) { ({{ pending().length }}) }
-      </button>
-      @if (!autoScroll()) {
-        <button mat-stroked-button type="button" (click)="goToEnd()">Ir para o fim</button>
+  <footer class="status" aria-live="polite">
+    @if (server() && file()) {
+      @if (mode() === 'live') {
+        <span class="live" [class.paused]="paused() || connectionLost()">
+          {{ connectionLost() ? 'Desconectado' : paused() ? 'Pausado' : 'Ao vivo' }}
+        </span>
+      }
+      <span>{{ file() }}</span>
+      <span>{{ visibleLines().length.toLocaleString('pt-BR') }} {{ visibleLines().length === 1 ? 'linha' : 'linhas' }}</span>
+      @if (mode() === 'live' && !autoScroll()) {
+        <span>Rolagem parada: novas linhas chegam no fim</span>
       }
     }
-    @if (mode() === 'live' || mode() === 'filter') {
-      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="text">
-        <mat-label>Texto</mat-label>
-        <input matInput [value]="text()" (input)="text.set(inputValue($event))" (keyup.enter)="refresh()"
-               [disabled]="controlsDisabled()" />
-      </mat-form-field>
-      <mat-checkbox [checked]="regex()" (change)="regex.set($event.checked)" [disabled]="controlsDisabled()">
-        regex
-      </mat-checkbox>
-    }
-    @if (mode() === 'filter') {
-      <mat-form-field appearance="outline" subscriptSizing="dynamic">
-        <mat-label>De</mat-label>
-        <input matInput type="datetime-local" [value]="from()" (change)="from.set(inputValue($event))"
-               [disabled]="controlsDisabled()" />
-      </mat-form-field>
-      <mat-form-field appearance="outline" subscriptSizing="dynamic">
-        <mat-label>Até</mat-label>
-        <input matInput type="datetime-local" [value]="to()" (change)="to.set(inputValue($event))"
-               [disabled]="controlsDisabled()" />
-      </mat-form-field>
-      <button mat-flat-button type="button" (click)="refresh()" [disabled]="controlsDisabled() || !file()">
-        Filtrar
-      </button>
-    }
-  </div>
+  </footer>
 </section>
-
-@if (loading()) {
-  <mat-progress-bar mode="indeterminate" />
-}
-@if (error(); as msg) {
-  <p class="msg error" role="alert">{{ msg }}</p>
-} @else if (unavailable()) {
-  <p class="msg error" role="alert">Servidor indisponível: o Tomcat pode estar fora do ar.</p>
-}
-@if (connectionLost()) {
-  <p class="msg error" role="alert">
-    {{ connectionMessage() }}
-    <button mat-button type="button" (click)="reconnect()">Reconectar</button>
-  </p>
-}
-@if (truncated()) {
-  <p class="msg warn">Resultado limitado: refine o filtro</p>
-}
-
-<app-log-lines class="lines" [lines]="visibleLines()" [term]="highlightTerm()" [regex]="regex()"
-                [autoScroll]="autoScroll() && !paused()" (userScrolledUp)="autoScroll.set(!$event)" />

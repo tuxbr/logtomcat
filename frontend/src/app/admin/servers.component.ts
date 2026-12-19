@@ -12,10 +12,14 @@ import { adminErrorMessage } from './admin-errors';
 @Component({
   selector: 'app-servers',
   imports: [MatTableModule, MatButtonModule, MatCardModule, MatFormFieldModule, MatInputModule],
+  host: { class: 'page' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <header>
-      <h2>Servidores</h2>
+    <header class="page-head">
+      <div>
+        <h1 class="page-title">Servidores</h1>
+        <p class="page-lede">Cada servidor é um Tomcat com o agente instalado. Depois de cadastrar, use Testar conexão.</p>
+      </div>
       <button mat-flat-button type="button" (click)="startNew()">Novo servidor</button>
     </header>
 
@@ -56,6 +60,7 @@ import { adminErrorMessage } from './admin-errors';
       <p class="msg" role="alert">{{ msg }}</p>
     }
 
+    <div class="surface">
     <table mat-table [dataSource]="servers()">
       <ng-container matColumnDef="status">
         <th mat-header-cell *matHeaderCellDef>Status</th>
@@ -91,6 +96,7 @@ import { adminErrorMessage } from './admin-errors';
       <tr mat-header-row *matHeaderRowDef="columns"></tr>
       <tr mat-row *matRowDef="let row; columns: columns"></tr>
     </table>
+    </div>
   `,
   styles: `
     header { display: flex; align-items: center; justify-content: space-between; }

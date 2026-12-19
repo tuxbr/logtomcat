@@ -22,9 +22,15 @@ const ACTION_LABEL: Record<AuditEvent['action'], string> = {
   selector: 'app-audit',
   providers: [{ provide: MatPaginatorIntl, useFactory: ptBrPaginatorIntl }],
   imports: [DatePipe, MatTableModule, MatPaginatorModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatButtonModule],
+  host: { class: 'page' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2>Auditoria</h2>
+    <header class="page-head">
+      <div>
+        <h1 class="page-title">Auditoria</h1>
+        <p class="page-lede">Quem abriu qual arquivo, de qual servidor e de que forma.</p>
+      </div>
+    </header>
 
     <section class="filters">
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
@@ -48,6 +54,7 @@ const ACTION_LABEL: Record<AuditEvent['action'], string> = {
       <p class="msg" role="alert">{{ msg }}</p>
     }
 
+    <div class="surface">
     <table mat-table [dataSource]="events()">
       <ng-container matColumnDef="at">
         <th mat-header-cell *matHeaderCellDef>Quando</th>
@@ -75,6 +82,7 @@ const ACTION_LABEL: Record<AuditEvent['action'], string> = {
 
     <mat-paginator [length]="total()" [pageIndex]="page()" [pageSize]="size()" [pageSizeOptions]="[25, 50, 100, 200]"
                    (page)="onPage($event)" aria-label="Páginas da auditoria" />
+    </div>
   `,
   styles: `
     .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }

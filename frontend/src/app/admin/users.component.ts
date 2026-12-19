@@ -15,9 +15,15 @@ const MIN_PASSWORD = 8;
 @Component({
   selector: 'app-users',
   imports: [MatTableModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule],
+  host: { class: 'page' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2>Usuários</h2>
+    <header class="page-head">
+      <div>
+        <h1 class="page-title">Usuários</h1>
+        <p class="page-lede">Leitores veem os logs de todos os servidores. Admins também cadastram servidores e usuários.</p>
+      </div>
+    </header>
 
     <section class="new">
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
@@ -42,6 +48,7 @@ const MIN_PASSWORD = 8;
       <p class="msg" [class.ok]="m.ok" role="status">{{ m.text }}</p>
     }
 
+    <div class="surface">
     <table mat-table [dataSource]="users()">
       <ng-container matColumnDef="username">
         <th mat-header-cell *matHeaderCellDef>Usuário</th>
@@ -72,6 +79,7 @@ const MIN_PASSWORD = 8;
       <tr mat-header-row *matHeaderRowDef="columns"></tr>
       <tr mat-row *matRowDef="let row; columns: columns"></tr>
     </table>
+    </div>
   `,
   styles: `
     .new { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }

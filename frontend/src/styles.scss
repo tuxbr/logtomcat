@@ -1,38 +1,149 @@
-
-// Include theming for Angular Material with `mat.theme()`.
-// This Sass mixin will define CSS variables that are used for styling Angular Material
-// components according to the Material 3 design spec.
-// Learn more about theming and how to use it for your application's
-// custom components at https://material.angular.dev/guide/theming
 @use '@angular/material' as mat;
+@use '@fontsource-variable/instrument-sans/wdth.css';
+@use '@fontsource-variable/jetbrains-mono/wght.css';
+
+// Paleta "painel de instrumentos": moldura mineral clara, tela de log em petróleo.
+:root {
+  --lt-concrete: #e9edf0;   // fundo da moldura
+  --lt-paper: #f8fafb;      // superfícies (barra lateral, tabelas, formulários)
+  --lt-line: #d3dae0;       // divisórias
+  --lt-ink: #17252d;        // texto principal
+  --lt-ink-soft: #5b6b75;   // texto secundário
+  --lt-petrol: #0f2a36;     // tela do log e barra superior
+  --lt-petrol-2: #163746;   // realce sobre o petróleo
+  --lt-screen-text: #cfdde5;
+  --lt-screen-dim: #7f97a5;
+  --lt-signal: #087586;     // ações e seleção
+  --lt-online: #2ea66c;
+  --lt-offline: #8a99a3;
+  --lt-severe: #ff7b72;
+  --lt-warning: #f0b429;
+  --lt-hit: #ffe27a;
+
+  --lt-sans: 'Instrument Sans Variable', 'Segoe UI', system-ui, sans-serif;
+  --lt-mono: 'JetBrains Mono Variable', ui-monospace, Consolas, monospace;
+}
 
 html {
   height: 100%;
   @include mat.theme((
     color: (
-      primary: mat.$azure-palette,
-      tertiary: mat.$blue-palette,
+      primary: mat.$cyan-palette,
+      tertiary: mat.$orange-palette,
     ),
-    typography: (plain-family: (system-ui, "Segoe UI", Arial, sans-serif), brand-family: (system-ui, "Segoe UI", Arial, sans-serif)),
-    density: 0,
+    typography: (
+      plain-family: var(--lt-sans),
+      brand-family: var(--lt-sans),
+    ),
+    density: -1,
+  ));
+  @include mat.theme-overrides((
+    primary: #087586,
+    on-primary: #ffffff,
+    primary-container: #d3eef1,
+    on-primary-container: #063c45,
+    secondary-container: #dbe5ea,
+    on-secondary-container: #17252d,
+    surface: #f8fafb,
+    on-surface: #17252d,
+    on-surface-variant: #5b6b75,
+    surface-container-lowest: #ffffff,
+    surface-container-low: #f8fafb,
+    surface-container: #f1f4f6,
+    surface-container-high: #e9edf0,
+    surface-container-highest: #e1e7eb,
+    outline: #8d9aa3,
+    outline-variant: #d3dae0,
+    corner-extra-small: 4px,
+    corner-small: 6px,
+    corner-medium: 10px,
+    corner-full: 8px,
+  ));
+}
+
+// Modo selecionado em destaque, na cor da tela do log.
+.mat-button-toggle-group {
+  @include mat.button-toggle-overrides((
+    selected-state-background-color: #0f2a36,
+    selected-state-text-color: #ffffff,
+    text-color: #17252d,
+    divider-color: #d3dae0,
+    shape: 8px,
   ));
 }
 
 body {
-  // Default the application to a light color theme. This can be changed to
-  // `dark` to enable the dark color theme, or to `light dark` to defer to the
-  // user's system settings.
   color-scheme: light;
-
-  // Set a default background, font and text colors for the application using
-  // Angular Material's system-level CSS variables. Learn more about these
-  // variables at https://material.angular.dev/guide/system-variables
-  background-color: var(--mat-sys-surface);
-  color: var(--mat-sys-on-surface);
+  background-color: var(--lt-concrete);
+  color: var(--lt-ink);
   font: var(--mat-sys-body-medium);
-
-  // Reset the user agent margin.
+  font-family: var(--lt-sans);
+  font-stretch: 96%;
   margin: 0;
   height: 100%;
+  -webkit-font-smoothing: antialiased;
 }
-/* You can add global styles to this file, and also import other style files */
+
+:focus-visible {
+  outline: 2px solid var(--lt-signal);
+  outline-offset: 2px;
+}
+
+// Páginas de administração: cabeçalho e superfície comuns.
+.page {
+  display: block;
+  box-sizing: border-box;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 28px 24px 40px;
+}
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.page-title {
+  font-size: 1.75rem;
+  font-weight: 620;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+
+.page-lede {
+  color: var(--lt-ink-soft);
+  margin: 4px 0 0;
+  max-width: 60ch;
+}
+
+.surface {
+  background: var(--lt-paper);
+  border: 1px solid var(--lt-line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.mat-mdc-table {
+  background: transparent !important;
+}
+
+.mat-mdc-header-cell {
+  color: var(--lt-ink-soft);
+  font-weight: 600;
+}
+
+.mat-mdc-paginator {
+  background: transparent !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

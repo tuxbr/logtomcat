@@ -77,6 +77,7 @@ export class ViewerComponent {
   protected readonly connectionMessage = signal(MSG_CONNECTION_LOST);
 
   protected readonly server = computed(() => this.servers().find((s) => s.id === this.serverId()) ?? null);
+  protected readonly onlineCount = computed(() => this.servers().filter((s) => s.status === 'ONLINE').length);
   protected readonly controlsDisabled = computed(
     () => this.server() === null || this.unavailable() || this.server()?.status === 'OFFLINE',
   );

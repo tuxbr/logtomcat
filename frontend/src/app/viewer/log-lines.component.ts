@@ -25,7 +25,7 @@ const BOTTOM_SLACK = 40;
   imports: [ScrollingModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <cdk-virtual-scroll-viewport class="viewport" [itemSize]="18" minBufferPx="600" maxBufferPx="1200">
+    <cdk-virtual-scroll-viewport class="viewport" [itemSize]="20" minBufferPx="600" maxBufferPx="1200">
       <div *cdkVirtualFor="let line of lines(); trackBy: trackByIndex" class="line" [class]="levelClass(line)">
         @for (seg of highlight(line, term(), regex()); track $index) {<span [class.hit]="seg.hit">{{ seg.text }}</span>}
       </div>
@@ -35,15 +35,25 @@ const BOTTOM_SLACK = 40;
     :host { display: block; height: 100%; min-height: 0; }
     .viewport {
       height: 100%;
-      font-family: ui-monospace, Consolas, 'Courier New', monospace;
+      font-family: var(--lt-mono);
       font-size: 12.5px;
-      background: var(--mat-sys-surface-container-lowest);
-      border: 1px solid var(--mat-sys-outline-variant);
+      font-variant-ligatures: none;
+      color: var(--lt-screen-text);
+      background: var(--lt-petrol);
+      color-scheme: dark;
     }
-    .line { height: 18px; line-height: 18px; white-space: pre; padding: 0 8px; }
-    .sev { color: #b3261e; }
-    .warn { color: #8a6100; }
-    .hit { background: #ffe082; }
+    .viewport ::selection { background: #2f6f85; }
+    .line {
+      height: 20px;
+      line-height: 20px;
+      white-space: pre;
+      padding: 0 16px 0 14px;
+      border-left: 3px solid transparent;
+    }
+    .line:hover { background: var(--lt-petrol-2); }
+    .sev { color: var(--lt-severe); border-left-color: var(--lt-severe); background: rgba(255, 123, 114, 0.07); }
+    .warn { color: var(--lt-warning); border-left-color: var(--lt-warning); }
+    .hit { background: var(--lt-hit); color: #1d1600; border-radius: 2px; }
   `,
 })
 export class LogLinesComponent {
