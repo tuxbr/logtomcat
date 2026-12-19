@@ -13,6 +13,8 @@ public class AdminAuditService {
     public static final String GROUP_CREATED = "GROUP_CREATED";
     public static final String GROUP_DELETED = "GROUP_DELETED";
     public static final String GROUP_RENAMED = "GROUP_RENAMED";
+    public static final String GROUP_ACTIVATED = "GROUP_ACTIVATED";
+    public static final String GROUP_DEACTIVATED = "GROUP_DEACTIVATED";
     public static final String GROUP_ACTION_ADDED = "GROUP_ACTION_ADDED";
     public static final String GROUP_ACTION_REMOVED = "GROUP_ACTION_REMOVED";
     public static final String GROUP_SERVER_ADDED = "GROUP_SERVER_ADDED";

@@ -30,10 +30,12 @@ public class GroupController {
                                @NotNull Set<@NotNull Long> serverIds, @NotNull Set<@NotNull Long> userIds,
                                @NotNull Set<@NotNull Long> profileIds) {}
 
+    public record ActiveRequest(@NotNull Boolean active) {}
+
     public record Ref(Long id, String name) {}
 
     public record GroupView(Long id, String name, String description, List<String> actions, List<Ref> servers,
-                            List<Ref> users, List<Ref> profiles) {}
+                            List<Ref> users, List<Ref> profiles, boolean active) {}
 
     private final GroupService service;
 
@@ -55,6 +57,11 @@ public class GroupController {
     @PutMapping("/{id}")
     public GroupView update(@PathVariable Long id, @Valid @RequestBody GroupRequest req, Principal principal) {
         return service.update(id, req, principal.getName());
+    }
+
+    @PutMapping("/{id}/active")
+    public GroupView setActive(@PathVariable Long id, @Valid @RequestBody ActiveRequest req, Principal principal) {
+        return service.setActive(id, req.active(), principal.getName());
     }
 
     @DeleteMapping("/{id}")

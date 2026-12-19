@@ -14,7 +14,7 @@ public interface AccessGroupRepository extends JpaRepository<AccessGroup, Long> 
 
     @EntityGraph(attributePaths = {"servers", "actions"})
     @Query("select distinct g from AccessGroup g left join g.users u left join g.profiles p "
-            + "where u.username = :username or p.id in :profileIds")
+            + "where g.active = true and (u.username = :username or p.id in :profileIds)")
     List<AccessGroup> findByMemberOrProfiles(@Param("username") String username,
                                              @Param("profileIds") Collection<Long> profileIds);
 

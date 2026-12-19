@@ -60,7 +60,7 @@ import { adminErrorMessage } from './admin-errors';
             <mat-label>Grupos</mat-label>
             <mat-select multiple [value]="groupIds()" (selectionChange)="groupIds.set($event.value)">
               @for (g of allGroups(); track g.id) {
-                <mat-option [value]="g.id">{{ g.name }}</mat-option>
+                <mat-option [value]="g.id">{{ g.name }}{{ g.active ? '' : ' (inativo)' }}</mat-option>
               }
             </mat-select>
           </mat-form-field>

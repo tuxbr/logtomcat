@@ -18,6 +18,9 @@ public class AccessGroup {
     private String name;
     @Column(length = 500)
     private String description;
+    /** Grupo inativo guarda seus vinculos, mas nao concede acesso. */
+    @Column(nullable = false)
+    private boolean active = true;
 
     @ElementCollection
     @Enumerated(EnumType.STRING)
@@ -52,6 +55,8 @@ public class AccessGroup {
     public void setName(String name) { this.name = name; }
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }
+    public boolean isActive() { return active; }
+    public void setActive(boolean active) { this.active = active; }
     public Set<ServerAction> getActions() { return actions; }
     public Set<Server> getServers() { return servers; }
     public Set<AppUser> getUsers() { return users; }

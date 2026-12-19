@@ -103,6 +103,9 @@ export class ApiService {
   updateGroup(id: number, body: GroupInput): Observable<AccessGroup> {
     return this.http.put<AccessGroup>(`/api/groups/${id}`, body);
   }
+  setGroupActive(id: number, active: boolean): Observable<AccessGroup> {
+    return this.http.put<AccessGroup>(`/api/groups/${id}/active`, { active });
+  }
   deleteGroup(id: number): Observable<void> {
     return this.http.delete<void>(`/api/groups/${id}`);
   }

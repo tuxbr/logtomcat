@@ -142,6 +142,7 @@ export interface AccessGroup {
   servers: Ref[];
   users: Ref[];
   profiles: Ref[];
+  active: boolean;
 }
 
 export interface GroupInput {

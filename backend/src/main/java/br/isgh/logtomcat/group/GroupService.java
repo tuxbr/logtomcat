@@ -153,6 +153,24 @@ public class GroupService {
         return view(g);
     }
 
+    /** Desativar corta o acesso dos membros na hora; reativar so devolve, entao nao avisa ninguem. */
+    public GroupController.GroupView setActive(Long id, boolean active, String actor) {
+        AccessGroup g = groups.findById(id).orElseThrow(() -> new GroupException(HttpStatus.NOT_FOUND, "NOT_FOUND"));
+        if (g.isActive() == active) {
+            return view(g);
+        }
+        g.setActive(active);
+        groups.saveAndFlush(g);
+        audit.record(actor, active ? AdminAuditService.GROUP_ACTIVATED : AdminAuditService.GROUP_DEACTIVATED,
+                AdminAuditService.GROUP, g.getName(), null);
+        if (!active) {
+            Set<String> members = new HashSet<>(usernames(g.getUsers()));
+            members.addAll(usernamesOfProfiles(g.getProfiles()));
+            publish(members);
+        }
+        return view(g);
+    }
+
     public void delete(Long id, String actor) {
         AccessGroup g = groups.findById(id).orElseThrow(() -> new GroupException(HttpStatus.NOT_FOUND, "NOT_FOUND"));
         Set<String> members = new HashSet<>(usernames(g.getUsers()));
@@ -253,6 +271,7 @@ public class GroupService {
                 g.getUsers().stream().sorted(Comparator.comparing(AppUser::getUsername, String.CASE_INSENSITIVE_ORDER))
                         .map(u -> new GroupController.Ref(u.getId(), u.getUsername())).toList(),
                 g.getProfiles().stream().sorted(Comparator.comparing(Profile::getName, String.CASE_INSENSITIVE_ORDER))
-                        .map(p -> new GroupController.Ref(p.getId(), p.getName())).toList());
+                        .map(p -> new GroupController.Ref(p.getId(), p.getName())).toList(),
+                g.isActive());
     }
 }

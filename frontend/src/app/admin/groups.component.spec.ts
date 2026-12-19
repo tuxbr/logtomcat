@@ -24,6 +24,7 @@ const GROUPS: AccessGroup[] = [
       { id: 4, name: 'caio' },
     ],
     profiles: [{ id: 5, name: 'Dev' }],
+    active: true,
   },
 ];
 
@@ -90,7 +91,7 @@ describe('GroupsComponent', () => {
     const headers = Array.from(el.querySelectorAll('th')).map((th) => th.textContent?.trim());
     expect(headers).toContain('Perfis');
     const cells = Array.from(el.querySelectorAll('tr.mat-mdc-row td')).map((td) => td.textContent?.trim());
-    expect(cells).toEqual(['Infra', 'Ver · Buscar', '2', '3', '1', 'EditarExcluir']);
+    expect(cells).toEqual(['Infra', 'Ver · Buscar', '2', '3', '1', 'Ativo', 'DesativarEditarExcluir']);
   });
 
   it('cria grupo com perfis', async () => {
@@ -158,6 +159,41 @@ describe('GroupsComponent', () => {
     expect(req.request.method).toBe('PUT');
     expect(req.request.body.description).toBe('Time de infraestrutura');
     expect(req.request.body.profileIds).toEqual([5]);
+    req.flush(GROUPS[0]);
+    http.expectOne('/api/groups').flush(GROUPS);
+    await fixture.whenStable();
+  });
+
+  it('desativar pede confirmação e chama PUT active=false', async () => {
+    const { fixture, c, el } = await setup();
+    confirmAnswer = false;
+    c['toggleActive'](GROUPS[0]);
+    expect(confirmSpy).toHaveBeenCalledWith(
+      'Desativar o grupo Infra? 3 usuário(s) perderão o acesso dado por ele até que seja reativado.',
+    );
+    http.expectNone('/api/groups/7/active');
+
+    confirmAnswer = true;
+    c['toggleActive'](GROUPS[0]);
+    const req = http.expectOne('/api/groups/7/active');
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body).toEqual({ active: false });
+    const inactive = { ...GROUPS[0], active: false };
+    req.flush(inactive);
+    http.expectOne('/api/groups').flush([inactive]);
+    await fixture.whenStable();
+    const row = el.querySelector('tr.mat-mdc-row')!;
+    expect(row.classList).toContain('inativo');
+    expect(row.textContent).toContain('Inativo');
+    expect(row.textContent).toContain('Ativar');
+  });
+
+  it('ativar não pede confirmação e chama PUT active=true', async () => {
+    const { fixture, c } = await setup();
+    c['toggleActive']({ ...GROUPS[0], active: false });
+    expect(confirmSpy).not.toHaveBeenCalled();
+    const req = http.expectOne('/api/groups/7/active');
+    expect(req.request.body).toEqual({ active: true });
     req.flush(GROUPS[0]);
     http.expectOne('/api/groups').flush(GROUPS);
     await fixture.whenStable();

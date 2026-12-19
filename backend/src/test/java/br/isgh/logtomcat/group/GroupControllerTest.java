@@ -210,6 +210,75 @@ class GroupControllerTest {
         mvc.perform(Http.csrf(delete("/api/groups/" + id)).session(admin)).andExpect(status().isNotFound());
     }
 
+    private ResultActions setActive(long id, String json) throws Exception {
+        return send(put("/api/groups/" + id + "/active"), json);
+    }
+
+    @Test
+    void desativarGrupoCortaAcessoAuditaEAvisaMembros() throws Exception {
+        long id = create("Infra", "[\"SEARCH\"]", List.of(s1.getId()), List.of(joao.getId()), List.of(dev.getId()));
+        comPerfil("maria", dev);
+        assertThat(access.forUser("joao").canSee(s1.getId())).isTrue();
+        assertThat(access.forUser("maria").canSee(s1.getId())).isTrue();
+        audits.deleteAll();
+        events.clear();
+
+        setActive(id, "{\"active\":false}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false));
+
+        assertThat(access.forUser("joao").grants()).isEmpty();
+        assertThat(access.forUser("maria").grants()).isEmpty();
+        assertThat(auditPairs()).containsExactly("GROUP_DEACTIVATED");
+        assertThat(audit().get(0).getTargetName()).isEqualTo("Infra");
+        assertThat(events.stream(GroupAccessChangedEvent.class).toList())
+                .containsExactly(new GroupAccessChangedEvent(Set.of("joao", "maria")));
+        mvc.perform(get("/api/groups").session(admin)).andExpect(jsonPath("$[0].active").value(false))
+                .andExpect(jsonPath("$[0].users.length()").value(1));
+    }
+
+    @Test
+    void reativarGrupoDevolveAcessoSemEvento() throws Exception {
+        long id = create("Infra", "[\"SEARCH\"]", List.of(s1.getId()), List.of(joao.getId()));
+        setActive(id, "{\"active\":false}").andExpect(status().isOk());
+        audits.deleteAll();
+        events.clear();
+
+        setActive(id, "{\"active\":true}").andExpect(status().isOk()).andExpect(jsonPath("$.active").value(true));
+
+        assertThat(access.forUser("joao").canSee(s1.getId())).isTrue();
+        assertThat(auditPairs()).containsExactly("GROUP_ACTIVATED");
+        assertThat(events.stream(GroupAccessChangedEvent.class).toList()).isEmpty();
+    }
+
+    @Test
+    void mesmoEstadoNaoAuditaNemAvisa() throws Exception {
+        long id = create("Infra", "[\"SEARCH\"]", List.of(s1.getId()), List.of(joao.getId()));
+        audits.deleteAll();
+        events.clear();
+        setActive(id, "{\"active\":true}").andExpect(status().isOk());
+        assertThat(audit()).isEmpty();
+        assertThat(events.stream(GroupAccessChangedEvent.class).toList()).isEmpty();
+    }
+
+    @Test
+    void editarGrupoInativoMantemInativo() throws Exception {
+        long id = create("Infra", "[\"SEARCH\"]", List.of(s1.getId()), List.of(joao.getId()));
+        setActive(id, "{\"active\":false}").andExpect(status().isOk());
+        send(put("/api/groups/" + id), body("Infra2", "[\"SEARCH\"]", List.of(s1.getId()), List.of(joao.getId())))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(false));
+        assertThat(access.forUser("joao").grants()).isEmpty();
+    }
+
+    @Test
+    void ativacaoInvalidaOuGrupoInexistente() throws Exception {
+        long id = create("Infra", "[]", List.of(), List.of());
+        setActive(id, "{}").andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("VALIDATION"));
+        setActive(id + 999, "{\"active\":false}").andExpect(status().isNotFound());
+        mvc.perform(Http.csrf(put("/api/groups/" + id + "/active")).session(leitor)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))
+                .andExpect(status().isForbidden());
+    }
+
     @Test
     void putPublicaEventoComAfetados() throws Exception {
         long id = create("Infra", "[\"SEARCH\"]", List.of(s1.getId()), List.of(joao.getId()));

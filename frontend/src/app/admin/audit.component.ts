@@ -23,6 +23,8 @@ const ADMIN_ACTION_LABEL: Record<string, string> = {
   GROUP_CREATED: 'Grupo criado',
   GROUP_DELETED: 'Grupo excluído',
   GROUP_RENAMED: 'Grupo renomeado',
+  GROUP_ACTIVATED: 'Grupo ativado',
+  GROUP_DEACTIVATED: 'Grupo desativado',
   GROUP_ACTION_ADDED: 'Ação concedida',
   GROUP_ACTION_REMOVED: 'Ação retirada',
   GROUP_SERVER_ADDED: 'Servidor incluído',

@@ -113,15 +113,20 @@ import { adminErrorMessage } from './admin-errors';
           <th mat-header-cell *matHeaderCellDef>Perfis</th>
           <td mat-cell *matCellDef="let g">{{ g.profiles.length }}</td>
         </ng-container>
+        <ng-container matColumnDef="active">
+          <th mat-header-cell *matHeaderCellDef>Situação</th>
+          <td mat-cell *matCellDef="let g">{{ g.active ? 'Ativo' : 'Inativo' }}</td>
+        </ng-container>
         <ng-container matColumnDef="buttons">
           <th mat-header-cell *matHeaderCellDef></th>
           <td mat-cell *matCellDef="let g" class="buttons">
+            <button mat-button type="button" (click)="toggleActive(g)">{{ g.active ? 'Desativar' : 'Ativar' }}</button>
             <button mat-button type="button" (click)="startEdit(g)">Editar</button>
             <button mat-button type="button" (click)="remove(g)">Excluir</button>
           </td>
         </ng-container>
         <tr mat-header-row *matHeaderRowDef="columns"></tr>
-        <tr mat-row *matRowDef="let row; columns: columns"></tr>
+        <tr mat-row *matRowDef="let row; columns: columns" [class.inativo]="!row.active"></tr>
       </table>
     </div>
   `,
@@ -134,13 +139,14 @@ import { adminErrorMessage } from './admin-errors';
     .dica { width: 100%; margin: 0; color: var(--mat-sys-on-surface-variant); }
     .msg { background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); padding: 6px 10px; border-radius: 4px; }
     .buttons { white-space: nowrap; text-align: right; }
+    tr.inativo td:not(.buttons) { color: var(--mat-sys-on-surface-variant); }
   `,
 })
 export class GroupsComponent {
   private readonly api = inject(ApiService);
   private readonly confirm = inject(CONFIRM);
 
-  protected readonly columns = ['name', 'actions', 'servers', 'users', 'profiles', 'buttons'];
+  protected readonly columns = ['name', 'actions', 'servers', 'users', 'profiles', 'active', 'buttons'];
   protected readonly grantable = GRANTABLE_ACTIONS;
   protected readonly groups = signal<AccessGroup[]>([]);
   protected readonly allServers = signal<ServerSummary[]>([]);
@@ -243,6 +249,16 @@ export class GroupsComponent {
         this.saving.set(false);
         this.message.set(adminErrorMessage(err));
       },
+    });
+  }
+
+  /** Desativar corta o acesso dos membros na hora, então pede confirmação; reativar não. */
+  protected toggleActive(g: AccessGroup): void {
+    if (g.active && !this.confirm(`Desativar o grupo ${g.name}? ${g.users.length} usuário(s) perderão o acesso dado por ele até que seja reativado.`)) return;
+    this.message.set(null);
+    this.api.setGroupActive(g.id, !g.active).subscribe({
+      next: () => this.load(),
+      error: (err: unknown) => this.message.set(adminErrorMessage(err)),
     });
   }
 
