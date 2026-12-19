@@ -117,7 +117,7 @@ public class UserService {
     }
 
     static UserController.UserView view(AppUser u) {
-        List<UserController.Ref> refs = u.getProfiles().stream().sorted(Comparator.comparing(Profile::getName))
+        List<UserController.Ref> refs = u.getProfiles().stream().sorted(Comparator.comparing(Profile::getName, String.CASE_INSENSITIVE_ORDER))
                 .map(p -> new UserController.Ref(p.getId(), p.getName())).toList();
         return new UserController.UserView(u.getId(), u.getUsername(), refs, u.isAdmin(), u.isActive());
     }

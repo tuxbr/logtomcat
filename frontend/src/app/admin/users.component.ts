@@ -60,9 +60,9 @@ const MIN_PASSWORD = 8;
       <ng-container matColumnDef="profiles">
         <th mat-header-cell *matHeaderCellDef>Perfis</th>
         <td mat-cell *matCellDef="let u">
-          <span class="nomes">{{ profileNames(u) }}</span>
-          <mat-select multiple class="row-select" aria-label="Perfis" [value]="rowValue(u)"
+          <mat-select multiple class="row-select" aria-label="Perfis" placeholder="Sem perfis" [value]="rowValue(u)"
                       (selectionChange)="rowSelect(u, $event.value)" (openedChange)="rowClosed(u, $event)">
+            <mat-select-trigger>{{ rowNames(u) }}</mat-select-trigger>
             @for (p of profiles(); track p.id) {
               <mat-option [value]="p.id">{{ p.name }}</mat-option>
             }
@@ -123,8 +123,13 @@ export class UsersComponent {
     });
   }
 
-  protected profileNames(u: AppUserRow): string {
-    return u.profiles.map((p) => p.name).join(' · ');
+  protected rowNames(u: AppUserRow): string {
+    const pend = this.pending()[u.id];
+    if (!pend) return u.profiles.map((p) => p.name).join(' · ');
+    return this.profiles()
+      .filter((p) => pend.includes(p.id))
+      .map((p) => p.name)
+      .join(' · ');
   }
 
   protected rowValue(u: AppUserRow): number[] {

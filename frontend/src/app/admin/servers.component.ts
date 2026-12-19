@@ -239,9 +239,18 @@ export class ServersComponent {
 
   constructor() {
     this.load();
-    this.api.listGroups().subscribe({ next: (l) => this.allGroups.set(l) });
-    this.api.listUsers().subscribe({ next: (l) => this.allUsers.set(l) });
-    this.api.listProfiles().subscribe({ next: (l) => this.allProfiles.set(l) });
+    this.api.listGroups().subscribe({
+      next: (l) => this.allGroups.set(l),
+      error: () => this.message.set('Não foi possível carregar os grupos.'),
+    });
+    this.api.listUsers().subscribe({
+      next: (l) => this.allUsers.set(l),
+      error: () => this.message.set('Não foi possível carregar os usuários.'),
+    });
+    this.api.listProfiles().subscribe({
+      next: (l) => this.allProfiles.set(l),
+      error: () => this.message.set('Não foi possível carregar os perfis.'),
+    });
   }
 
   protected label(a: ServerAction): string {

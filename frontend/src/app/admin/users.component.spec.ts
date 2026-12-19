@@ -70,7 +70,8 @@ describe('UsersComponent', () => {
       { id: 1, username: 'admin', profiles: [{ id: 1, name: 'Administrador' }, { id: 2, name: 'Dev' }], admin: true, active: true },
     ];
     const { el } = await setup(two);
-    expect(el.querySelector('tr.mat-mdc-row')?.textContent).toContain('Administrador · Dev');
+    const text = el.querySelector('tr.mat-mdc-row')?.textContent ?? '';
+    expect(text.split('Administrador · Dev').length - 1).toBe(1);
   });
 
   it('altera perfis da linha uma vez, ao fechar, e só se mudou', async () => {

@@ -109,7 +109,7 @@ Remover um usuário ou perfil de um grupo, tirar um servidor ou uma ação de um
 
 Todas as mudanças em perfis, grupos e acessos diretos ficam registradas em Auditoria, na aba "Administração".
 
-> **Atenção ao atualizar:** depois do deploy desta versão, os LEITORes atuais ficam **sem acesso** até o admin criar os grupos e incluí-los. A migração V2 cria as tabelas de grupos vazias; nada é concedido automaticamente.
+> **Atenção ao atualizar:** usuários sem o perfil Administrador só veem os servidores a que chegam por grupos, perfis ou acesso direto. Depois do deploy desta versão, o admin precisa configurar esses acessos (grupos, perfis e acessos diretos); as migrações criam as tabelas vazias e nada é concedido automaticamente.
 
 ## Perfis
 

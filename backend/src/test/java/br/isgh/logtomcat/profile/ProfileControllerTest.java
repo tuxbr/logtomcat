@@ -41,6 +41,9 @@ class ProfileControllerTest {
     @Autowired UserRepository users;
     @Autowired ProfileRepository profiles;
     @Autowired AccessGroupRepository groups;
+    @Autowired br.isgh.logtomcat.group.ServerGrantRepository serverGrants;
+    @Autowired br.isgh.logtomcat.server.ServerRepository servers;
+    @Autowired br.isgh.logtomcat.server.TokenCipher cipher;
     @Autowired AdminAuditRepository audits;
     @Autowired PasswordEncoder encoder;
     @Autowired ApplicationEvents events;
@@ -53,6 +56,7 @@ class ProfileControllerTest {
     void seed() throws Exception {
         audits.deleteAll();
         groups.deleteAll();
+        servers.deleteAll();
         users.deleteAll();
         profiles.findAll().stream().filter(p -> !p.isSystemProfile()).forEach(profiles::delete);
         Users.admin(users, profiles, "admin", "senha123", encoder);
@@ -205,5 +209,30 @@ class ProfileControllerTest {
         events.clear();
         mvc.perform(Http.csrf(delete("/api/profiles/" + dev)).session(admin)).andExpect(status().isNoContent());
         assertThat(events.stream(GroupAccessChangedEvent.class).toList()).isEmpty();
+    }
+
+    @Test
+    void excluirPerfilEmGrupoEComAcessoDiretoLimpaVinculos() throws Exception {
+        var server = servers.save(new br.isgh.logtomcat.server.Server("s", "http://h:1", "9", cipher.encrypt("t")));
+        long dev = create("Dev");
+        long outro = create("Outro");
+        var devProfile = profiles.findById(dev).orElseThrow();
+        var outroProfile = profiles.findById(outro).orElseThrow();
+        var group = br.isgh.logtomcat.support.Grants.profileGroup(groups, "g",
+                Set.of(br.isgh.logtomcat.group.ServerAction.SEARCH), List.of(server), List.of(devProfile, outroProfile));
+        br.isgh.logtomcat.support.Grants.direct(serverGrants, server, devProfile,
+                Set.of(br.isgh.logtomcat.group.ServerAction.SEARCH));
+        br.isgh.logtomcat.support.Grants.direct(serverGrants, server, outroProfile,
+                Set.of(br.isgh.logtomcat.group.ServerAction.SEARCH));
+
+        mvc.perform(Http.csrf(delete("/api/profiles/" + dev)).session(admin)).andExpect(status().isNoContent());
+
+        mvc.perform(get("/api/groups").session(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(group.getId()))
+                .andExpect(jsonPath("$[0].profiles.length()").value(1))
+                .andExpect(jsonPath("$[0].profiles[0].name").value("Outro"));
+        var remaining = serverGrants.findByServerId(server.getId());
+        assertThat(remaining).hasSize(1);
+        assertThat(remaining.get(0).getProfile().getId()).isEqualTo(outro);
     }
 }

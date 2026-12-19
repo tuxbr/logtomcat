@@ -253,6 +253,25 @@ class ServerControllerTest {
     }
 
     @Test
+    void excluirServidorComAcessosDiretosEGruposLimpaVinculos() throws Exception {
+        Server s = save("a", CLOSED);
+        Server outro = save("b", CLOSED);
+        var dev = profiles.save(new br.isgh.logtomcat.profile.Profile("Dev", null));
+        Grants.grant(groups, "g", Set.of(ServerAction.SEARCH), List.of(s, outro), List.of(leitorUser));
+        Grants.direct(serverGrants, s, leitorUser, Set.of(ServerAction.SEARCH));
+        Grants.direct(serverGrants, s, dev, Set.of(ServerAction.DOWNLOAD));
+        Grants.direct(serverGrants, outro, dev, Set.of(ServerAction.DOWNLOAD));
+
+        mvc.perform(csrf(delete("/api/servers/" + s.getId())).session(admin)).andExpect(status().isNoContent());
+
+        assertThat(servers.findById(s.getId())).isEmpty();
+        assertThat(serverGrants.findByServerId(s.getId())).isEmpty();
+        assertThat(groups.findByServersId(s.getId())).isEmpty();
+        assertThat(serverGrants.findByServerId(outro.getId())).hasSize(1);
+        assertThat(groups.findByServersId(outro.getId())).hasSize(1);
+    }
+
+    @Test
     void deleteEIdInexistente() throws Exception {
         Server s = save("a", CLOSED);
         mvc.perform(csrf(delete("/api/servers/" + s.getId())).session(admin)).andExpect(status().isNoContent());

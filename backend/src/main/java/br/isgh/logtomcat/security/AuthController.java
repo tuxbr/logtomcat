@@ -88,7 +88,7 @@ public class AuthController {
         String role = auth.getAuthorities().stream().map(GrantedAuthority::getAuthority)
                 .filter(a -> a.startsWith("ROLE_")).map(a -> a.substring(5)).findFirst().orElse("");
         List<String> profiles = users.findWithProfilesByUsername(auth.getName())
-                .map(u -> u.getProfiles().stream().map(Profile::getName).sorted().toList())
+                .map(u -> u.getProfiles().stream().map(Profile::getName).sorted(String.CASE_INSENSITIVE_ORDER).toList())
                 .orElse(List.of());
         return new UserInfo(auth.getName(), role, profiles);
     }
