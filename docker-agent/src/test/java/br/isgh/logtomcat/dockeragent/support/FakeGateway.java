@@ -115,7 +115,8 @@ public class FakeGateway implements DockerGateway {
 
     /**
      * Entrega as linhas do alvo. Em container respeita tail (ultimas N); em service entrega tudo, porque
-     * as replicas vem intercaladas e quem corta as N mais recentes e o chamador.
+     * as replicas vem intercaladas e quem corta as N mais recentes e o chamador. since/until filtram pelo
+     * carimbo depois do tail, como o Docker.
      */
     @Override
     public LogSubscription logs(Target target, LogRequest request, Consumer<String> onRawLine) {
@@ -134,7 +135,8 @@ public class FakeGateway implements DockerGateway {
         if (target.kind() == Target.Kind.CONTAINER && request.tail() != null) {
             from = Math.max(0, all.size() - request.tail());
         }
-        all.subList(from, all.size()).forEach(onRawLine);
+        // como o Docker: o tail corta o fim do log ANTES de filtrar since/until pelo carimbo
+        all.subList(from, all.size()).stream().filter(raw -> inWindow(raw, request)).forEach(onRawLine);
         return new LogSubscription() {
             @Override
             public boolean awaitCompletion(java.time.Duration timeout) throws InterruptedException {
@@ -155,6 +157,15 @@ public class FakeGateway implements DockerGateway {
                 plainClosed.incrementAndGet();
             }
         };
+    }
+
+    private static boolean inWindow(String raw, LogRequest request) {
+        java.time.Instant ts = br.isgh.logtomcat.dockeragent.logs.DockerLine.parse(raw).timestamp();
+        if (ts == null) {
+            return true;
+        }
+        return (request.since() == null || !ts.isBefore(request.since()))
+                && (request.until() == null || !ts.isAfter(request.until()));
     }
 
     /** Assinatura follow: termina quando o teste manda (endFollows) ou quando o chamador fecha. */

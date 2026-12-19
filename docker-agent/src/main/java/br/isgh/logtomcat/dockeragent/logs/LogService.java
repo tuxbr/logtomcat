@@ -302,9 +302,9 @@ public class LogService {
     }
 
     /**
-     * Busca texto/regex no intervalo. Com from pede ao Docker desde from (varre ate maxScanLines linhas);
-     * sem from pede as ultimas maxScanLines. Entradas fora de [from,to] ou sem carimbo (com filtro de tempo)
-     * sao descartadas. Os primeiros limit casamentos em ordem cronologica; havendo mais, truncated=true.
+     * Busca texto/regex no intervalo. Com from pede ao Docker desde from ate to (varre ate maxScanLines linhas);
+     * sem from pede as ultimas maxScanLines, sem until, e ter lido maxScanLines linhas marca truncated (o to pode
+     * cair antes delas). Entradas fora de [from,to] ou sem carimbo (com filtro de tempo) sao descartadas. Os primeiros limit casamentos em ordem cronologica; havendo mais, truncated=true.
      */
     public SearchResult search(String name, String text, boolean regex, LocalDateTime from, LocalDateTime to,
             int limit) {
@@ -313,7 +313,9 @@ public class LogService {
         ZoneId zone = props.timezone();
         int max = props.maxScanLines();
         Instant since = from == null ? null : from.atZone(zone).toInstant();
-        Instant until = to == null ? null : to.atZone(zone).toInstant();
+        // sem from (modo tail) until NAO vai ao Docker: ele corta o tail no fim do log antes de aplicar until, e uma
+        // janela passada voltaria vazia sem aviso. O to e filtrado localmente pelo carimbo.
+        Instant until = to == null || from == null ? null : to.atZone(zone).toInstant();
         Integer tail = from == null ? max : null;
 
         Object lock = new Object();

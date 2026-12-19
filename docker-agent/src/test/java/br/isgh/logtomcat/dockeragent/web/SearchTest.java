@@ -190,4 +190,36 @@ class SearchTest {
                 .andExpect(content().json("{\"entries\":[{\"text\":\"INFO ok\"}],\"truncated\":true}", false));
         assertThat(Duration.ofNanos(System.nanoTime() - t0)).isLessThan(Duration.ofSeconds(5));
     }
+
+    @Test
+    void soToNaoMandaUntilAoDockerEFiltraLocalmente() throws Exception {
+        // max-scan-lines=3; o fake aplica tail antes de until, como o Docker
+        container("2026-12-19T18:00:00Z INFO a", "2026-12-19T18:10:00Z INFO b", "2026-12-19T21:00:00Z INFO c");
+        mvc.perform(search("to=2026-12-19T15:30"))
+                .andExpect(status().isOk())
+                .andExpect(content().json(
+                        "{\"entries\":[{\"text\":\"INFO a\"},{\"text\":\"INFO b\"}],\"truncated\":true}", false));
+        assertThat(gateway.lastRequest().until()).isNull();
+        assertThat(gateway.lastRequest().since()).isNull();
+        assertThat(gateway.lastRequest().tail()).isEqualTo(3);
+    }
+
+    @Test
+    void soToComJanelaAnteriorAoTailAvisaTruncado() throws Exception {
+        // container movimentado: a janela pedida ficou antes das ultimas 3 linhas
+        container("2026-12-19T18:00:00Z INFO velho", "2026-12-19T21:00:00Z INFO n1", "2026-12-19T21:00:01Z INFO n2",
+                "2026-12-19T21:00:02Z INFO n3");
+        mvc.perform(search("to=2026-12-19T15:30"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("{\"entries\":[],\"truncated\":true}", false));
+    }
+
+    @Test
+    void soToComPoucasLinhasNaoTrunca() throws Exception {
+        container("2026-12-19T18:00:00Z INFO a", "2026-12-19T21:00:00Z INFO c");
+        mvc.perform(search("to=2026-12-19T15:30"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("{\"entries\":[{\"text\":\"INFO a\"}],\"truncated\":false}", false));
+        assertThat(gateway.lastRequest().until()).isNull();
+    }
 }
