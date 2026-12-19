@@ -15,6 +15,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -36,9 +37,12 @@ public class ServerController {
     private final AgentClient agent;
     private final ServerAccessService access;
     private final tools.jackson.databind.ObjectMapper mapper;
+    private final ApplicationEventPublisher events;
 
     public ServerController(ServerRepository servers, TokenCipher cipher, ServerStatusService statusService,
-                            AgentClient agent, ServerAccessService access, tools.jackson.databind.ObjectMapper mapper) {
+                            AgentClient agent, ServerAccessService access, tools.jackson.databind.ObjectMapper mapper,
+                            ApplicationEventPublisher events) {
+        this.events = events;
         this.access = access;
         this.mapper = mapper;
         this.servers = servers;
@@ -110,6 +114,7 @@ public class ServerController {
         }
         servers.deleteById(id);
         statusService.evict(id);
+        events.publishEvent(new ServerDeletedEvent(id));
         return ResponseEntity.noContent().build();
     }
 

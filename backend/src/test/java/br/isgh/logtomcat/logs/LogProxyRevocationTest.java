@@ -2,7 +2,9 @@ package br.isgh.logtomcat.logs;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import br.isgh.logtomcat.group.AccessGroup;
 import br.isgh.logtomcat.group.AccessGroupRepository;
+import br.isgh.logtomcat.group.GroupAccessChangedEvent;
 import br.isgh.logtomcat.group.ServerAction;
 import br.isgh.logtomcat.server.Server;
 import br.isgh.logtomcat.server.ServerRepository;
@@ -20,7 +22,9 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
@@ -29,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 /** Revogacao imediata: desativar, mudar o papel ou trocar a senha de um usuario encerra os streams que ele tem abertos. */
@@ -40,6 +45,7 @@ class LogProxyRevocationTest {
     @Autowired AccessGroupRepository groups;
     @Autowired TokenCipher cipher;
     @Autowired PasswordEncoder encoder;
+    @Autowired ApplicationEventPublisher events;
 
     FakeAgent fake = new FakeAgent();
     AppUser joao;
@@ -87,8 +93,12 @@ class LogProxyRevocationTest {
     }
 
     private InputStream openStream(Session s) throws Exception {
+        return openStream(s, server);
+    }
+
+    private InputStream openStream(Session s, Server target) throws Exception {
         HttpResponse<InputStream> r = s.client().send(HttpRequest.newBuilder(
-                URI.create(url("/api/servers/" + server.getId() + "/files/catalina.out/stream")))
+                URI.create(url("/api/servers/" + target.getId() + "/files/catalina.out/stream")))
                 .timeout(Duration.ofSeconds(30)).GET().build(), HttpResponse.BodyHandlers.ofInputStream());
         assertThat(r.statusCode()).isEqualTo(200);
         assertThat(r.body().read()).isNotEqualTo(-1);
@@ -142,5 +152,77 @@ class LogProxyRevocationTest {
     void trocarSenhaEncerraOStreamAberto() throws Exception {
         assertStreamDoJoaoTerminaEDaMariaContinua("POST", "/api/users/" + joao.getId() + "/password",
                 "{\"password\":\"outrasenha1\"}");
+    }
+
+    @Test
+    void sairDoGrupoFechaSoStreamDaqueleServidor() throws Exception {
+        groups.deleteAll();
+        Server s2 = servers.save(new Server("b", fake.baseUrl(), "9", cipher.encrypt("tok")));
+        AccessGroup g1 = Grants.grant(groups, "g1", ServerAction.GRANTABLE, List.of(server), List.of(joao));
+        Grants.grant(groups, "g2", ServerAction.GRANTABLE, List.of(s2), List.of(joao));
+        Session sessao = login("joao");
+        CompletableFuture<Void> em1 = drain(openStream(sessao, server));
+        InputStream in2 = openStream(sessao, s2);
+        CompletableFuture<Void> em2 = drain(in2);
+        Thread.sleep(200);
+        assertThat(em1).isNotDone();
+
+        g1.getUsers().remove(joao);
+        groups.save(g1);
+        events.publishEvent(new GroupAccessChangedEvent(Set.of("joao")));
+
+        em1.get(5, TimeUnit.SECONDS);
+        Thread.sleep(300);
+        assertThat(em2).as("stream do outro servidor segue aberto").isNotDone();
+        in2.close();
+    }
+
+    @Test
+    void grupoPerdeSTREAMFechaStream() throws Exception {
+        groups.deleteAll();
+        AccessGroup g = Grants.grant(groups, "g", ServerAction.GRANTABLE, List.of(server), List.of(joao));
+        CompletableFuture<Void> stream = drain(openStream(login("joao")));
+        Thread.sleep(200);
+        assertThat(stream).isNotDone();
+
+        g.getActions().remove(ServerAction.STREAM);
+        groups.save(g);
+        events.publishEvent(new GroupAccessChangedEvent(Set.of("joao")));
+
+        stream.get(5, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void servidorEmOutroGrupoMantemStream() throws Exception {
+        groups.deleteAll();
+        AccessGroup g1 = Grants.grant(groups, "g1", ServerAction.GRANTABLE, List.of(server), List.of(joao));
+        Grants.grant(groups, "g2", EnumSet.of(ServerAction.STREAM), List.of(server), List.of(joao));
+        InputStream in = openStream(login("joao"));
+        CompletableFuture<Void> stream = drain(in);
+        Thread.sleep(200);
+
+        g1.getUsers().remove(joao);
+        groups.save(g1);
+        events.publishEvent(new GroupAccessChangedEvent(Set.of("joao")));
+
+        Thread.sleep(500);
+        assertThat(stream).as("g2 ainda da STREAM no mesmo servidor").isNotDone();
+        in.close();
+    }
+
+    @Test
+    void excluirServidorFechaConexoesDeTodos() throws Exception {
+        CompletableFuture<Void> doJoao = drain(openStream(login("joao")));
+        CompletableFuture<Void> daMaria = drain(openStream(login("maria")));
+        Thread.sleep(200);
+        assertThat(doJoao).isNotDone();
+
+        Session adm = login("admin");
+        HttpResponse<String> r = adm.client().send(HttpRequest.newBuilder(URI.create(url("/api/servers/" + server.getId())))
+                .header("X-XSRF-TOKEN", adm.xsrf()).DELETE().build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(r.statusCode()).isEqualTo(204);
+
+        doJoao.get(5, TimeUnit.SECONDS);
+        daMaria.get(5, TimeUnit.SECONDS);
     }
 }

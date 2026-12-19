@@ -1,5 +1,10 @@
 package br.isgh.logtomcat.logs;
 
+import br.isgh.logtomcat.group.GroupAccessChangedEvent;
+import br.isgh.logtomcat.group.ServerAccessService;
+import br.isgh.logtomcat.group.ServerAction;
+import br.isgh.logtomcat.group.UserAccess;
+import br.isgh.logtomcat.server.ServerDeletedEvent;
 import br.isgh.logtomcat.user.UserAccessChangedEvent;
 import java.io.IOException;
 import java.io.InputStream;
@@ -14,6 +19,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * Conexoes abertas com agentes (stream e download), cada uma com o usuario que a abriu. Fecha conexoes:
@@ -22,6 +28,7 @@ import org.springframework.stereotype.Component;
  * Tomcat nao espera o timeout (que, com um stream SSE aberto, estouraria o prazo do SIGTERM do Docker);</li>
  * <li>a que espera bytes do agente ha mais de logtomcat.stream.idle-timeout (agente travado, host desligado, rede
  * cortada): o agente manda ping a cada 15 s, entao silencio longo e falha;</li>
+ * <li>as de um servidor excluido ({@link #closeServer}) ou que um grupo deixou de permitir ao usuario;</li>
  * <li>as de um usuario desativado, rebaixado ou com senha trocada ({@link #closeUser}).</li>
  * </ul>
  * Fechar o InputStream faz a leitura bloqueada falhar, a copia termina e a vaga do executor e liberada.
@@ -33,12 +40,16 @@ public class OpenStreams implements DisposableBean {
     public static final class Upstream {
         private final InputStream in;
         private final String username;
+        private final long serverId;
+        private final ServerAction action;
         /** System.nanoTime() do inicio da leitura em andamento; 0 quando nao esta lendo (ex.: escrevendo no cliente). */
         private volatile long readingSince;
 
-        private Upstream(InputStream in, String username) {
+        private Upstream(InputStream in, String username, long serverId, ServerAction action) {
             this.in = in;
             this.username = username;
+            this.serverId = serverId;
+            this.action = action;
         }
 
         void reading() {
@@ -52,11 +63,14 @@ public class OpenStreams implements DisposableBean {
     }
 
     private final Map<InputStream, Upstream> open = new ConcurrentHashMap<>();
+    private final ServerAccessService access;
     private final long idleTimeoutNanos;
     private final ScheduledExecutorService watchdog;
     private volatile boolean closing;
 
-    public OpenStreams(@Value("${logtomcat.stream.idle-timeout:45s}") Duration idleTimeout) {
+    public OpenStreams(@Value("${logtomcat.stream.idle-timeout:45s}") Duration idleTimeout,
+                       ServerAccessService access) {
+        this.access = access;
         this.idleTimeoutNanos = idleTimeout.toNanos();
         this.watchdog = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "upstream-idle-watchdog");
@@ -68,8 +82,8 @@ public class OpenStreams implements DisposableBean {
     }
 
     /** Registra o stream; se o desligamento ja comecou, fecha na hora. */
-    Upstream register(InputStream in, String username) {
-        Upstream u = new Upstream(in, username);
+    Upstream register(InputStream in, String username, long serverId, ServerAction action) {
+        Upstream u = new Upstream(in, username, serverId, action);
         open.put(in, u);
         if (closing) {
             closeAll();
@@ -90,6 +104,37 @@ public class OpenStreams implements DisposableBean {
             closeQuietly(u.in);
             return true;
         });
+    }
+
+    /** Fecha na hora as conexoes abertas com o servidor (excluido). */
+    public void closeServer(long serverId) {
+        open.values().removeIf(u -> {
+            if (u.serverId != serverId) {
+                return false;
+            }
+            closeQuietly(u.in);
+            return true;
+        });
+    }
+
+    /** Mudou um grupo: fecha as conexoes dos usuarios afetados em que o acesso ao servidor ou a acao foi perdido. */
+    @TransactionalEventListener(fallbackExecution = true)
+    void onGroupAccessChanged(GroupAccessChangedEvent event) {
+        for (String username : event.usernames()) {
+            UserAccess granted = access.forUser(username);
+            open.values().removeIf(u -> {
+                if (!u.username.equals(username) || granted.can(u.serverId, u.action)) {
+                    return false;
+                }
+                closeQuietly(u.in);
+                return true;
+            });
+        }
+    }
+
+    @EventListener
+    void onServerDeleted(ServerDeletedEvent event) {
+        closeServer(event.serverId());
     }
 
     @EventListener

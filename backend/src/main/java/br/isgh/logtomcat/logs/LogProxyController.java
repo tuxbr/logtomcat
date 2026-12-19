@@ -165,7 +165,7 @@ public class LogProxyController {
         InputStream in = r.body();
         if (status >= 200 && status < 300) {
             req.setAttribute(UPSTREAM_ATTR, in);
-            OpenStreams.Upstream upstream = openStreams.register(in, user.getName());
+            OpenStreams.Upstream upstream = openStreams.register(in, user.getName(), s.getId(), required);
             return ResponseEntity.status(status).headers(successHeaders(kind, r))
                     .body(copy(in, upstream, kind == Kind.DOWNLOAD, req, res, openStreams));
         }
