@@ -1,5 +1,6 @@
 package br.isgh.logtomcat.logs;
 
+import br.isgh.logtomcat.user.UserAccessChangedEvent;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Duration;
@@ -89,6 +90,11 @@ public class OpenStreams implements DisposableBean {
             closeQuietly(u.in);
             return true;
         });
+    }
+
+    @EventListener
+    void onUserAccessChanged(UserAccessChangedEvent event) {
+        closeUser(event.username());
     }
 
     private void closeIdle() {

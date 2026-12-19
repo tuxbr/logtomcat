@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.Map;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -24,10 +25,12 @@ public class UserController {
 
     private final UserRepository users;
     private final PasswordEncoder encoder;
+    private final ApplicationEventPublisher events;
 
-    public UserController(UserRepository users, PasswordEncoder encoder) {
+    public UserController(UserRepository users, PasswordEncoder encoder, ApplicationEventPublisher events) {
         this.users = users;
         this.encoder = encoder;
+        this.events = events;
     }
 
     @GetMapping
@@ -62,13 +65,19 @@ public class UserController {
                 && (Boolean.FALSE.equals(body.active()) || (body.role() != null && body.role() != Role.ADMIN))) {
             return ResponseEntity.badRequest().body(Map.of("error", "CANNOT_CHANGE_SELF"));
         }
+        boolean revoke = (body.role() != null && body.role() != u.getRole())
+                || (Boolean.FALSE.equals(body.active()) && u.isActive());
         if (body.role() != null) {
             u.setRole(body.role());
         }
         if (body.active() != null) {
             u.setActive(body.active());
         }
-        return ResponseEntity.ok(view(users.save(u)));
+        AppUser saved = users.save(u);
+        if (revoke) {
+            events.publishEvent(new UserAccessChangedEvent(saved.getUsername()));
+        }
+        return ResponseEntity.ok(view(saved));
     }
 
     @PostMapping("/{id}/password")
@@ -79,6 +88,7 @@ public class UserController {
         }
         u.setPasswordHash(encoder.encode(body.password()));
         users.save(u);
+        events.publishEvent(new UserAccessChangedEvent(u.getUsername()));
         return ResponseEntity.noContent().build();
     }
 
