@@ -18,6 +18,7 @@ import java.security.Principal;
 import java.time.Duration;
 import java.util.concurrent.RejectedExecutionException;
 import org.springframework.core.task.TaskRejectedException;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -34,6 +35,9 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
  * (a tentativa de visualizacao e o que importa). Nunca repassa 401: o SPA o trata como sessao expirada.
  * Rotas JSON (files, tail, search) leem o corpo inteiro com prazo total; stream e download sao repassados
  * sem buffer pelo executor async dedicado (ver AsyncConfig).
+ * <p>Erros do stream (que ainda nao comecou) nao usam status HTTP: o EventSource do navegador nao o enxerga. Vao
+ * como 200 text/event-stream com um unico evento {@code error} ({@code data: {"error":"CODIGO"}}) e a resposta
+ * termina. O download continua com status HTTP e JSON.
  */
 @RestController
 @RequestMapping("/api/servers/{id}/files")
@@ -46,6 +50,8 @@ public class LogProxyController {
     private static final int MAX_ERROR_BODY = 64 * 1024;
     /** Stream do agente ainda nao entregue ao executor; fechado se a tarefa for rejeitada. */
     private static final String UPSTREAM_ATTR = LogProxyController.class.getName() + ".upstream";
+    /** Tipo da transferencia em andamento, para o tratamento de BUSY. */
+    private static final String KIND_ATTR = LogProxyController.class.getName() + ".kind";
 
     private enum Kind { STREAM, DOWNLOAD }
 
@@ -126,16 +132,17 @@ public class LogProxyController {
         if (!"GET".equals(req.getMethod())) {
             return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED).header(HttpHeaders.ALLOW, "GET").build();
         }
+        req.setAttribute(KIND_ATTR, kind);
         Server s = servers.findById(id).orElse(null);
         if (s == null) {
-            return streamedError(req, HttpStatus.NOT_FOUND, "NOT_FOUND");
+            return failed(kind, req, HttpStatus.NOT_FOUND, "NOT_FOUND");
         }
         audit.record(user.getName(), s, name, action);
         HttpResponse<InputStream> r;
         try {
             r = agent.get(s, agentPath(name, op, req), null);
         } catch (AgentUnavailableException e) {
-            return streamedError(req, HttpStatus.BAD_GATEWAY, "AGENT_UNAVAILABLE");
+            return failed(kind, req, HttpStatus.BAD_GATEWAY, "AGENT_UNAVAILABLE");
         }
 
         int status = r.statusCode();
@@ -145,6 +152,10 @@ public class LogProxyController {
             OpenStreams.Upstream upstream = openStreams.register(in, user.getName());
             return ResponseEntity.status(status).headers(successHeaders(kind, r))
                     .body(copy(in, upstream, kind == Kind.DOWNLOAD, req, res, openStreams));
+        }
+        if (kind == Kind.STREAM) {
+            closeQuietly(in);
+            return sseError(req, streamErrorCode(status));
         }
         if (passThrough(status)) {
             byte[] body;
@@ -160,9 +171,24 @@ public class LogProxyController {
         return streamedError(req, HttpStatus.BAD_GATEWAY, agentErrorCode(status));
     }
 
+    private static ResponseEntity<StreamingResponseBody> failed(Kind kind, HttpServletRequest req, HttpStatus status,
+                                                                String code) {
+        return kind == Kind.STREAM ? sseError(req, code) : streamedError(req, status, code);
+    }
+
+    private static String streamErrorCode(int status) {
+        return switch (status) {
+            case 400 -> "BAD_REQUEST";
+            case 404 -> "NOT_FOUND";
+            case 429 -> "TOO_MANY_STREAMS";
+            default -> agentErrorCode(status);
+        };
+    }
+
     /**
      * Executor async lotado: a tarefa do StreamingResponseBody foi rejeitada. Fecha o stream ja aberto com o
-     * agente e responde 503 (a resposta ainda nao foi enviada; reset descarta os cabecalhos de sucesso).
+     * agente e responde BUSY (a resposta ainda nao foi enviada; reset descarta os cabecalhos de sucesso): no stream,
+     * 200 com evento SSE {@code error}; no download, 503 JSON.
      */
     @ExceptionHandler({TaskRejectedException.class, RejectedExecutionException.class})
     public void busy(HttpServletRequest req, HttpServletResponse res) throws IOException {
@@ -175,9 +201,16 @@ public class LogProxyController {
             return;
         }
         res.reset();
+        if (req.getAttribute(KIND_ATTR) == Kind.STREAM) {
+            res.setStatus(HttpStatus.OK.value());
+            res.setContentType(MediaType.TEXT_EVENT_STREAM_VALUE);
+            res.setHeader(HttpHeaders.CACHE_CONTROL, "no-cache");
+            res.getOutputStream().write(sseErrorBody("BUSY"));
+            return;
+        }
         res.setStatus(HttpStatus.SERVICE_UNAVAILABLE.value());
         res.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        res.getOutputStream().write("{\"error\":\"BUSY\"}".getBytes(StandardCharsets.UTF_8));
+        res.getOutputStream().write(errorBody("BUSY"));
     }
 
     private static String agentPath(String name, String op, HttpServletRequest req) {
@@ -285,6 +318,17 @@ public class LogProxyController {
 
     private static byte[] errorBody(String code) {
         return ("{\"error\":\"" + code + "\"}").getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static byte[] sseErrorBody(String code) {
+        return ("event: error\ndata: {\"error\":\"" + code + "\"}\n\n").getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** Stream que nao pode comecar: 200 text/event-stream com um evento error e fim. */
+    private static ResponseEntity<StreamingResponseBody> sseError(HttpServletRequest req, String code) {
+        byte[] body = sseErrorBody(code);
+        return ResponseEntity.ok().contentType(MediaType.TEXT_EVENT_STREAM).cacheControl(CacheControl.noCache())
+                .body(afterRequestThread(req, out -> out.write(body)));
     }
 
     private static ResponseEntity<byte[]> error(HttpStatus status, String code) {

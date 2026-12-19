@@ -6,7 +6,8 @@ export type LiveEvent =
   | { type: 'lines'; lines: string[] }
   | { type: 'reset' }
   | { type: 'rotated'; file: string }
-  | { type: 'down' };
+  /** Conexão encerrada; reason é o código do evento SSE "error" do backend (ex.: BUSY), quando houver. */
+  | { type: 'down'; reason?: string };
 
 export const EVENT_SOURCE_FACTORY = new InjectionToken<(url: string) => EventSource>('EVENT_SOURCE_FACTORY', {
   providedIn: 'root',
@@ -42,12 +43,26 @@ export class LiveStreamService {
         const f = (d as { file?: unknown } | null)?.file;
         return typeof f === 'string' ? { type: 'rotated', file: f } : null;
       });
-      es.onerror = () => {
-        es.close(); // sem reconexão automática do navegador
-        subscriber.next({ type: 'down' });
+      // Recebe tanto a queda da conexão (Event) quanto o evento SSE "error" do backend (MessageEvent com data),
+      // enviado quando o stream não pode começar. Fecha nos dois casos: sem reconexão automática do navegador.
+      es.onerror = (ev?: Event) => {
+        es.close();
+        const reason = errorCode(ev);
+        subscriber.next(reason ? { type: 'down', reason } : { type: 'down' });
         subscriber.complete();
       };
       return () => es.close();
     });
+  }
+}
+
+function errorCode(ev: Event | undefined): string | undefined {
+  const data = (ev as MessageEvent | undefined)?.data;
+  if (typeof data !== 'string') return undefined;
+  try {
+    const code = (JSON.parse(data) as { error?: unknown } | null)?.error;
+    return typeof code === 'string' ? code : undefined;
+  } catch {
+    return undefined;
   }
 }

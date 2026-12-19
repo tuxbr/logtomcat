@@ -26,7 +26,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-/** Limite de 2 streams simultaneos, sem fila: o 3o stream simultaneo recebe 503 BUSY na hora. */
+/**
+ * Limite de 2 transferencias simultaneas, sem fila: a 3a e recusada na hora. Stream recebe 200 com evento SSE
+ * {@code error} BUSY (o EventSource nao ve o status HTTP); download recebe 503 {"error":"BUSY"}.
+ */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "logtomcat.stream.max-concurrent=2")
 class LogProxyBusyTest {
@@ -66,8 +69,10 @@ class LogProxyBusyTest {
                 .timeout(Duration.ofSeconds(10)).GET().build();
     }
 
+    private static final String FIRST_EVENT = "event: lines\ndata: [\"a\"]\n\n";
+
     @Test
-    void limiteDeStreamsResponde503BusyEFechaOAgente() throws Exception {
+    void limiteDeStreamsRespondeEventoBusyEFechaOAgente() throws Exception {
         HttpClient client = loggedClient();
         fake.sse("/api/files/catalina.out/stream", List.of("event: lines\ndata: [\"a\"]\n\n"));
         Server s = servers.save(new Server("a", fake.baseUrl(), "9", cipher.encrypt("tok")));
@@ -83,12 +88,21 @@ class LogProxyBusyTest {
             }
             long t0 = System.nanoTime();
             HttpResponse<String> busy = client.send(stream, HttpResponse.BodyHandlers.ofString());
-            assertThat(busy.statusCode()).isEqualTo(503);
-            assertThat(busy.body()).isEqualTo("{\"error\":\"BUSY\"}");
-            assertThat(busy.headers().firstValue("Content-Type").orElse("")).startsWith("application/json");
+            assertThat(busy.statusCode()).isEqualTo(200);
+            assertThat(busy.body()).isEqualTo("event: error\ndata: {\"error\":\"BUSY\"}\n\n");
+            assertThat(busy.headers().firstValue("Content-Type").orElse("")).startsWith("text/event-stream");
             assertThat((System.nanoTime() - t0) / 1_000_000).isLessThan(4000);
             // o stream aberto com o agente para a requisicao rejeitada foi fechado
             assertThat(fake.awaitDisconnect(5000)).isTrue();
+
+            // download no limite continua 503 JSON
+            fake.respond("/api/files/catalina.out/download", 200, "conteudo", "text/plain", 0);
+            HttpResponse<String> dl = client.send(HttpRequest.newBuilder(
+                    URI.create(url("/api/servers/" + s.getId() + "/files/catalina.out/download")))
+                    .timeout(Duration.ofSeconds(10)).GET().build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(dl.statusCode()).isEqualTo(503);
+            assertThat(dl.body()).isEqualTo("{\"error\":\"BUSY\"}");
+            assertThat(dl.headers().firstValue("Content-Type").orElse("")).startsWith("application/json");
         } finally {
             for (InputStream in : open) {
                 in.close();
@@ -110,26 +124,20 @@ class LogProxyBusyTest {
         first.body().close();
         second.body().close();
 
-        // as duas vagas voltam assim que o servidor percebe a saida dos clientes
+        // as duas vagas voltam assim que o servidor percebe a saida dos clientes (BUSY tambem e 200: olha o evento)
         long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
-        int status = 0;
-        InputStream third = null;
+        String got = "";
         while (System.nanoTime() < deadline) {
             HttpResponse<InputStream> r = client.send(stream, HttpResponse.BodyHandlers.ofInputStream());
-            status = r.statusCode();
-            if (status == 200) {
-                third = r.body();
+            try (InputStream in = r.body()) {
+                got = r.statusCode() + " " + new String(in.readNBytes(FIRST_EVENT.length()),
+                        java.nio.charset.StandardCharsets.UTF_8);
+            }
+            if (got.equals("200 " + FIRST_EVENT)) {
                 break;
             }
-            r.body().close();
             Thread.sleep(100);
         }
-        try {
-            assertThat(status).isEqualTo(200);
-        } finally {
-            if (third != null) {
-                third.close();
-            }
-        }
+        assertThat(got).isEqualTo("200 " + FIRST_EVENT);
     }
 }

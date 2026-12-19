@@ -277,6 +277,30 @@ describe('ViewerComponent', () => {
       expect(c['lines']()).toEqual(['nova']);
     });
 
+    for (const [code, msg] of [
+      ['TOO_MANY_STREAMS', 'Limite de conexões ao vivo deste servidor atingido. Feche outras abas ao vivo ou tente mais tarde.'],
+      ['BUSY', 'Painel sobrecarregado no momento. Tente novamente em instantes.'],
+      ['AGENT_UNAVAILABLE', 'Conexão perdida. Servidor indisponível: o Tomcat pode estar fora do ar.'],
+    ]) {
+      it(`erro ${code} do stream mostra mensagem própria com Reconectar, sem reconectar sozinho`, async () => {
+        const { fixture, c, es, el } = await openLive();
+        es.serverError(JSON.stringify({ error: code }));
+        await fixture.whenStable();
+        expect(el.textContent).toContain(msg);
+        if (code !== 'AGENT_UNAVAILABLE') expect(el.textContent).not.toContain('Tomcat pode estar fora do ar');
+        expect(es.closed).toBe(true);
+        expect(FakeEventSource.instances.length).toBe(1);
+        const btn = Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes('Reconectar'))!;
+        expect(btn).toBeTruthy();
+        btn.click();
+        expectTail(1, 'catalina.out').flush({ lines: ['nova'] });
+        await fixture.whenStable();
+        expect(el.textContent).not.toContain(msg);
+        expect(FakeEventSource.open.length).toBe(1);
+        expect(c['lines']()).toEqual(['nova']);
+      });
+    }
+
     it('texto no modo ao vivo filtra só na tela, sem reconectar', async () => {
       const { fixture, c, es } = await openLive();
       lines(es, 'erro grave', 'tudo bem', 'outro ERRO');

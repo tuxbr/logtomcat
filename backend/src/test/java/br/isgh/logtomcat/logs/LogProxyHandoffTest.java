@@ -73,10 +73,14 @@ class LogProxyHandoffTest {
         assertThat(res.getContentAsString()).isEqualTo(expectedBody);
     }
 
+    private static String sseError(String code) {
+        return "event: error\ndata: {\"error\":\"" + code + "\"}\n\n";
+    }
+
     @Test
     void erroDoAgente429EsperaOHandoff() throws Exception {
         fake.respond("/api/files/lota.log/stream", 429, "{\"error\":\"TOO_MANY_STREAMS\"}");
-        assertEsperaASaidaDosFiltros(fake.baseUrl(), "lota.log", "stream", "{\"error\":\"TOO_MANY_STREAMS\"}");
+        assertEsperaASaidaDosFiltros(fake.baseUrl(), "lota.log", "stream", sseError("TOO_MANY_STREAMS"));
     }
 
     @Test
@@ -87,13 +91,13 @@ class LogProxyHandoffTest {
 
     @Test
     void agenteIndisponivelEsperaOHandoff() throws Exception {
-        assertEsperaASaidaDosFiltros("http://127.0.0.1:1", "x.log", "stream", "{\"error\":\"AGENT_UNAVAILABLE\"}");
+        assertEsperaASaidaDosFiltros("http://127.0.0.1:1", "x.log", "stream", sseError("AGENT_UNAVAILABLE"));
     }
 
     @Test
     void erro5xxDoAgenteEsperaOHandoff() throws Exception {
         fake.respond("/api/files/ruim.log/stream", 500, "{}");
-        assertEsperaASaidaDosFiltros(fake.baseUrl(), "ruim.log", "stream", "{\"error\":\"AGENT_ERROR\"}");
+        assertEsperaASaidaDosFiltros(fake.baseUrl(), "ruim.log", "stream", sseError("AGENT_ERROR"));
     }
 
     @Test

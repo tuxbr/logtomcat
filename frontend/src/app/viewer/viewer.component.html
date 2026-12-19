@@ -90,7 +90,7 @@
 }
 @if (connectionLost()) {
   <p class="msg error" role="alert">
-    Conexão perdida. Servidor indisponível: o Tomcat pode estar fora do ar.
+    {{ connectionMessage() }}
     <button mat-button type="button" (click)="reconnect()">Reconectar</button>
   </p>
 }

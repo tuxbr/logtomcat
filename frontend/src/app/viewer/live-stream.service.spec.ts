@@ -58,4 +58,23 @@ describe('LiveStreamService', () => {
     expect(es.closed).toBe(true);
     expect(done).toBe(true);
   });
+
+  it('evento "error" do servidor emite down com o código, fecha e completa', () => {
+    const got: LiveEvent[] = [];
+    let done = false;
+    service.connect(1, 'f').subscribe({ next: (e) => got.push(e), complete: () => (done = true) });
+    const es = FakeEventSource.instances[0];
+    es.serverError('{"error":"TOO_MANY_STREAMS"}');
+    expect(got).toEqual([{ type: 'down', reason: 'TOO_MANY_STREAMS' }]);
+    expect(es.closed).toBe(true); // sem a reconexão automática do EventSource
+    expect(done).toBe(true);
+  });
+
+  it('evento "error" com data inválida vira down sem código', () => {
+    const got: LiveEvent[] = [];
+    service.connect(1, 'f').subscribe((e) => got.push(e));
+    FakeEventSource.instances[0].serverError('nao-json');
+    expect(got).toEqual([{ type: 'down' }]);
+    expect(got[0]).not.toHaveProperty('reason');
+  });
 });

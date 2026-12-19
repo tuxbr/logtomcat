@@ -140,9 +140,35 @@ class LogProxyControllerTest {
         assertThat(br.statusCode()).isEqualTo(400);
         assertThat(br.body()).isEqualTo(bad);
         assertThat(br.headers().firstValue("Content-Type").orElse("")).startsWith("application/json");
+        // stream: o EventSource nao ve o status HTTP, entao o erro vem como evento SSE "error" numa resposta 200
         HttpResponse<String> tm = get("/api/servers/" + s.getId() + "/files/catalina.out/stream");
-        assertThat(tm.statusCode()).isEqualTo(429);
-        assertThat(tm.body()).isEqualTo("{\"error\":\"TOO_MANY_STREAMS\"}");
+        assertThat(tm.statusCode()).isEqualTo(200);
+        assertThat(tm.headers().firstValue("Content-Type").orElse("")).startsWith("text/event-stream");
+        assertThat(tm.body()).isEqualTo("event: error\ndata: {\"error\":\"TOO_MANY_STREAMS\"}\n\n");
+    }
+
+    @Test
+    void streamQueNaoPodeComecarRespondeEventoDeErro() throws Exception {
+        fake.respond("/api/files/catalina.out/stream", 401, "");
+        fake.respond("/api/files/ruim.log/stream", 500, "{}");
+        Server s = save("a", fake.baseUrl());
+        Server off = save("off", CLOSED);
+        String base = "/api/servers/";
+        assertSseError(get(base + off.getId() + "/files/catalina.out/stream"), "AGENT_UNAVAILABLE");
+        assertSseError(get(base + s.getId() + "/files/catalina.out/stream"), "AGENT_UNAUTHORIZED");
+        assertSseError(get(base + s.getId() + "/files/ruim.log/stream"), "AGENT_ERROR");
+        assertSseError(get(base + s.getId() + "/files/nao.log/stream"), "NOT_FOUND");
+        assertSseError(get(base + "999999/files/catalina.out/stream"), "NOT_FOUND");
+        // download continua com status HTTP e JSON
+        HttpResponse<String> dl = get(base + off.getId() + "/files/catalina.out/download");
+        assertThat(dl.statusCode()).isEqualTo(502);
+        assertThat(dl.body()).isEqualTo("{\"error\":\"AGENT_UNAVAILABLE\"}");
+    }
+
+    private static void assertSseError(HttpResponse<String> r, String code) {
+        assertThat(r.statusCode()).isEqualTo(200);
+        assertThat(r.headers().firstValue("Content-Type").orElse("")).startsWith("text/event-stream");
+        assertThat(r.body()).isEqualTo("event: error\ndata: {\"error\":\"" + code + "\"}\n\n");
     }
 
     @Test

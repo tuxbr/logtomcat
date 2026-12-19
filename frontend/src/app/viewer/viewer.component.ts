@@ -21,6 +21,14 @@ export const MAX_LIVE_LINES = 20000;
 
 export const MSG_UNAVAILABLE = 'Servidor indisponível: o Tomcat pode estar fora do ar.';
 
+/** Mensagem do modo ao vivo por código do evento "error" do stream; os demais caem na de conexão perdida. */
+const LIVE_ERRORS: Record<string, string> = {
+  TOO_MANY_STREAMS: 'Limite de conexões ao vivo deste servidor atingido. Feche outras abas ao vivo ou tente mais tarde.',
+  BUSY: 'Painel sobrecarregado no momento. Tente novamente em instantes.',
+  NOT_FOUND: 'Arquivo não encontrado. Ele pode ter sido rotacionado.',
+};
+const MSG_CONNECTION_LOST = `Conexão perdida. ${MSG_UNAVAILABLE}`;
+
 @Component({
   selector: 'app-viewer',
   imports: [
@@ -65,6 +73,8 @@ export class ViewerComponent {
   protected readonly pending = signal<string[]>([]);
   protected readonly autoScroll = signal(true);
   protected readonly connectionLost = signal(false);
+  /** Texto do aviso exibido com o botão Reconectar quando o stream cai ou não pode começar. */
+  protected readonly connectionMessage = signal(MSG_CONNECTION_LOST);
 
   protected readonly server = computed(() => this.servers().find((s) => s.id === this.serverId()) ?? null);
   protected readonly controlsDisabled = computed(
@@ -245,6 +255,7 @@ export class ViewerComponent {
         break;
       }
       case 'down':
+        this.connectionMessage.set((ev.reason && LIVE_ERRORS[ev.reason]) || MSG_CONNECTION_LOST);
         this.connectionLost.set(true);
         break;
     }
