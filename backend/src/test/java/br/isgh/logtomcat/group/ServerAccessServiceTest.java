@@ -1,0 +1,94 @@
+package br.isgh.logtomcat.group;
+
+import static br.isgh.logtomcat.support.Grants.grant;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import br.isgh.logtomcat.server.Server;
+import br.isgh.logtomcat.server.ServerRepository;
+import br.isgh.logtomcat.server.TokenCipher;
+import br.isgh.logtomcat.user.AppUser;
+import br.isgh.logtomcat.user.Role;
+import br.isgh.logtomcat.user.UserRepository;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+@SpringBootTest
+class ServerAccessServiceTest {
+    @Autowired ServerAccessService service;
+    @Autowired AccessGroupRepository groups;
+    @Autowired ServerRepository servers;
+    @Autowired UserRepository users;
+    @Autowired TokenCipher cipher;
+    @Autowired PasswordEncoder encoder;
+
+    Server s1;
+    Server s2;
+    AppUser leitor;
+
+    @BeforeEach
+    void seed() {
+        groups.deleteAll();
+        servers.deleteAll();
+        users.deleteAll();
+        users.save(new AppUser("admin", encoder.encode("senha123"), Role.ADMIN));
+        leitor = users.save(new AppUser("leitor", encoder.encode("senha123"), Role.LEITOR));
+        s1 = servers.save(new Server("s1", "http://s1", "9", cipher.encrypt("tok")));
+        s2 = servers.save(new Server("s2", "http://s2", "9", cipher.encrypt("tok")));
+    }
+
+    @Test
+    void adminVeTudoSemGrupo() {
+        assertThat(service.forUser("admin").on(s1.getId())).isEqualTo(ServerAction.ALL);
+    }
+
+    @Test
+    void leitorSemGrupoNaoVeNada() {
+        UserAccess access = service.forUser("leitor");
+        assertThat(access.grants()).isEmpty();
+        assertThat(access.canSee(s1.getId())).isFalse();
+    }
+
+    @Test
+    void leitorNumGrupoVeServidoresComVIEWMaisAcoes() {
+        grant(groups, "g1", Set.of(ServerAction.SEARCH), List.of(s1), List.of(leitor));
+        UserAccess access = service.forUser("leitor");
+        assertThat(access.on(s1.getId())).isEqualTo(EnumSet.of(ServerAction.VIEW, ServerAction.SEARCH));
+        assertThat(access.canSee(s2.getId())).isFalse();
+    }
+
+    @Test
+    void doisGruposSomamAcoesNoMesmoServidor() {
+        grant(groups, "g1", Set.of(ServerAction.SEARCH), List.of(s1), List.of(leitor));
+        grant(groups, "g2", Set.of(ServerAction.DOWNLOAD), List.of(s1), List.of(leitor));
+        assertThat(service.forUser("leitor").on(s1.getId()))
+                .isEqualTo(EnumSet.of(ServerAction.VIEW, ServerAction.SEARCH, ServerAction.DOWNLOAD));
+    }
+
+    @Test
+    void servidorForaDeGrupoSoAdminVe() {
+        grant(groups, "g1", Set.of(ServerAction.SEARCH), List.of(s1), List.of(leitor));
+        assertThat(service.forUser("leitor").canSee(s2.getId())).isFalse();
+        assertThat(service.forUser("admin").canSee(s2.getId())).isTrue();
+    }
+
+    @Test
+    void usuarioInativoNoGrupoNaoVeNada() {
+        grant(groups, "g1", Set.of(ServerAction.SEARCH), List.of(s1), List.of(leitor));
+        leitor.setActive(false);
+        users.save(leitor);
+        UserAccess access = service.forUser("leitor");
+        assertThat(access).isEqualTo(UserAccess.none());
+        assertThat(access.canSee(s1.getId())).isFalse();
+    }
+
+    @Test
+    void usuarioInexistenteNaoVeNada() {
+        assertThat(service.forUser("fantasma")).isEqualTo(UserAccess.none());
+    }
+}

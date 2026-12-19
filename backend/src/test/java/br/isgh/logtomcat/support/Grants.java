@@ -1,0 +1,22 @@
+package br.isgh.logtomcat.support;
+
+import br.isgh.logtomcat.group.AccessGroup;
+import br.isgh.logtomcat.group.AccessGroupRepository;
+import br.isgh.logtomcat.group.ServerAction;
+import br.isgh.logtomcat.server.Server;
+import br.isgh.logtomcat.user.AppUser;
+import java.util.List;
+import java.util.Set;
+
+public final class Grants {
+    private Grants() {}
+
+    public static AccessGroup grant(AccessGroupRepository repo, String name, Set<ServerAction> actions,
+                                    List<Server> servers, List<AppUser> users) {
+        AccessGroup group = new AccessGroup(name, null);
+        group.getActions().addAll(actions);
+        group.getServers().addAll(servers);
+        group.getUsers().addAll(users);
+        return repo.save(group);
+    }
+}

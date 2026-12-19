@@ -1,5 +1,6 @@
 package br.isgh.logtomcat.group;
 
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Set;
 
@@ -7,6 +8,6 @@ import java.util.Set;
 public enum ServerAction {
     VIEW, SEARCH, STREAM, DOWNLOAD;
 
-    public static final Set<ServerAction> GRANTABLE = EnumSet.of(SEARCH, STREAM, DOWNLOAD);
-    public static final Set<ServerAction> ALL = EnumSet.allOf(ServerAction.class);
+    public static final Set<ServerAction> GRANTABLE = Collections.unmodifiableSet(EnumSet.of(SEARCH, STREAM, DOWNLOAD));
+    public static final Set<ServerAction> ALL = Collections.unmodifiableSet(EnumSet.allOf(ServerAction.class));
 }
