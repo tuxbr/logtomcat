@@ -88,32 +88,30 @@ Restrinja o acesso ao agente por IP (somente o backend) conforme descrito em [ag
 
 ## Grupos e permissões
 
-O acesso aos servidores vem de **perfis**, **grupos** e **acesso direto**. O admin gerencia tudo nas telas "Perfis", "Grupos", "Usuários" e "Servidores".
+O acesso aos servidores vem de **grupos**. O admin gerencia tudo nas telas "Perfis", "Grupos", "Usuários" e "Servidores".
 
 - Um **perfil** é um papel nomeado que o admin dá a um usuário. Um usuário pode ter vários perfis.
-- Um **grupo** reúne servidores, usuários e perfis, e define as ações liberadas nesses servidores.
-- O **acesso direto** é dado na tela do servidor, a um usuário ou a um perfil, sem passar por grupo.
-- **Ver** (listar arquivos e ver as últimas linhas) está sempre incluído em qualquer fonte de acesso.
+- Um **grupo** reúne servidores, usuários e perfis, e define as ações liberadas nesses servidores. Na tela do servidor dá para escolher os grupos dele.
+- **Ver** (listar arquivos e ver as últimas linhas) está sempre incluído.
 - As ações opcionais, que o admin liga ou desliga, são **Buscar** (filtro e busca), **Ao vivo** (acompanhamento em tempo real) e **Baixar** (download).
 
-O acesso de um usuário a um servidor é a **soma** de quatro fontes:
+O acesso de um usuário a um servidor é a **soma** de duas fontes:
 
 1. grupos de que ele é membro direto;
-2. grupos que incluem algum perfil dele;
-3. acessos diretos ao próprio usuário, na tela do servidor;
-4. acessos diretos a algum perfil dele, na tela do servidor.
+2. grupos que incluem algum perfil dele.
 
-Um usuário sem nenhuma dessas fontes para um servidor não o vê.
+Um usuário que não chega a um servidor por nenhum grupo não o vê.
 
-Remover um usuário ou perfil de um grupo, tirar um servidor ou uma ação de um grupo, retirar ou reduzir um acesso direto, trocar os perfis de um usuário, desativar um usuário ou excluir um perfil ou servidor encerra na hora os streams ao vivo e os downloads abertos que dependiam dessa permissão.
+Remover um usuário ou perfil de um grupo, tirar um servidor ou uma ação de um grupo, trocar os perfis de um usuário, desativar um usuário ou excluir um perfil ou servidor encerra na hora os streams ao vivo e os downloads abertos que dependiam dessa permissão.
 
-Todas as mudanças em perfis, grupos e acessos diretos ficam registradas em Auditoria, na aba "Administração".
+Todas as mudanças em perfis, grupos e usuários ficam registradas em Auditoria, na aba "Administração".
 
-> **Atenção ao atualizar:** usuários sem o perfil Administrador só veem os servidores a que chegam por grupos, perfis ou acesso direto. Depois do deploy desta versão, o admin precisa configurar esses acessos (grupos, perfis e acessos diretos); as migrações criam as tabelas vazias e nada é concedido automaticamente.
+> **Atenção ao atualizar:** usuários sem o perfil Administrador só veem os servidores a que chegam por grupos, diretamente ou pelos perfis. Depois do deploy desta versão, o admin precisa configurar os grupos; nada é concedido automaticamente.
 
 ## Perfis
 
-- **Administrador**: perfil do sistema. Quem o tem gerencia usuários, perfis, servidores e grupos, vê a auditoria e vê todos os servidores com todas as ações, sem depender de grupos nem de acesso direto. Ele não pode ser excluído nem renomeado, nem incluído em grupos ou em acessos diretos. A aplicação sempre mantém pelo menos um administrador ativo.
-- **Demais perfis**: criados pelo admin, sem poder administrativo. Só dão o acesso concedido a eles por grupos ou por acesso direto.
+- **Administrador**: perfil do sistema. Quem o tem gerencia usuários, perfis, servidores e grupos, vê a auditoria e vê todos os servidores com todas as ações, sem depender de grupos. Ele não pode ser excluído nem renomeado, nem incluído em grupos. A aplicação sempre mantém pelo menos um administrador ativo.
+- **Administrador inicial**: o usuário criado na instalação (`LOGTOMCAT_ADMIN_USER`) nunca perde o perfil Administrador e nunca pode ser desativado. A senha dele pode ser redefinida por outro admin.
+- **Demais perfis**: criados pelo admin, sem poder administrativo. Só dão o acesso concedido a eles por grupos.
 
 Todo acesso permitido a logs (listar, tail, busca, stream, download) é registrado na auditoria.

@@ -1,5 +1,8 @@
 # Perfis de usuário e acesso direto a servidores (design)
 
+> **Nota:** o acesso direto a servidores foi retirado e o usuário inicial passou a ser administrador permanente. Veja
+> `2026-12-19-admin-inicial-e-servidor-so-grupos-design.md`.
+
 Data: 2026-12-19
 Evolui `2026-12-19-acesso-servidores-por-grupo-design.md`. Os grupos, as ações, a checagem de acesso e a revogação
 imediata continuam valendo como estão lá. Este documento diz só o que muda.
