@@ -33,8 +33,8 @@ const SERVERS: ServerSummary[] = [
 ];
 
 const USERS: AppUserRow[] = [
-  { id: 1, username: 'admin', profiles: [{ id: 1, name: 'Administrador' }], admin: true, active: true, initialAdmin: false },
-  { id: 2, username: 'ana', profiles: [], admin: false, active: true, initialAdmin: false },
+  { id: 1, username: 'admin', profiles: [{ id: 1, name: 'Administrador' }], admin: true, active: true, initialAdmin: false, mustChangePassword: false },
+  { id: 2, username: 'ana', profiles: [], admin: false, active: true, initialAdmin: false, mustChangePassword: false },
 ];
 
 const PROFILES: Profile[] = [

@@ -1,20 +1,22 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
-import { PROMPT } from '../core/dialogs';
 import { AppUserRow, Profile } from '../core/models';
 import { adminErrorMessage } from './admin-errors';
+import { ResetPasswordDialogComponent, ResetPasswordResult } from './reset-password-dialog.component';
 
 const MIN_PASSWORD = 8;
 
 @Component({
   selector: 'app-users',
-  imports: [MatTableModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule],
+  imports: [MatTableModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatSelectModule],
   host: { class: 'page' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -42,6 +44,9 @@ const MIN_PASSWORD = 8;
           }
         </mat-select>
       </mat-form-field>
+      <mat-checkbox [checked]="newMustChange()" (change)="newMustChange.set($event.checked)">
+        Obrigar troca de senha no próximo login
+      </mat-checkbox>
       <button mat-flat-button type="button" (click)="create()" [disabled]="!canCreate()">Criar usuário</button>
     </section>
 
@@ -56,6 +61,7 @@ const MIN_PASSWORD = 8;
         <td mat-cell *matCellDef="let u">
           {{ u.username }}@if (u.username === me()) { (você) }
           @if (u.initialAdmin) { <span class="tag">Inicial</span> }
+          @if (u.mustChangePassword) { <span class="tag">Troca pendente</span> }
         </td>
       </ng-container>
       <ng-container matColumnDef="profiles">
@@ -98,7 +104,7 @@ const MIN_PASSWORD = 8;
 })
 export class UsersComponent {
   private readonly api = inject(ApiService);
-  private readonly prompt = inject(PROMPT);
+  private readonly dialog = inject(MatDialog);
   private readonly auth = inject(AuthService);
   protected readonly me = computed(() => this.auth.user()?.username ?? null);
 
@@ -109,6 +115,7 @@ export class UsersComponent {
   protected readonly newUsername = signal('');
   protected readonly newPassword = signal('');
   protected readonly newProfileIds = signal<number[]>([]);
+  protected readonly newMustChange = signal(false);
   protected readonly profiles = signal<Profile[]>([]);
 
   /** O usuário inicial não pode perder o Administrador: a opção fica travada na linha dele. */
@@ -174,13 +181,19 @@ export class UsersComponent {
     this.creating.set(true);
     this.message.set(null);
     this.api
-      .createUser({ username: this.newUsername().trim(), password: this.newPassword(), profileIds: this.newProfileIds() })
+      .createUser({
+        username: this.newUsername().trim(),
+        password: this.newPassword(),
+        profileIds: this.newProfileIds(),
+        mustChangePassword: this.newMustChange(),
+      })
       .subscribe({
         next: (u) => {
           this.creating.set(false);
           this.newUsername.set('');
           this.newPassword.set('');
           this.newProfileIds.set([]);
+          this.newMustChange.set(false);
           this.message.set({ text: `Usuário ${u.username} criado.`, ok: true });
           this.load();
         },
@@ -196,16 +209,22 @@ export class UsersComponent {
   }
 
   protected resetPassword(u: AppUserRow): void {
-    const pwd = this.prompt(`Nova senha para ${u.username} (mínimo ${MIN_PASSWORD} caracteres):`);
-    if (pwd === null) return;
-    if (pwd.length < MIN_PASSWORD) {
-      this.message.set({ text: `A senha precisa ter pelo menos ${MIN_PASSWORD} caracteres.`, ok: false });
-      return;
-    }
-    this.api.resetPassword(u.id, pwd).subscribe({
-      next: () => this.message.set({ text: `Senha de ${u.username} redefinida.`, ok: true }),
-      error: (err: unknown) => this.fail(err),
-    });
+    this.dialog
+      .open<ResetPasswordDialogComponent, { username: string }, ResetPasswordResult>(ResetPasswordDialogComponent, {
+        data: { username: u.username },
+      })
+      .afterClosed()
+      .subscribe((r) => {
+        if (!r) return;
+        this.message.set(null);
+        this.api.resetPassword(u.id, r.password, r.mustChangePassword).subscribe({
+          next: () => {
+            this.message.set({ text: `Senha de ${u.username} redefinida.`, ok: true });
+            this.load();
+          },
+          error: (err: unknown) => this.fail(err),
+        });
+      });
   }
 
   private update(u: AppUserRow, body: { active?: boolean; profileIds?: number[] }): void {

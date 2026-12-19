@@ -80,12 +80,15 @@ export interface AppUserRow {
   active: boolean;
   /** Usuário criado na instalação: não perde o Administrador nem é desativado. */
   initialAdmin: boolean;
+  /** Precisa trocar a senha no próximo login. */
+  mustChangePassword: boolean;
 }
 
 export interface NewUser {
   username: string;
   password: string;
   profileIds: number[];
+  mustChangePassword: boolean;
 }
 
 export interface AuditEvent {

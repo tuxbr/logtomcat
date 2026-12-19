@@ -2,15 +2,16 @@ import { TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { PROMPT } from '../core/dialogs';
+import { MatDialog } from '@angular/material/dialog';
+import { of } from 'rxjs';
 import { AppUserRow, Profile } from '../core/models';
 import { UsersComponent } from './users.component';
 
 type C = UsersComponent & Record<string, any>;
 
 const LIST: AppUserRow[] = [
-  { id: 1, username: 'admin', profiles: [{ id: 1, name: 'Administrador' }], admin: true, active: true, initialAdmin: false },
-  { id: 2, username: 'ana', profiles: [], admin: false, active: true, initialAdmin: false },
+  { id: 1, username: 'admin', profiles: [{ id: 1, name: 'Administrador' }], admin: true, active: true, initialAdmin: false, mustChangePassword: false },
+  { id: 2, username: 'ana', profiles: [], admin: false, active: true, initialAdmin: false, mustChangePassword: false },
 ];
 
 const PROFILES: Profile[] = [
@@ -20,17 +21,17 @@ const PROFILES: Profile[] = [
 
 describe('UsersComponent', () => {
   let http: HttpTestingController;
-  let promptAnswer: string | null;
+  let dialogResult: { password: string; mustChangePassword: boolean } | undefined;
 
   async function setup(users: AppUserRow[] = LIST) {
-    promptAnswer = null;
+    dialogResult = undefined;
     TestBed.configureTestingModule({
       imports: [UsersComponent],
       providers: [
         provideZonelessChangeDetection(),
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: PROMPT, useValue: () => promptAnswer },
+        { provide: MatDialog, useValue: { open: () => ({ afterClosed: () => of(dialogResult) }) } },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -58,8 +59,8 @@ describe('UsersComponent', () => {
     c['create']();
     const req = http.expectOne('/api/users');
     expect(req.request.method).toBe('POST');
-    expect(req.request.body).toEqual({ username: 'joao', password: '12345678', profileIds: [1, 2] });
-    req.flush({ id: 3, username: 'joao', profiles: [], admin: false, active: true, initialAdmin: false });
+    expect(req.request.body).toEqual({ username: 'joao', password: '12345678', profileIds: [1, 2], mustChangePassword: false });
+    req.flush({ id: 3, username: 'joao', profiles: [], admin: false, active: true, initialAdmin: false, mustChangePassword: false });
     http.expectOne('/api/users').flush(LIST);
     await fixture.whenStable();
     expect(c['newProfileIds']()).toEqual([]);
@@ -67,7 +68,7 @@ describe('UsersComponent', () => {
 
   it('lista perfis unidos', async () => {
     const two: AppUserRow[] = [
-      { id: 1, username: 'admin', profiles: [{ id: 1, name: 'Administrador' }, { id: 2, name: 'Dev' }], admin: true, active: true, initialAdmin: false },
+      { id: 1, username: 'admin', profiles: [{ id: 1, name: 'Administrador' }, { id: 2, name: 'Dev' }], admin: true, active: true, initialAdmin: false, mustChangePassword: false },
     ];
     const { el } = await setup(two);
     const text = el.querySelector('tr.mat-mdc-row')?.textContent ?? '';
@@ -113,8 +114,8 @@ describe('UsersComponent', () => {
     c['create']();
     const req = http.expectOne('/api/users');
     expect(req.request.method).toBe('POST');
-    expect(req.request.body).toEqual({ username: 'joao', password: '12345678', profileIds: [] });
-    req.flush({ id: 3, username: 'joao', profiles: [], admin: false, active: true, initialAdmin: false });
+    expect(req.request.body).toEqual({ username: 'joao', password: '12345678', profileIds: [], mustChangePassword: false });
+    req.flush({ id: 3, username: 'joao', profiles: [], admin: false, active: true, initialAdmin: false, mustChangePassword: false });
     http.expectOne('/api/users').flush(LIST);
     await fixture.whenStable();
     expect(c['newUsername']()).toBe('');
@@ -131,32 +132,57 @@ describe('UsersComponent', () => {
     expect(el.textContent).toContain('Usuário já existe');
   });
 
-  it('ativa/desativa e redefine senha', async () => {
-    const { fixture, c, el } = await setup();
+  it('ativa/desativa', async () => {
+    const { c } = await setup();
     c['toggleActive'](LIST[1]);
     const put = http.expectOne('/api/users/2');
     expect(put.request.method).toBe('PUT');
     expect(put.request.body).toEqual({ active: false });
     put.flush({ ...LIST[1], active: false });
     http.expectOne('/api/users').flush(LIST);
+  });
 
-    promptAnswer = 'curta';
-    c['resetPassword'](LIST[1]);
-    http.expectNone('/api/users/2/password');
-    await fixture.whenStable();
-    expect(el.textContent).toContain('A senha precisa ter pelo menos 8 caracteres');
-
-    promptAnswer = 'novaSenha123';
+  it('redefinir senha envia senha e marca do diálogo', async () => {
+    const { fixture, c, el } = await setup();
+    dialogResult = { password: '12345678', mustChangePassword: true };
     c['resetPassword'](LIST[1]);
     const post = http.expectOne('/api/users/2/password');
-    expect(post.request.body).toEqual({ password: 'novaSenha123' });
+    expect(post.request.body).toEqual({ password: '12345678', mustChangePassword: true });
     post.flush(null, { status: 204, statusText: 'No Content' });
+    http.expectOne('/api/users').flush(LIST);
     await fixture.whenStable();
-    expect(el.textContent).toContain('Senha de ana redefinida');
+    expect(el.textContent).toContain('Senha de ana redefinida.');
+  });
 
-    promptAnswer = null; // cancelado
+  it('cancelar o diálogo não chama a API', async () => {
+    const { c } = await setup();
+    dialogResult = undefined;
     c['resetPassword'](LIST[1]);
     http.expectNone('/api/users/2/password');
+  });
+
+  it('cria usuário com o checkbox marcado envia true', async () => {
+    const { fixture, c } = await setup();
+    c['newUsername'].set('joao');
+    c['newPassword'].set('12345678');
+    c['newMustChange'].set(true);
+    c['create']();
+    const req = http.expectOne('/api/users');
+    expect(req.request.body.mustChangePassword).toBe(true);
+    req.flush({ id: 3, username: 'joao', profiles: [], admin: false, active: true, initialAdmin: false, mustChangePassword: true });
+    http.expectOne('/api/users').flush(LIST);
+    await fixture.whenStable();
+    expect(c['newMustChange']()).toBe(false);
+  });
+
+  it('mostra "Troca pendente" para usuário marcado', async () => {
+    const marked: AppUserRow[] = [LIST[0], { ...LIST[1], mustChangePassword: true }];
+    const { fixture, el } = await setup(marked);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const rows = el.querySelectorAll('tr.mat-mdc-row');
+    expect(rows[0].textContent).not.toContain('Troca pendente');
+    expect(rows[1].textContent).toContain('Troca pendente');
   });
 
   it('não permite desativar a si mesmo (mensagem do backend)', async () => {
@@ -172,8 +198,8 @@ describe('UsersComponent', () => {
 
   it('usuário inicial tem Administrador e desativar travados', async () => {
     const inicial: AppUserRow[] = [
-      { id: 1, username: 'root', profiles: [{ id: 1, name: 'Administrador' }], admin: true, active: true, initialAdmin: true },
-      { id: 2, username: 'ana', profiles: [], admin: false, active: true, initialAdmin: false },
+      { id: 1, username: 'root', profiles: [{ id: 1, name: 'Administrador' }], admin: true, active: true, initialAdmin: true, mustChangePassword: false },
+      { id: 2, username: 'ana', profiles: [], admin: false, active: true, initialAdmin: false, mustChangePassword: false },
     ];
     const { fixture, c, el } = await setup(inicial);
     fixture.detectChanges();
