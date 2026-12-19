@@ -18,6 +18,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -108,47 +109,46 @@ public class LogService {
     }
 
     /**
-     * Escreve o log inteiro (sem carimbo, uma linha por \n, UTF-8). Container sai em streaming; service e
-     * acumulado para ordenar as replicas por carimbo. Erros antes da primeira escrita propagam normalmente.
+     * Escreve o log inteiro (sem carimbo, uma linha por \n, UTF-8), em streaming e na ordem de chegada do
+     * Docker (tambem em service: nada e acumulado nem reordenado). Descarrega a saida a cada 200 ms para o
+     * proxy ver bytes. Erros antes da primeira escrita propagam normalmente.
      */
     public void download(String name, OutputStream out) throws IOException {
         Target target = resolver.resolve(name);
-        boolean sorted = target.kind() == Target.Kind.SERVICE;
-        List<DockerLine> collected = new ArrayList<>();
-        IOException[] failure = {null};
+        Object lock = new Object();
+        AtomicReference<IOException> failure = new AtomicReference<>();
         Consumer<String> sink = raw -> {
-            DockerLine line = DockerLine.parse(raw);
-            if (sorted) {
-                synchronized (collected) {
-                    collected.add(line);
-                }
-            } else if (failure[0] == null) {
+            if (failure.get() != null) {
+                return;
+            }
+            byte[] bytes = (DockerLine.parse(raw).text() + "\n").getBytes(StandardCharsets.UTF_8);
+            synchronized (lock) {
                 try {
-                    out.write((line.text() + "\n").getBytes(StandardCharsets.UTF_8));
+                    out.write(bytes);
                 } catch (IOException e) {
-                    failure[0] = e;
+                    failure.compareAndSet(null, e);
                 }
             }
         };
         try (LogSubscription sub = gateway.logs(target, new LogRequest(null, null, null, false), sink)) {
             while (!sub.awaitCompletion(Duration.ofMillis(200))) {
-                if (failure[0] != null) {
+                if (failure.get() != null) {
                     break; // cliente foi embora
+                }
+                synchronized (lock) {
+                    try {
+                        out.flush();
+                    } catch (IOException e) {
+                        failure.compareAndSet(null, e);
+                    }
                 }
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException("Download interrompido", e);
         }
-        if (failure[0] != null) {
-            throw failure[0];
-        }
-        if (sorted) {
-            synchronized (collected) {
-                for (DockerLine line : orderForTarget(target, collected)) {
-                    out.write((line.text() + "\n").getBytes(StandardCharsets.UTF_8));
-                }
-            }
+        if (failure.get() != null) {
+            throw failure.get();
         }
     }
 
@@ -234,7 +234,12 @@ public class LogService {
                     }
                     target = resolved;
                     try {
-                        current = open();
+                        LogSubscription opened = open();
+                        current = opened;
+                        if (closed) {
+                            opened.close(); // close() passou enquanto abria: nao deixa vazar
+                            return;
+                        }
                         resetSent = false;
                     } catch (RuntimeException e) {
                         LOG.warn("logagent: falha ao reabrir o follow de {}", name, e);
@@ -243,6 +248,11 @@ public class LogService {
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
+            } finally {
+                LogSubscription c = current;
+                if (c != null) {
+                    c.close(); // a ultima assinatura aberta nunca fica para tras
+                }
             }
         }
 

@@ -78,8 +78,26 @@ class DownloadTest {
     }
 
     @Test
-    void serviceSaiOrdenadoPorCarimbo() throws Exception {
-        assertThat(new String(get("svc").body(), StandardCharsets.UTF_8)).isEqualTo("r1\nr2\n");
+    void serviceSaiNaOrdemDeChegada() throws Exception {
+        assertThat(new String(get("svc").body(), StandardCharsets.UTF_8)).isEqualTo("r2\nr1\n");
+    }
+
+    @Test
+    void comecaAEscreverAntesDaAssinaturaTerminar() throws Exception {
+        gateway.hang = true; // a assinatura nao termina enquanto o teste nao liberar
+        try {
+            HttpResponse<java.io.InputStream> r = client.send(HttpRequest.newBuilder(URI.create(
+                    "http://localhost:" + port + "/api/files/svc/download"))
+                    .header("Authorization", "Bearer segredo").build(), HttpResponse.BodyHandlers.ofInputStream());
+            try (java.io.InputStream in = r.body()) {
+                byte[] first = in.readNBytes("r2\nr1\n".length());
+                assertThat(new String(first, StandardCharsets.UTF_8)).isEqualTo("r2\nr1\n");
+                gateway.hang = false;
+                assertThat(in.readAllBytes()).isEmpty();
+            }
+        } finally {
+            gateway.hang = false;
+        }
     }
 
     @Test

@@ -247,6 +247,20 @@ class StreamTest {
     }
 
     @Test
+    void fecharDuranteReconexaoNaoVazaAssinatura() throws Exception {
+        logs.setReconnectDelays(Duration.ZERO, Duration.ZERO);
+        for (int i = 0; i < 50; i++) {
+            var sub = logs.follow("chatbot-api", lines -> { }, () -> { });
+            gateway.endFollows("c1");
+            Thread.sleep(i % 5); // varia o ponto em que o close cai em relacao a reabertura
+            sub.close();
+        }
+        await(() -> gateway.activeFollows("c1") == 0, "todas as assinaturas fechadas");
+        Thread.sleep(100);
+        assertThat(gateway.activeFollows("c1")).isZero();
+    }
+
+    @Test
     void nomeNaoConfigurado404() throws Exception {
         Stream s = new Stream("outro");
         assertThat(s.response.statusCode()).isEqualTo(404);

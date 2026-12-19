@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -52,18 +53,18 @@ public class SseFollow {
             throw new AgentError(429, "TOO_MANY_STREAMS");
         }
         LinkedBlockingQueue<Object> queue = new LinkedBlockingQueue<>(MAX_PENDING);
-        boolean[] overflow = {false};
+        AtomicBoolean overflow = new AtomicBoolean();
         LogSubscription sub = null;
         try {
             sub = logs.follow(name, lines -> {
                 for (String line : lines) {
                     if (!queue.offer(line)) {
-                        overflow[0] = true;
+                        overflow.set(true);
                     }
                 }
             }, () -> {
                 if (!queue.offer(RESET)) {
-                    overflow[0] = true;
+                    overflow.set(true);
                 }
             });
             resp.setStatus(HttpServletResponse.SC_OK);
@@ -85,9 +86,9 @@ public class SseFollow {
         }
     }
 
-    private void loop(OutputStream out, LinkedBlockingQueue<Object> queue, boolean[] overflow)
+    private void loop(OutputStream out, LinkedBlockingQueue<Object> queue, AtomicBoolean overflow)
             throws IOException, InterruptedException {
-        while (!overflow[0]) {
+        while (!overflow.get()) {
             Object first = queue.poll(pingIntervalMillis, TimeUnit.MILLISECONDS);
             if (first == null) {
                 write(out, ": ping\n\n");
