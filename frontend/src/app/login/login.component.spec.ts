@@ -40,7 +40,7 @@ describe('LoginComponent', () => {
     type('password', 'certa1234');
     await fixture.whenStable();
     el.querySelector('form')!.dispatchEvent(new Event('submit'));
-    http.expectOne('/api/auth/login').flush({ username: 'ana', role: 'LEITOR' });
+    http.expectOne('/api/auth/login').flush({ username: 'ana', role: 'LEITOR', profiles: [] });
     expect(nav).toHaveBeenCalledWith('/');
   });
 

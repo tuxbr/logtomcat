@@ -3,6 +3,7 @@ export type Role = 'ADMIN' | 'LEITOR';
 export interface User {
   username: string;
   role: Role;
+  profiles: string[];
 }
 
 export type ServerAction = 'VIEW' | 'SEARCH' | 'STREAM' | 'DOWNLOAD';
@@ -24,6 +25,22 @@ export interface ServerSummary {
   tomcatVersion?: string;
   status: 'ONLINE' | 'OFFLINE';
   actions: ServerAction[];
+  /** Só para administradores. */
+  groups?: Ref[];
+  grants?: ServerGrant[];
+}
+
+export interface ServerGrant {
+  id: number;
+  user: Ref | null;
+  profile: Ref | null;
+  actions: ServerAction[];
+}
+
+export interface GrantInput {
+  userId?: number;
+  profileId?: number;
+  actions: ServerAction[];
 }
 
 export interface ServerInput {
@@ -32,6 +49,8 @@ export interface ServerInput {
   tomcatVersion?: string;
   /** Vazio em uma edição mantém o token atual. */
   token?: string;
+  groupIds: number[];
+  grants: GrantInput[];
 }
 
 export interface ServerTestResult {
@@ -69,14 +88,15 @@ export interface SearchQuery {
 export interface AppUserRow {
   id: number;
   username: string;
-  role: Role;
+  profiles: Ref[];
+  admin: boolean;
   active: boolean;
 }
 
 export interface NewUser {
   username: string;
   password: string;
-  role: Role;
+  profileIds: number[];
 }
 
 export interface AuditEvent {
@@ -129,6 +149,7 @@ export interface AccessGroup {
   actions: ServerAction[];
   servers: Ref[];
   users: Ref[];
+  profiles: Ref[];
 }
 
 export interface GroupInput {
@@ -137,4 +158,18 @@ export interface GroupInput {
   actions: ServerAction[];
   serverIds: number[];
   userIds: number[];
+  profileIds: number[];
+}
+
+export interface Profile {
+  id: number;
+  name: string;
+  description: string | null;
+  system: boolean;
+  userCount: number;
+}
+
+export interface ProfileInput {
+  name: string;
+  description?: string;
 }

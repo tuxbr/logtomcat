@@ -23,6 +23,7 @@ const GROUPS: AccessGroup[] = [
       { id: 3, name: 'bia' },
       { id: 4, name: 'caio' },
     ],
+    profiles: [{ id: 5, name: 'Dev' }],
   },
 ];
 
@@ -32,8 +33,8 @@ const SERVERS: ServerSummary[] = [
 ];
 
 const USERS: AppUserRow[] = [
-  { id: 1, username: 'admin', role: 'ADMIN', active: true },
-  { id: 2, username: 'ana', role: 'LEITOR', active: true },
+  { id: 1, username: 'admin', profiles: [{ id: 1, name: 'Administrador' }], admin: true, active: true },
+  { id: 2, username: 'ana', profiles: [], admin: false, active: true },
 ];
 
 describe('GroupsComponent', () => {
@@ -88,7 +89,7 @@ describe('GroupsComponent', () => {
     c['save']();
     const req = http.expectOne('/api/groups');
     expect(req.request.method).toBe('POST');
-    expect(req.request.body).toEqual({ name: 'Infra', actions: ['SEARCH'], serverIds: [1], userIds: [2] });
+    expect(req.request.body).toEqual({ name: 'Infra', actions: ['SEARCH'], serverIds: [1], userIds: [2], profileIds: [] });
     req.flush(GROUPS[0], { status: 201, statusText: 'Created' });
     http.expectOne('/api/groups').flush(GROUPS);
     await fixture.whenStable();
@@ -127,6 +128,7 @@ describe('GroupsComponent', () => {
     const req = http.expectOne('/api/groups/7');
     expect(req.request.method).toBe('PUT');
     expect(req.request.body.description).toBe('Time de infraestrutura');
+    expect(req.request.body.profileIds).toEqual([5]);
     req.flush(GROUPS[0]);
     http.expectOne('/api/groups').flush(GROUPS);
     await fixture.whenStable();

@@ -2,19 +2,18 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { PROMPT } from '../core/dialogs';
-import { AppUserRow, Role } from '../core/models';
+import { AppUserRow } from '../core/models';
 import { adminErrorMessage } from './admin-errors';
 
 const MIN_PASSWORD = 8;
 
 @Component({
   selector: 'app-users',
-  imports: [MatTableModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule],
+  imports: [MatTableModule, MatButtonModule, MatFormFieldModule, MatInputModule],
   host: { class: 'page' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -34,13 +33,6 @@ const MIN_PASSWORD = 8;
         <mat-label>Senha (mín. 8)</mat-label>
         <input matInput type="password" autocomplete="new-password" [value]="newPassword()" (input)="newPassword.set(val($event))" />
       </mat-form-field>
-      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="role">
-        <mat-label>Papel</mat-label>
-        <mat-select [value]="newRole()" (selectionChange)="newRole.set($event.value)">
-          <mat-option value="LEITOR">Leitor</mat-option>
-          <mat-option value="ADMIN">Admin</mat-option>
-        </mat-select>
-      </mat-form-field>
       <button mat-flat-button type="button" (click)="create()" [disabled]="!canCreate()">Criar usuário</button>
     </section>
 
@@ -58,12 +50,7 @@ const MIN_PASSWORD = 8;
       </ng-container>
       <ng-container matColumnDef="role">
         <th mat-header-cell *matHeaderCellDef>Papel</th>
-        <td mat-cell *matCellDef="let u">
-          <mat-select class="inline-select" [value]="u.role" (selectionChange)="changeRole(u, $event.value)" aria-label="Papel">
-            <mat-option value="LEITOR">Leitor</mat-option>
-            <mat-option value="ADMIN">Admin</mat-option>
-          </mat-select>
-        </td>
+        <td mat-cell *matCellDef="let u">{{ u.admin ? 'Admin' : 'Leitor' }}</td>
       </ng-container>
       <ng-container matColumnDef="active">
         <th mat-header-cell *matHeaderCellDef>Situação</th>
@@ -83,8 +70,6 @@ const MIN_PASSWORD = 8;
   `,
   styles: `
     .new { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
-    .role { width: 140px; }
-    .inline-select { width: 110px; }
     .msg { padding: 6px 10px; border-radius: 4px; background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); }
     .msg.ok { background: var(--mat-sys-secondary-container); color: var(--mat-sys-on-secondary-container); }
     .actions { white-space: nowrap; text-align: right; }
@@ -102,7 +87,6 @@ export class UsersComponent {
 
   protected readonly newUsername = signal('');
   protected readonly newPassword = signal('');
-  protected readonly newRole = signal<Role>('LEITOR');
   private readonly creating = signal(false);
   protected readonly canCreate = computed(
     () => !this.creating() && this.newUsername().trim() !== '' && this.newPassword().length >= MIN_PASSWORD,
@@ -121,13 +105,12 @@ export class UsersComponent {
     this.creating.set(true);
     this.message.set(null);
     this.api
-      .createUser({ username: this.newUsername().trim(), password: this.newPassword(), role: this.newRole() })
+      .createUser({ username: this.newUsername().trim(), password: this.newPassword(), profileIds: [] })
       .subscribe({
         next: (u) => {
           this.creating.set(false);
           this.newUsername.set('');
           this.newPassword.set('');
-          this.newRole.set('LEITOR');
           this.message.set({ text: `Usuário ${u.username} criado.`, ok: true });
           this.load();
         },
@@ -139,11 +122,7 @@ export class UsersComponent {
   }
 
   protected toggleActive(u: AppUserRow): void {
-    this.update(u, { role: u.role, active: !u.active });
-  }
-
-  protected changeRole(u: AppUserRow, role: Role): void {
-    if (role !== u.role) this.update(u, { role, active: u.active });
+    this.update(u, { active: !u.active });
   }
 
   protected resetPassword(u: AppUserRow): void {
@@ -159,7 +138,7 @@ export class UsersComponent {
     });
   }
 
-  private update(u: AppUserRow, body: { role: Role; active: boolean }): void {
+  private update(u: AppUserRow, body: { active: boolean }): void {
     this.message.set(null);
     this.api.updateUser(u.id, body).subscribe({
       next: () => this.load(),

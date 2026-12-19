@@ -67,6 +67,8 @@ describe('ServersComponent', () => {
       baseUrl: 'http://c:8080/logagent',
       tomcatVersion: '',
       token: 'segredo',
+      groupIds: [],
+      grants: [],
     });
     req.flush({ id: 3, name: 'srv-novo', baseUrl: 'http://c:8080/logagent', status: 'ONLINE', actions: ALL });
     http.expectOne('/api/servers').flush(LIST);
@@ -84,6 +86,28 @@ describe('ServersComponent', () => {
     const req = http.expectOne('/api/servers/1');
     expect(req.request.method).toBe('PUT');
     expect(req.request.body.token).toBe('');
+    req.flush(LIST[0]);
+    http.expectOne('/api/servers').flush(LIST);
+    await fixture.whenStable();
+  });
+
+  it('editar preserva grupos e acessos diretos existentes', async () => {
+    const { fixture, c } = await setup();
+    c['startEdit']({
+      ...LIST[0],
+      groups: [{ id: 7, name: 'Infra' }],
+      grants: [
+        { id: 1, user: { id: 2, name: 'ana' }, profile: null, actions: ['VIEW', 'SEARCH'] },
+        { id: 2, user: null, profile: { id: 5, name: 'Dev' }, actions: ['VIEW'] },
+      ],
+    });
+    c['save']();
+    const req = http.expectOne('/api/servers/1');
+    expect(req.request.body.groupIds).toEqual([7]);
+    expect(req.request.body.grants).toEqual([
+      { userId: 2, actions: ['VIEW', 'SEARCH'] },
+      { profileId: 5, actions: ['VIEW'] },
+    ]);
     req.flush(LIST[0]);
     http.expectOne('/api/servers').flush(LIST);
     await fixture.whenStable();

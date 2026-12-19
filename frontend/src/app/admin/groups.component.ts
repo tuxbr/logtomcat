@@ -143,12 +143,14 @@ export class GroupsComponent {
   protected readonly actions = signal<ServerAction[]>([]);
   protected readonly serverIds = signal<number[]>([]);
   protected readonly userIds = signal<number[]>([]);
+  /** Preservados na edição; a seleção real vem na tela de grupos (Task 8). */
+  protected readonly profileIds = signal<number[]>([]);
   protected readonly saving = signal(false);
 
   protected readonly canSave = computed(() => !this.saving() && this.name().trim() !== '');
   protected readonly adminSelected = computed(() => {
     const ids = this.userIds();
-    return this.allUsers().some((u) => u.role === 'ADMIN' && ids.includes(u.id));
+    return this.allUsers().some((u) => u.admin && ids.includes(u.id));
   });
 
   constructor() {
@@ -182,7 +184,7 @@ export class GroupsComponent {
   }
 
   protected startNew(): void {
-    this.fill(null, '', '', [], [], []);
+    this.fill(null, '', '', [], [], [], []);
   }
 
   protected startEdit(g: AccessGroup): void {
@@ -193,6 +195,7 @@ export class GroupsComponent {
       g.actions.filter((a) => a !== 'VIEW'),
       g.servers.map((s) => s.id),
       g.users.map((u) => u.id),
+      g.profiles.map((p) => p.id),
     );
   }
 
@@ -208,6 +211,7 @@ export class GroupsComponent {
       actions: this.actions(),
       serverIds: this.serverIds(),
       userIds: this.userIds(),
+      profileIds: this.profileIds(),
     };
     const desc = this.description().trim();
     if (desc) body.description = desc;
@@ -243,6 +247,7 @@ export class GroupsComponent {
     actions: ServerAction[],
     serverIds: number[],
     userIds: number[],
+    profileIds: number[],
   ): void {
     this.editingId.set(id);
     this.name.set(name);
@@ -250,6 +255,7 @@ export class GroupsComponent {
     this.actions.set(actions);
     this.serverIds.set(serverIds);
     this.userIds.set(userIds);
+    this.profileIds.set(profileIds);
     this.message.set(null);
     this.editing.set(true);
   }

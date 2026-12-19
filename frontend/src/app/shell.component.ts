@@ -18,6 +18,7 @@ import { BrandMarkComponent } from './core/brand-mark';
         @if (auth.isAdmin()) {
           <a routerLink="/admin/servidores" routerLinkActive="active">Servidores</a>
           <a routerLink="/admin/usuarios" routerLinkActive="active">Usuários</a>
+          <a routerLink="/admin/perfis" routerLinkActive="active">Perfis</a>
           <a routerLink="/admin/grupos" routerLinkActive="active">Grupos</a>
           <a routerLink="/admin/auditoria" routerLinkActive="active">Auditoria</a>
         }

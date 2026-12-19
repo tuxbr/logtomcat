@@ -6,7 +6,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatTableModule } from '@angular/material/table';
 import { ApiService } from '../core/api.service';
 import { CONFIRM } from '../core/dialogs';
-import { ServerInput, ServerSummary } from '../core/models';
+import { GrantInput, ServerInput, ServerSummary } from '../core/models';
 import { adminErrorMessage } from './admin-errors';
 
 @Component({
@@ -126,6 +126,9 @@ export class ServersComponent {
   protected readonly baseUrl = signal('');
   protected readonly tomcatVersion = signal('');
   protected readonly token = signal('');
+  /** Preservados na edição; a UI real vem na Task 9. */
+  protected readonly groupIds = signal<number[]>([]);
+  protected readonly grants = signal<GrantInput[]>([]);
   protected readonly saving = signal(false);
 
   protected readonly canSave = computed(
@@ -150,6 +153,15 @@ export class ServersComponent {
 
   protected startEdit(s: ServerSummary): void {
     this.fill(s.id, s.name, s.baseUrl, s.tomcatVersion ?? '');
+    this.groupIds.set((s.groups ?? []).map((g) => g.id));
+    this.grants.set(
+      (s.grants ?? []).map((g) => {
+        const grant: GrantInput = { actions: g.actions };
+        if (g.user) grant.userId = g.user.id;
+        if (g.profile) grant.profileId = g.profile.id;
+        return grant;
+      }),
+    );
   }
 
   protected cancel(): void {
@@ -164,6 +176,8 @@ export class ServersComponent {
       baseUrl: this.baseUrl().trim(),
       tomcatVersion: this.tomcatVersion().trim(),
       token: this.token().trim(),
+      groupIds: this.groupIds(),
+      grants: this.grants(),
     };
     const id = this.editingId();
     const call = id === null ? this.api.createServer(body) : this.api.updateServer(id, body);
@@ -206,6 +220,8 @@ export class ServersComponent {
     this.baseUrl.set(baseUrl);
     this.tomcatVersion.set(version);
     this.token.set('');
+    this.groupIds.set([]);
+    this.grants.set([]);
     this.message.set(null);
     this.editing.set(true);
   }

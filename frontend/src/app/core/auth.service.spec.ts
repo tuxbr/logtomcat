@@ -24,15 +24,15 @@ describe('AuthService', () => {
     const req = http.expectOne('/api/auth/login');
     expect(req.request.method).toBe('POST');
     expect(req.request.body).toEqual({ username: 'ana', password: 'segredo123' });
-    req.flush({ username: 'ana', role: 'LEITOR' });
+    req.flush({ username: 'ana', role: 'LEITOR', profiles: [] });
 
-    expect(await result).toEqual({ username: 'ana', role: 'LEITOR' });
-    expect(service.user()).toEqual({ username: 'ana', role: 'LEITOR' });
+    expect(await result).toEqual({ username: 'ana', role: 'LEITOR', profiles: [] });
+    expect(service.user()).toEqual({ username: 'ana', role: 'LEITOR', profiles: [] });
     expect(service.isAdmin()).toBe(false);
   });
 
   it('loadMe com 401 deixa user null', async () => {
-    service.user.set({ username: 'velho', role: 'ADMIN' });
+    service.user.set({ username: 'velho', role: 'ADMIN', profiles: [] });
     const done = service.loadMe();
     http.expectOne('/api/auth/me').flush(null, { status: 401, statusText: 'Unauthorized' });
     await done;
@@ -41,14 +41,14 @@ describe('AuthService', () => {
 
   it('loadMe com sessão válida carrega o usuário', async () => {
     const done = service.loadMe();
-    http.expectOne('/api/auth/me').flush({ username: 'root', role: 'ADMIN' });
+    http.expectOne('/api/auth/me').flush({ username: 'root', role: 'ADMIN', profiles: [] });
     await done;
-    expect(service.user()).toEqual({ username: 'root', role: 'ADMIN' });
+    expect(service.user()).toEqual({ username: 'root', role: 'ADMIN', profiles: [] });
     expect(service.isAdmin()).toBe(true);
   });
 
   it('logout limpa o usuário mesmo se a chamada falhar', async () => {
-    service.user.set({ username: 'ana', role: 'LEITOR' });
+    service.user.set({ username: 'ana', role: 'LEITOR', profiles: [] });
     const done = firstValueFrom(service.logout(), { defaultValue: undefined }).catch(() => undefined);
     http.expectOne('/api/auth/logout').flush(null, { status: 500, statusText: 'Erro' });
     await done;

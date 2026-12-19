@@ -29,19 +29,19 @@ describe('guards', () => {
   });
 
   it('authGuard libera usuário logado', () => {
-    auth.user.set({ username: 'ana', role: 'LEITOR' });
+    auth.user.set({ username: 'ana', role: 'LEITOR', profiles: [] });
     expect(run(authGuard)).toBe(true);
   });
 
   it('adminGuard bloqueia LEITOR', () => {
-    auth.user.set({ username: 'ana', role: 'LEITOR' });
+    auth.user.set({ username: 'ana', role: 'LEITOR', profiles: [] });
     const result = run(adminGuard);
     expect(result instanceof UrlTree).toBe(true);
     expect(router.serializeUrl(result as UrlTree)).toBe('/');
   });
 
   it('adminGuard libera ADMIN', () => {
-    auth.user.set({ username: 'root', role: 'ADMIN' });
+    auth.user.set({ username: 'root', role: 'ADMIN', profiles: [] });
     expect(run(adminGuard)).toBe(true);
   });
 });

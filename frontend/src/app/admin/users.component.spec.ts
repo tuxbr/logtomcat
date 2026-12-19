@@ -9,8 +9,8 @@ import { UsersComponent } from './users.component';
 type C = UsersComponent & Record<string, any>;
 
 const LIST: AppUserRow[] = [
-  { id: 1, username: 'admin', role: 'ADMIN', active: true },
-  { id: 2, username: 'ana', role: 'LEITOR', active: true },
+  { id: 1, username: 'admin', profiles: [{ id: 1, name: 'Administrador' }], admin: true, active: true },
+  { id: 2, username: 'ana', profiles: [], admin: false, active: true },
 ];
 
 describe('UsersComponent', () => {
@@ -44,11 +44,10 @@ describe('UsersComponent', () => {
     expect(el.textContent).toContain('ana');
   });
 
-  it('cria usuário com papel e senha mínima de 8', async () => {
+  it('cria usuário sem perfis e senha mínima de 8', async () => {
     const { fixture, c } = await setup();
     c['newUsername'].set('joao');
     c['newPassword'].set('1234567');
-    c['newRole'].set('ADMIN');
     expect(c['canCreate']()).toBe(false);
     c['newPassword'].set('12345678');
     expect(c['canCreate']()).toBe(true);
@@ -56,8 +55,8 @@ describe('UsersComponent', () => {
     c['create']();
     const req = http.expectOne('/api/users');
     expect(req.request.method).toBe('POST');
-    expect(req.request.body).toEqual({ username: 'joao', password: '12345678', role: 'ADMIN' });
-    req.flush({ id: 3, username: 'joao', role: 'ADMIN', active: true });
+    expect(req.request.body).toEqual({ username: 'joao', password: '12345678', profileIds: [] });
+    req.flush({ id: 3, username: 'joao', profiles: [], admin: false, active: true });
     http.expectOne('/api/users').flush(LIST);
     await fixture.whenStable();
     expect(c['newUsername']()).toBe('');
@@ -79,7 +78,7 @@ describe('UsersComponent', () => {
     c['toggleActive'](LIST[1]);
     const put = http.expectOne('/api/users/2');
     expect(put.request.method).toBe('PUT');
-    expect(put.request.body).toEqual({ role: 'LEITOR', active: false });
+    expect(put.request.body).toEqual({ active: false });
     put.flush({ ...LIST[1], active: false });
     http.expectOne('/api/users').flush(LIST);
 
@@ -113,12 +112,4 @@ describe('UsersComponent', () => {
     expect(el.textContent).toContain('Você não pode desativar nem rebaixar a si mesmo');
   });
 
-  it('muda o papel', async () => {
-    const { c } = await setup();
-    c['changeRole'](LIST[1], 'ADMIN');
-    const put = http.expectOne('/api/users/2');
-    expect(put.request.body).toEqual({ role: 'ADMIN', active: true });
-    put.flush({ ...LIST[1], role: 'ADMIN' });
-    http.expectOne('/api/users').flush(LIST);
-  });
 });

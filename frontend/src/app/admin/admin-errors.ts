@@ -21,6 +21,20 @@ export function adminErrorMessage(err: unknown): string {
       return 'Um dos servidores não existe mais. Recarregue a página.';
     case 'UNKNOWN_USER':
       return 'Um dos usuários não existe mais. Recarregue a página.';
+    case 'PROFILE_NAME_TAKEN':
+      return 'Já existe um perfil com esse nome.';
+    case 'SYSTEM_PROFILE':
+      return 'O perfil Administrador não pode ser alterado dessa forma.';
+    case 'LAST_ADMIN':
+      return 'É preciso manter pelo menos um administrador ativo.';
+    case 'UNKNOWN_PROFILE':
+      return 'Um dos perfis não existe mais. Recarregue a página.';
+    case 'UNKNOWN_GROUP':
+      return 'Um dos grupos não existe mais. Recarregue a página.';
+    case 'INVALID_GRANT':
+      return 'Escolha um usuário ou um perfil em cada acesso direto.';
+    case 'DUPLICATE_GRANT':
+      return 'O mesmo usuário ou perfil aparece mais de uma vez nos acessos diretos.';
     case 'VALIDATION':
       return 'Verifique os campos obrigatórios.';
   }

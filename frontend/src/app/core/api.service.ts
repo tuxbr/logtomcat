@@ -10,7 +10,8 @@ import {
   GroupInput,
   LogFileInfo,
   NewUser,
-  Role,
+  Profile,
+  ProfileInput,
   SearchQuery,
   SearchResult,
   ServerInput,
@@ -71,11 +72,25 @@ export class ApiService {
   createUser(body: NewUser): Observable<AppUserRow> {
     return this.http.post<AppUserRow>('/api/users', body);
   }
-  updateUser(id: number, body: { role: Role; active: boolean }): Observable<AppUserRow> {
+  updateUser(id: number, body: { profileIds?: number[]; active?: boolean }): Observable<AppUserRow> {
     return this.http.put<AppUserRow>(`/api/users/${id}`, body);
   }
   resetPassword(id: number, password: string): Observable<void> {
     return this.http.post<void>(`/api/users/${id}/password`, { password });
+  }
+
+  // ---- perfis
+  listProfiles(): Observable<Profile[]> {
+    return this.http.get<Profile[]>('/api/profiles');
+  }
+  createProfile(body: ProfileInput): Observable<Profile> {
+    return this.http.post<Profile>('/api/profiles', body);
+  }
+  updateProfile(id: number, body: ProfileInput): Observable<Profile> {
+    return this.http.put<Profile>(`/api/profiles/${id}`, body);
+  }
+  deleteProfile(id: number): Observable<void> {
+    return this.http.delete<void>(`/api/profiles/${id}`);
   }
 
   // ---- grupos
