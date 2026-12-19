@@ -13,11 +13,12 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Passagem de bastao entre a thread do Tomcat e a tarefa async de streaming. No Spring 7 o flush de cabecalhos nao
- * efetiva mais a resposta; quem a efetiva e a primeira escrita da tarefa async, que roda em paralelo com a thread
- * do Tomcat ainda saindo da cadeia de filtros (o Spring Security escreve cabecalhos ao sair). As duas mexendo nos
- * cabecalhos da mesma resposta corrompem a lista do Tomcat (NPE intermitente). A tarefa espera aqui ate a
- * requisicao sair de todos os filtros.
+ * Passagem de bastao entre a thread do Tomcat e a tarefa async de streaming. O flush do Spring so chama
+ * flushBuffer (efetiva a resposta) se o corpo ja foi usado, entao quem efetiva a resposta e a primeira escrita da
+ * tarefa async, que roda em paralelo com a thread do Tomcat ainda saindo da cadeia de filtros (o Spring Security
+ * escreve cabecalhos no finally do HeaderWriterFilter). As duas mexendo nos cabecalhos da mesma resposta corrompem
+ * a lista do Tomcat (NPE intermitente). Isso ja valia no Spring 6.2 (o flush() e identico); as threads virtuais
+ * apenas deixaram a corrida frequente. A tarefa espera aqui ate a requisicao sair de todos os filtros.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)

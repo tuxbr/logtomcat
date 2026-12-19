@@ -126,14 +126,14 @@ public class LogProxyController {
         }
         Server s = servers.findById(id).orElse(null);
         if (s == null) {
-            return streamedError(HttpStatus.NOT_FOUND, "NOT_FOUND");
+            return streamedError(req, HttpStatus.NOT_FOUND, "NOT_FOUND");
         }
         audit.record(user.getName(), s, name, action);
         HttpResponse<InputStream> r;
         try {
             r = agent.get(s, agentPath(name, op, req), null);
         } catch (AgentUnavailableException e) {
-            return streamedError(HttpStatus.BAD_GATEWAY, "AGENT_UNAVAILABLE");
+            return streamedError(req, HttpStatus.BAD_GATEWAY, "AGENT_UNAVAILABLE");
         }
 
         int status = r.statusCode();
@@ -148,13 +148,13 @@ public class LogProxyController {
             try (in) {
                 body = in.readNBytes(MAX_ERROR_BODY);
             } catch (IOException e) {
-                return streamedError(HttpStatus.BAD_GATEWAY, "AGENT_UNAVAILABLE");
+                return streamedError(req, HttpStatus.BAD_GATEWAY, "AGENT_UNAVAILABLE");
             }
             String ct = r.headers().firstValue(HttpHeaders.CONTENT_TYPE).orElse(MediaType.APPLICATION_JSON_VALUE);
-            return ResponseEntity.status(status).header(HttpHeaders.CONTENT_TYPE, ct).body(out -> out.write(body));
+            return ResponseEntity.status(status).header(HttpHeaders.CONTENT_TYPE, ct).body(afterRequestThread(req, out -> out.write(body)));
         }
         closeQuietly(in);
-        return streamedError(HttpStatus.BAD_GATEWAY, agentErrorCode(status));
+        return streamedError(req, HttpStatus.BAD_GATEWAY, agentErrorCode(status));
     }
 
     /**
@@ -219,8 +219,7 @@ public class LogProxyController {
                                               HttpServletRequest req, HttpServletResponse res) {
         // O Spring 7 entrega ao StreamingResponseBody um OutputStream cujo flush() nao faz nada; sem flush real cada
         // evento SSE ficaria preso no buffer do Tomcat. Por isso escreve-se direto no stream do servlet.
-        return ignored -> {
-            AsyncHandoffFilter.awaitRequestThread(req);
+        return afterRequestThread(req, ignored -> {
             OutputStream out = res.getOutputStream();
             try (in) {
                 byte[] buf = new byte[BUFFER];
@@ -246,7 +245,7 @@ public class LogProxyController {
                     }
                 }
             }
-        };
+        });
     }
 
     /**
@@ -261,6 +260,17 @@ public class LogProxyController {
         }
     }
 
+    /**
+     * Todo corpo async passa por aqui: a tarefa espera a thread do Tomcat sair dos filtros antes de tocar na
+     * resposta (ver {@link AsyncHandoffFilter}). Nenhum corpo deve ser entregue ao Spring sem este wrapper.
+     */
+    private static StreamingResponseBody afterRequestThread(HttpServletRequest req, StreamingResponseBody body) {
+        return out -> {
+            AsyncHandoffFilter.awaitRequestThread(req);
+            body.writeTo(out);
+        };
+    }
+
     private static byte[] errorBody(String code) {
         return ("{\"error\":\"" + code + "\"}").getBytes(StandardCharsets.UTF_8);
     }
@@ -269,9 +279,9 @@ public class LogProxyController {
         return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(errorBody(code));
     }
 
-    private static ResponseEntity<StreamingResponseBody> streamedError(HttpStatus status, String code) {
+    private static ResponseEntity<StreamingResponseBody> streamedError(HttpServletRequest req, HttpStatus status, String code) {
         byte[] body = errorBody(code);
-        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(out -> out.write(body));
+        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(afterRequestThread(req, out -> out.write(body)));
     }
 
     private static void closeQuietly(InputStream in) {

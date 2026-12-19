@@ -84,11 +84,12 @@ public class FakeAgent implements AutoCloseable {
 
     private void handle(HttpExchange ex) throws IOException {
         requests.incrementAndGet();
-        lastPath = ex.getRequestURI().getPath();
+        String path = ex.getRequestURI().getPath();
+        lastPath = path;
         lastRawPath = ex.getRequestURI().getRawPath();
         lastQuery = ex.getRequestURI().getRawQuery();
         lastAuthorization = ex.getRequestHeaders().getFirst("Authorization");
-        Reply r = routes.get(lastPath);
+        Reply r = routes.get(path); // variavel local: lastPath e sobrescrito por requisicoes concorrentes
         try (ex) {
             if (r == null) {
                 send(ex, 404, "{\"error\":\"NOT_FOUND\"}", "application/json");
