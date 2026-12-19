@@ -85,6 +85,12 @@ Contexto `/logagent`, rotas sob `/api`, todas com `Authorization: Bearer <token>
 
 Erros: `400 BAD_REQUEST`, `401`, `404 NOT_FOUND`, `429 TOO_MANY_STREAMS`, `503 NOT_CONFIGURED`.
 
+Onde a busca começa (o log é cronológico):
+
+- com `from`: uma busca binária por posição no arquivo acha a primeira entrada com data ≥ `from`, e a varredura segue dali, até `max.scan.bytes`;
+- sem `from`, num arquivo (ou trecho até `to`) maior que `max.scan.bytes`: varre só os últimos `max.scan.bytes` (as entradas mais recentes) e responde `truncated: true`;
+- `stream` só anuncia `rotated` para quem começou seguindo o arquivo do dia (ou o de ontem, enquanto o do dia não existe); um arquivo datado antigo nunca rotaciona.
+
 ## Limitações
 
 - Com o Tomcat parado, o log fica indisponível (o agente roda dentro dele).

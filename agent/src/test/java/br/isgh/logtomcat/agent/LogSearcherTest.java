@@ -133,7 +133,8 @@ class LogSearcherTest {
         for (int i = 0; i < 2000; i++) {
             sb.append("18-Dec-2026 14:00:00.000 INFO [main] linha ").append(i).append('\n');
         }
-        SearchResult r = s.search(arquivo(sb.toString()), new SearchQuery(null, false, null, null, 5000));
+        // com "De" a varredura começa na primeira entrada do intervalo (aqui, o início) e para no limite de bytes
+        SearchResult r = s.search(arquivo(sb.toString()), new SearchQuery(null, false, t(14, 0), null, 5000));
         assertTrue(r.isTruncated());
         int n = r.getEntries().size();
         assertTrue(n > 100 && n < 2000);
@@ -163,7 +164,7 @@ class LogSearcherTest {
         Arrays.fill(big, 'x');
         String s = "18-Dec-2026 14:00:00.000 INFO curta\n18-Dec-2026 14:00:30.000 INFO media\n18-Dec-2026 14:01:00.000 INFO " + new String(big) + "\n";
         LogSearcher ls = new LogSearcher(parser, StandardCharsets.UTF_8, 100_000, 10_000_000);
-        SearchResult r = ls.search(arquivo(s), q(null, false));
+        SearchResult r = ls.search(arquivo(s), new SearchQuery(null, false, t(14, 0), null, 100));
         assertTrue(r.isTruncated());
         assertEquals(1, r.getEntries().size());
         assertEquals("18-Dec-2026 14:00:00.000 INFO curta", r.getEntries().get(0).getText());
@@ -245,5 +246,86 @@ class LogSearcherTest {
             total += e.getText().length();
         }
         assertTrue(total <= 150);
+    }
+
+    /** Uma entrada por segundo a partir de 00:00:00; a cada 10 entradas, uma com stack trace de 5 linhas. */
+    private static String grande(int entradas) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < entradas; i++) {
+            LocalDateTime ts = LocalDateTime.of(2026, 12, 18, 0, 0).plusSeconds(i);
+            sb.append(ts.format(java.time.format.DateTimeFormatter.ofPattern("dd-MMM-yyyy HH:mm:ss.SSS",
+                    java.util.Locale.ENGLISH))).append(" INFO [main] entrada ").append(i).append('\n');
+            if (i % 10 == 0) {
+                for (int k = 0; k < 5; k++) {
+                    sb.append("\tat com.x.Y.m(Y.java:").append(i).append(")\n");
+                }
+            }
+        }
+        return sb.toString();
+    }
+
+    private static LocalDateTime seg(int i) {
+        return LocalDateTime.of(2026, 12, 18, 0, 0).plusSeconds(i);
+    }
+
+    @Test
+    void deAlcancaEntradasRecentesEmArquivoMaiorQueOLimite() throws IOException {
+        Path f = arquivo(grande(20_000)); // ~1,3 MB
+        assertTrue(Files.size(f) > 1_000_000);
+        LogSearcher s = new LogSearcher(parser, StandardCharsets.UTF_8, 50_000, 10_000_000);
+        SearchResult r = s.search(f, new SearchQuery(null, false, seg(19_900), null, 1000));
+        assertEquals(100, r.getEntries().size());
+        assertFalse(r.isTruncated());
+        assertEquals(seg(19_900), r.getEntries().get(0).getTimestamp());
+        assertEquals(seg(19_999), r.getEntries().get(99).getTimestamp());
+        assertEquals(6, r.getEntries().get(0).getText().split("\n").length); // 19900 % 10 == 0: com stack trace
+    }
+
+    @Test
+    void deNoMeioComTextoEAte() throws IOException {
+        Path f = arquivo(grande(20_000));
+        LogSearcher s = new LogSearcher(parser, StandardCharsets.UTF_8, 50_000, 10_000_000);
+        SearchResult r = s.search(f, new SearchQuery("entrada 1234", false, seg(12_000), seg(12_400), 1000));
+        assertEquals(10, r.getEntries().size()); // "entrada 12340".."entrada 12349"; "entrada 1234" fica antes do "De"
+        assertEquals(seg(12_340), r.getEntries().get(0).getTimestamp());
+        assertEquals(seg(12_349), r.getEntries().get(9).getTimestamp());
+        assertFalse(r.isTruncated());
+    }
+
+    @Test
+    void semDeArquivoMaiorQueOLimiteVarreOFinal() throws IOException {
+        Path f = arquivo(grande(20_000));
+        LogSearcher s = new LogSearcher(parser, StandardCharsets.UTF_8, 50_000, 10_000_000);
+        SearchResult r = s.search(f, new SearchQuery(null, false, null, null, 5000));
+        assertTrue(r.isTruncated()); // o início do arquivo ficou de fora
+        int n = r.getEntries().size();
+        assertTrue(n > 100 && n < 20_000, "entradas: " + n);
+        assertEquals(seg(19_999), r.getEntries().get(n - 1).getTimestamp());
+        for (LogEntry e : r.getEntries()) {
+            assertTrue(e.getTimestamp() != null, "nenhuma entrada cortada no início da janela");
+        }
+        for (int i = 1; i < n; i++) {
+            assertEquals(r.getEntries().get(i - 1).getTimestamp().plusSeconds(1), r.getEntries().get(i).getTimestamp());
+        }
+    }
+
+    @Test
+    void soAteEmArquivoGrandeVarreAJanelaQueTerminaNoAte() throws IOException {
+        Path f = arquivo(grande(20_000));
+        LogSearcher s = new LogSearcher(parser, StandardCharsets.UTF_8, 50_000, 10_000_000);
+        SearchResult r = s.search(f, new SearchQuery(null, false, null, seg(15_000), 5000));
+        assertTrue(r.isTruncated());
+        int n = r.getEntries().size();
+        assertTrue(n > 100, "entradas: " + n);
+        assertEquals(seg(15_000), r.getEntries().get(n - 1).getTimestamp());
+    }
+
+    @Test
+    void semDeComTextoAchaOcorrenciaRecente() throws IOException {
+        Path f = arquivo(grande(20_000) + "18-Dec-2026 06:00:00.000 SEVERE [x] NullPointerException hoje\n");
+        LogSearcher s = new LogSearcher(parser, StandardCharsets.UTF_8, 50_000, 10_000_000);
+        SearchResult r = s.search(f, q("NullPointer", false));
+        assertEquals(1, r.getEntries().size());
+        assertEquals("SEVERE", r.getEntries().get(0).getLevel());
     }
 }
