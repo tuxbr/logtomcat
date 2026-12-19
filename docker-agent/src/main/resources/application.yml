@@ -1,0 +1,10 @@
+spring:
+  threads:
+    virtual:
+      enabled: true
+  mvc:
+    async:
+      request-timeout: -1
+
+logagent:
+  auth-token: ${LOGAGENT_AUTH_TOKEN:}
