@@ -12,7 +12,7 @@ import { ApiService } from '../core/api.service';
 import { LogFileInfo, ServerSummary } from '../core/models';
 import { LogLinesComponent } from './log-lines.component';
 import { LiveEvent, LiveStreamService } from './live-stream.service';
-import { matches, pickDefaultFile, todayLogName } from './log-format';
+import { isCurrentFile, matches, pickDefaultFile, todayLogName } from './log-format';
 
 export type ViewMode = 'live' | 'tail' | 'filter';
 
@@ -132,6 +132,8 @@ export class ViewerComponent {
     this.file.set(name);
     this.lines.set([]);
     this.truncated.set(false);
+    // ao vivo só faz sentido no arquivo atual; um datado antigo abre em "Últimas linhas"
+    if (this.mode() === 'live' && !isCurrentFile(name, this.files())) this.mode.set('tail');
     if (this.mode() === 'live') this.startLive();
     else if (this.mode() === 'tail') this.refresh();
   }

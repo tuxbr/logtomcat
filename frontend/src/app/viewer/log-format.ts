@@ -64,6 +64,18 @@ export function pickDefaultFile(files: LogFileInfo[], today: string): string | n
   return files[0]?.name ?? null;
 }
 
+const DATED = /^catalina\.\d{4}-\d{2}-\d{2}\.log$/;
+
+/**
+ * Arquivo que ainda cresce e pode ser acompanhado ao vivo: qualquer um que não seja datado (ex.: catalina.out) ou o
+ * datado mais recente da lista. Datados mais antigos são histórico: abrem em "Últimas linhas".
+ */
+export function isCurrentFile(name: string, files: LogFileInfo[]): boolean {
+  if (!DATED.test(name)) return true;
+  const newest = files.map((f) => f.name).filter((n) => DATED.test(n)).sort().at(-1);
+  return newest === undefined || name >= newest;
+}
+
 function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }

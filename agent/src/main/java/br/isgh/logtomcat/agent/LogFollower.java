@@ -40,6 +40,10 @@ public final class LogFollower {
     private byte[] pending = new byte[256];
     private int pendingLen;
     private long position;
+    /**
+     * Rotacao so e anunciada para quem comecou seguindo o arquivo atual: o do dia, ou o de ontem enquanto o do
+     * dia ainda nao existe. Arquivo antigo aberto de proposito nunca rotaciona (o usuario quer ler aquele).
+     */
     private boolean rotated;
 
     public LogFollower(LogFiles files, String fileName, Charset charset, Supplier<LocalDate> today) {
@@ -53,6 +57,19 @@ public final class LogFollower {
         Path path = files.resolve(fileName)
                 .orElseThrow(() -> new IllegalArgumentException("Arquivo de log inexistente: " + fileName));
         this.position = path.toFile().length();
+        this.rotated = !isCurrentAtStart(fileName);
+    }
+
+    private boolean isCurrentAtStart(String name) {
+        if (!DATED.matcher(name).matches()) return false;
+        String todays = todayName();
+        if (name.equals(todays)) return true;
+        String yesterdays = "catalina." + today.get().minusDays(1) + ".log";
+        return name.equals(yesterdays) && !files.resolve(todays).isPresent();
+    }
+
+    private String todayName() {
+        return "catalina." + today.get() + ".log";
     }
 
     public List<FollowEvent> poll() {
@@ -133,8 +150,8 @@ public final class LogFollower {
     }
 
     private void checkRotation(List<FollowEvent> events) {
-        if (rotated || !DATED.matcher(fileName).matches()) return;
-        String current = "catalina." + today.get() + ".log";
+        if (rotated) return;
+        String current = todayName();
         if (!current.equals(fileName) && files.resolve(current).isPresent()) {
             rotated = true;
             if (pendingLen > 0) events.add(FollowEvent.lines(Arrays.asList(decodePending())));

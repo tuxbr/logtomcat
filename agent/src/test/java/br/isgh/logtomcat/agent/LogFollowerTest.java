@@ -77,6 +77,30 @@ class LogFollowerTest {
         assertTrue(f.poll().isEmpty());
     }
 
+    @Test void arquivoDeDiaAnteriorNaoRotaciona() throws IOException {
+        Path ontem = dir.resolve("catalina.2026-12-17.log");
+        Files.write(ontem, "velho\n".getBytes(StandardCharsets.UTF_8));
+        LogFollower o = new LogFollower(files, "catalina.2026-12-17.log", StandardCharsets.UTF_8, () -> day);
+        assertTrue(o.poll().isEmpty());
+        Files.write(ontem, "mais\n".getBytes(StandardCharsets.UTF_8), StandardOpenOption.APPEND);
+        List<FollowEvent> ev = o.poll();
+        assertEquals(1, ev.size());
+        assertEquals(Arrays.asList("mais"), ev.get(0).getLines());
+        day = LocalDate.of(2026, 12, 19);
+        Files.write(dir.resolve("catalina.2026-12-19.log"), new byte[0]);
+        assertTrue(o.poll().isEmpty());
+    }
+
+    @Test void arquivoDeOntemSemArquivoDeHojeAindaRotaciona() throws IOException {
+        day = LocalDate.of(2026, 12, 19); // virou o dia, mas o Tomcat ainda nao criou o arquivo novo
+        LogFollower o = new LogFollower(files, "catalina.2026-12-18.log", StandardCharsets.UTF_8, () -> day);
+        assertTrue(o.poll().isEmpty());
+        Files.write(dir.resolve("catalina.2026-12-19.log"), new byte[0]);
+        List<FollowEvent> ev = o.poll();
+        assertEquals(1, ev.size());
+        assertEquals("catalina.2026-12-19.log", ev.get(0).getFile());
+    }
+
     @Test void catalinaOutNuncaRotaciona() throws IOException {
         Path out = dir.resolve("catalina.out");
         Files.write(out, "a\n".getBytes(StandardCharsets.UTF_8));

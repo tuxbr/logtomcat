@@ -172,6 +172,31 @@ describe('ViewerComponent', () => {
     }
     const lines = (es: FakeEventSource, ...l: string[]) => es.emit('lines', JSON.stringify(l));
 
+    it('arquivo datado antigo abre em "Últimas linhas", sem stream', async () => {
+      const { fixture, c } = await openLive();
+      c['files'].set(files('catalina.out', 'catalina.2026-12-18.log', 'catalina.2026-12-17.log'));
+      c['selectFile']('catalina.2026-12-17.log');
+      await fixture.whenStable();
+      expect(c['mode']()).toBe('tail');
+      expect(FakeEventSource.open.length).toBe(0);
+      expectTail(1, 'catalina.2026-12-17.log').flush({ lines: ['de ontem'] });
+      await fixture.whenStable();
+      expect(c['lines']()).toEqual(['de ontem']);
+      expect(FakeEventSource.open.length).toBe(0);
+    });
+
+    it('arquivo datado mais recente continua ao vivo', async () => {
+      const { fixture, c } = await openLive();
+      c['files'].set(files('catalina.out', 'catalina.2026-12-18.log', 'catalina.2026-12-17.log'));
+      c['selectFile']('catalina.2026-12-18.log');
+      await fixture.whenStable();
+      expect(c['mode']()).toBe('live');
+      expectTail(1, 'catalina.2026-12-18.log').flush({ lines: [] });
+      await fixture.whenStable();
+      expect(FakeEventSource.open.length).toBe(1);
+      expect(FakeEventSource.open[0].url).toBe('/api/servers/1/files/catalina.2026-12-18.log/stream');
+    });
+
     it('é o modo padrão: carrega tail de 500 e depois conecta o stream', async () => {
       const { c, es } = await openLive();
       expect(c['mode']()).toBe('live');
