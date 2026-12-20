@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatExpansionModule } from '@angular/material/expansion';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -31,7 +32,15 @@ interface ContainerOption {
 
 @Component({
   selector: 'app-groups',
-  imports: [MatTableModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatCheckboxModule, MatSelectModule],
+  imports: [
+    MatTableModule,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatCheckboxModule,
+    MatExpansionModule,
+    MatSelectModule,
+  ],
   host: { class: 'page' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -93,17 +102,22 @@ interface ContainerOption {
               </mat-select>
             </mat-form-field>
 
+            @if (dockerSelected().length > 0) {
+            <mat-accordion multi class="dockers">
             @for (s of dockerSelected(); track s.id) {
-              <section class="docker" [attr.aria-label]="'Containers de ' + s.name">
-                <header class="docker-head">
-                  <div>
-                    <strong>{{ s.name }}</strong>
-                    <span class="resumo">{{ summaryOf(s.id) }}</span>
-                  </div>
-                  @if (hiddenCount(s.id) > 0) {
+              <mat-expansion-panel class="docker" [attr.aria-label]="'Containers de ' + s.name"
+                [expanded]="isOpen(s.id)" (opened)="setOpen(s.id, true)" (closed)="setOpen(s.id, false)">
+                <mat-expansion-panel-header>
+                  <mat-panel-title>{{ s.name }}</mat-panel-title>
+                  <mat-panel-description class="resumo">{{ summaryOf(s.id) }}</mat-panel-description>
+                </mat-expansion-panel-header>
+
+                <div class="docker-body">
+                @if (hiddenCount(s.id) > 0) {
+                  <div class="docker-acoes">
                     <button mat-button type="button" (click)="showAll(s.id)">Mostrar todos</button>
-                  }
-                </header>
+                  </div>
+                }
 
                 @if (fileErrors()[s.id]) {
                   <p class="aviso" role="status">Agente fora do ar: não foi possível listar os containers. Digite o nome para ocultar.</p>
@@ -146,7 +160,10 @@ interface ContainerOption {
                   </mat-form-field>
                   <button mat-stroked-button type="button" (click)="addFile(s.id, novo.value); novo.value = ''">Ocultar</button>
                 </div>
-              </section>
+                </div>
+              </mat-expansion-panel>
+            }
+            </mat-accordion>
             }
           </div>
         </section>
@@ -240,10 +257,12 @@ interface ContainerOption {
     .block-body.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 14px; }
     .block-body.acoes { flex-direction: row; flex-wrap: wrap; gap: 4px 20px; align-items: center; }
 
-    .docker { border: 1px solid var(--lt-line); border-radius: 8px; background: #fff; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; }
-    .docker-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; }
-    .docker-head strong { font-weight: 620; }
-    .resumo { margin-left: 10px; color: var(--lt-ink-soft); font-size: 0.85rem; }
+    .dockers { display: flex; flex-direction: column; gap: 10px; }
+    .docker.mat-expansion-panel { border: 1px solid var(--lt-line); border-radius: 8px; background: #fff; box-shadow: none; margin: 0; }
+    .docker mat-panel-title { font-weight: 620; flex-grow: 0; white-space: nowrap; }
+    .resumo { color: var(--lt-ink-soft); font-size: 0.85rem; }
+    .docker-body { display: flex; flex-direction: column; gap: 10px; }
+    .docker-acoes { display: flex; justify-content: flex-end; margin-top: -6px; }
     .filtro { width: 100%; max-width: 320px; }
 
     .lista { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 2px 12px; }
@@ -303,6 +322,8 @@ export class GroupsComponent {
   protected readonly fileErrors = signal<Record<number, boolean>>({});
   /** Texto do filtro de containers, por servidor. */
   protected readonly filters = signal<Record<number, string>>({});
+  /** Servidores Docker com o painel de containers aberto. */
+  protected readonly opened = signal<ReadonlySet<number>>(new Set());
 
   protected readonly formTitle = computed(() => (this.editingId() === null ? 'Novo grupo' : 'Editar grupo'));
   protected readonly dockerSelected = computed(() =>
@@ -362,13 +383,33 @@ export class GroupsComponent {
       g.profiles.map((p) => p.id),
       g.hiddenFiles ?? {},
     );
+    // Com um só Docker o painel já vem aberto; com vários, fechados para a página não ficar longa.
+    const docker = this.dockerSelected();
+    this.opened.set(new Set(docker.length === 1 ? [docker[0].id] : []));
     this.loadDockerFiles();
   }
 
-  /** Troca os servidores e lista os containers dos Docker que acabaram de entrar. */
+  /** Troca os servidores, abre o painel dos Docker que acabaram de entrar e lista os containers deles. */
   protected setServers(ids: number[]): void {
+    const before = this.serverIds();
     this.serverIds.set(ids);
+    const added = this.dockerSelected().filter((s) => !before.includes(s.id));
+    if (added.length > 0) this.opened.update((cur) => new Set([...cur, ...added.map((s) => s.id)]));
     this.loadDockerFiles();
+  }
+
+  protected isOpen(serverId: number): boolean {
+    return this.opened().has(serverId);
+  }
+
+  protected setOpen(serverId: number, open: boolean): void {
+    if (this.isOpen(serverId) === open) return;
+    this.opened.update((cur) => {
+      const next = new Set(cur);
+      if (open) next.add(serverId);
+      else next.delete(serverId);
+      return next;
+    });
   }
 
   protected hiddenCount(serverId: number): number {
@@ -506,6 +547,7 @@ export class GroupsComponent {
     this.listed.set({});
     this.fileErrors.set({});
     this.filters.set({});
+    this.opened.set(new Set());
     this.message.set(null);
     this.editing.set(true);
   }

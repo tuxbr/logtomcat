@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+﻿import { TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -32,6 +32,7 @@ const SERVERS: ServerSummary[] = [
   { id: 1, name: 'srv-app01', baseUrl: 'http://a', type: 'TOMCAT', status: 'ONLINE', actions: ['VIEW', 'SEARCH', 'STREAM', 'DOWNLOAD'] },
   { id: 2, name: 'srv-app02', baseUrl: 'http://b', type: 'TOMCAT', status: 'ONLINE', actions: ['VIEW', 'SEARCH', 'STREAM', 'DOWNLOAD'] },
   { id: 3, name: 'docker01', baseUrl: 'http://d', type: 'DOCKER', status: 'ONLINE', actions: ['VIEW', 'SEARCH', 'STREAM', 'DOWNLOAD'] },
+  { id: 4, name: 'docker02', baseUrl: 'http://e', type: 'DOCKER', status: 'ONLINE', actions: ['VIEW', 'SEARCH', 'STREAM', 'DOWNLOAD'] },
 ];
 
 const RESTRICTED: AccessGroup = {
@@ -207,17 +208,46 @@ describe('GroupsComponent', () => {
     c['setServers']([1]);
     http.expectNone('/api/servers/1/files');
     await fixture.whenStable();
-    expect(el.querySelector('section.docker')).toBeNull();
+    expect(el.querySelector('.docker')).toBeNull();
     c['setServers']([1, 3]);
     http.expectOne('/api/servers/3/files').flush(FILES);
     await fixture.whenStable();
-    const docker = el.querySelector('section.docker')!;
+    const docker = el.querySelector('.docker')!;
     expect(docker.textContent).toContain('docker01');
     expect(docker.textContent).toContain('Vê todos os containers');
     const nomes = Array.from(docker.querySelectorAll('.nome')).map((n) => n.textContent?.trim());
     expect(nomes).toEqual(['db', 'web']);
     c['setServers']([3]);
     http.expectNone('/api/servers/3/files');
+  });
+
+  it('vários Docker viram um painel cada; os recém-selecionados abrem', async () => {
+    const { fixture, c, el } = await setup();
+    c['startNew']();
+    c['setServers']([3]);
+    http.expectOne('/api/servers/3/files').flush(FILES);
+    c['setOpen'](3, false);
+    c['setServers']([3, 4]);
+    http.expectOne('/api/servers/4/files').flush([{ name: 'cache', size: 0, lastModified: 0 }]);
+    await fixture.whenStable();
+    const paineis = Array.from(el.querySelectorAll('mat-expansion-panel.docker'));
+    expect(paineis.map((p) => p.querySelector('mat-panel-title')?.textContent?.trim())).toEqual(['docker01', 'docker02']);
+    expect(paineis.map((p) => p.classList.contains('mat-expanded'))).toEqual([false, true]);
+    expect(paineis[1].querySelector('mat-panel-description')?.textContent).toContain('Vê todos os containers');
+  });
+
+  it('editar grupo com vários Docker começa com os painéis fechados; com um só, aberto', async () => {
+    const { fixture, c } = await setup();
+    c['startEdit']({ ...RESTRICTED, servers: [{ id: 3, name: 'docker01' }, { id: 4, name: 'docker02' }] });
+    http.expectOne('/api/servers/3/files').flush(FILES);
+    http.expectOne('/api/servers/4/files').flush([]);
+    expect(c['isOpen'](3)).toBe(false);
+    expect(c['isOpen'](4)).toBe(false);
+    c['cancel']();
+    c['startEdit'](RESTRICTED);
+    http.expectOne('/api/servers/3/files').flush(FILES);
+    await fixture.whenStable();
+    expect(c['isOpen'](3)).toBe(true);
   });
 
   it('marcar container o oculta e salvar envia os ocultos', async () => {
@@ -228,7 +258,7 @@ describe('GroupsComponent', () => {
     http.expectOne('/api/servers/3/files').flush(FILES);
     c['toggleFile'](3, 'web', true);
     await fixture.whenStable();
-    expect(el.querySelector('section.docker')!.textContent).toContain('1 container oculto');
+    expect(el.querySelector('.docker')!.textContent).toContain('1 container oculto');
     expect(el.querySelector('li.oculto')!.textContent).toContain('web');
     c['save']();
     const req = http.expectOne('/api/groups');
