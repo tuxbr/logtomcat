@@ -57,10 +57,10 @@ export function todayLogName(d: Date = new Date()): string {
   return `catalina.${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.log`;
 }
 
-/** Arquivo aberto por padrão: o de hoje; senão catalina.out; senão o primeiro da lista. */
+/** Arquivo aberto por padrão: catalina.out; senão o de hoje; senão o primeiro da lista. */
 export function pickDefaultFile(files: LogFileInfo[], today: string): string | null {
-  if (files.some((f) => f.name === today)) return today;
   if (files.some((f) => f.name === 'catalina.out')) return 'catalina.out';
+  if (files.some((f) => f.name === today)) return today;
   return files[0]?.name ?? null;
 }
 

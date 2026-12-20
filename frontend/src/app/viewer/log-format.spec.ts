@@ -50,10 +50,11 @@ describe('log-format', () => {
   it('todayLogName usa a data local', () =>
     expect(todayLogName(new Date(2026, 0, 5, 23, 59))).toBe('catalina.2026-01-05.log'));
 
-  it('pickDefaultFile prefere hoje, depois catalina.out, depois o primeiro', () => {
+  it('pickDefaultFile prefere catalina.out, depois hoje, depois o primeiro', () => {
     const f = (...n: string[]) => n.map((name) => ({ name, size: 1, lastModified: 1 }));
     const today = 'catalina.2026-12-18.log';
-    expect(pickDefaultFile(f('catalina.out', today, 'catalina.2026-12-17.log'), today)).toBe(today);
+    expect(pickDefaultFile(f(today, 'catalina.out', 'catalina.2026-12-17.log'), today)).toBe('catalina.out');
+    expect(pickDefaultFile(f(today, 'catalina.2026-12-17.log'), today)).toBe(today);
     expect(pickDefaultFile(f('catalina.2026-12-17.log', 'catalina.out'), today)).toBe('catalina.out');
     expect(pickDefaultFile(f('catalina.2026-12-17.log'), today)).toBe('catalina.2026-12-17.log');
     expect(pickDefaultFile([], today)).toBeNull();

@@ -51,22 +51,22 @@ describe('ViewerComponent', () => {
 
   afterEach(() => http.verify());
 
-  it('ao escolher servidor carrega arquivos e seleciona o de hoje', async () => {
+  it('ao escolher servidor carrega arquivos e seleciona catalina.out', async () => {
     const { fixture, c } = await setup();
     c['selectServer'](1);
     http.expectOne('/api/servers/1/files').flush(files('catalina.out', today, 'catalina.2026-01-01.log'));
     await fixture.whenStable();
-    expect(c['file']()).toBe(today);
-    expectTail(1, today).flush({ lines: ['a'] });
+    expect(c['file']()).toBe('catalina.out');
+    expectTail(1, 'catalina.out').flush({ lines: ['a'] });
   });
 
-  it('sem o arquivo de hoje seleciona catalina.out', async () => {
+  it('sem catalina.out seleciona o arquivo de hoje', async () => {
     const { fixture, c } = await setup();
     c['selectServer'](1);
-    http.expectOne('/api/servers/1/files').flush(files('catalina.2026-01-01.log', 'catalina.out'));
+    http.expectOne('/api/servers/1/files').flush(files('catalina.2026-01-01.log', today));
     await fixture.whenStable();
-    expect(c['file']()).toBe('catalina.out');
-    expectTail(1, 'catalina.out').flush({ lines: [] });
+    expect(c['file']()).toBe(today);
+    expectTail(1, today).flush({ lines: [] });
   });
 
   it('servidor Docker mostra "Docker" no cabeçalho e o rótulo Container', async () => {
