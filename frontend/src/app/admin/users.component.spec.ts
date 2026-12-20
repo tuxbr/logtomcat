@@ -51,6 +51,23 @@ describe('UsersComponent', () => {
     expect(el.textContent).toContain('ana');
   });
 
+  it('mostra Login antes de Nome no formulário e na tabela', async () => {
+    const { el } = await setup();
+    const labels = Array.from(el.querySelectorAll('.new mat-label')).map((l) => l.textContent?.trim());
+    expect(labels.slice(0, 2)).toEqual(['Login', 'Nome']);
+    const heads = Array.from(el.querySelectorAll('th')).map((h) => h.textContent?.trim());
+    expect(heads.slice(0, 2)).toEqual(['Login', 'Nome']);
+  });
+
+  it('login é obrigatório para criar', async () => {
+    const { c } = await setup();
+    c['newFullName'].set('João');
+    c['newPassword'].set('12345678');
+    expect(c['canCreate']()).toBe(false);
+    c['newUsername'].set('joao');
+    expect(c['canCreate']()).toBe(true);
+  });
+
   it('cria usuário com perfis', async () => {
     const { fixture, c } = await setup();
     c['newFullName'].set(' João Silva ');

@@ -28,13 +28,13 @@ const MIN_PASSWORD = 8;
     </header>
 
     <section class="new">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Login</mat-label>
+        <input matInput required autocomplete="off" [value]="newUsername()" (input)="newUsername.set(val($event))" />
+      </mat-form-field>
       <mat-form-field appearance="outline" subscriptSizing="dynamic" class="nome">
         <mat-label>Nome</mat-label>
         <input matInput required maxlength="150" autocomplete="off" [value]="newFullName()" (input)="newFullName.set(val($event))" />
-      </mat-form-field>
-      <mat-form-field appearance="outline" subscriptSizing="dynamic">
-        <mat-label>Usuário</mat-label>
-        <input matInput autocomplete="off" [value]="newUsername()" (input)="newUsername.set(val($event))" />
       </mat-form-field>
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Senha (mín. 8)</mat-label>
@@ -68,7 +68,7 @@ const MIN_PASSWORD = 8;
         </td>
       </ng-container>
       <ng-container matColumnDef="username">
-        <th mat-header-cell *matHeaderCellDef>Usuário</th>
+        <th mat-header-cell *matHeaderCellDef>Login</th>
         <td mat-cell *matCellDef="let u">
           {{ u.username }}@if (u.username === me()) { (você) }
           @if (u.initialAdmin) { <span class="tag">Inicial</span> }
@@ -124,7 +124,7 @@ export class UsersComponent {
   private readonly auth = inject(AuthService);
   protected readonly me = computed(() => this.auth.user()?.username ?? null);
 
-  protected readonly columns = ['fullName', 'username', 'profiles', 'active', 'actions'];
+  protected readonly columns = ['username', 'fullName', 'profiles', 'active', 'actions'];
   protected readonly users = signal<AppUserRow[]>([]);
   protected readonly message = signal<{ text: string; ok: boolean } | null>(null);
 
