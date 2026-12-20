@@ -14,7 +14,7 @@ O agente só chama rotas `GET` da Engine API: `/version`, `/info`, `/containers/
 | `LOGAGENT_AUTH_TOKEN` | (obrigatória) | Token Bearer. Sem ele, `503 NOT_CONFIGURED`, como o agente Tomcat. |
 | `LOGAGENT_CONTAINERS` | vazio | Nomes de containers expostos, separados por vírgula (ex.: `chatbot-api,portal`), ou `*` para todos os containers em execução. |
 | `LOGAGENT_SERVICES` | vazio | Nomes de services do Swarm expostos (ex.: `chatbot_api`), ou `*` para todos os services. |
-| `LOGAGENT_EXCLUDE` | vazio | Nomes exatos escondidos do curinga `*` (ex.: `logagent-docker,docker-proxy`). Não afeta nomes listados. |
+| `LOGAGENT_EXCLUDE` | vazio | Nomes exatos de containers/services escondidos do curinga `*` (ex.: `logagent-docker,docker-proxy`). No Compose, use o nome do container (`projeto-servico-1`, ou o `container_name`), não o nome do serviço. Não afeta nomes listados. |
 | `LOGAGENT_TIMEZONE` | fuso do container | Fuso usado para mostrar datas e interpretar `from`/`to`. |
 | `LOGAGENT_MAX_LINES` | `10000` | Igual ao agente Tomcat. |
 | `LOGAGENT_MAX_SCAN_LINES` | `200000` | Máximo de linhas lidas do Docker numa busca. |

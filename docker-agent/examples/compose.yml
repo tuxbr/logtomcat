@@ -2,6 +2,8 @@
 services:
   logagent-docker:
     image: logagent-docker
+    # nome fixo do container, para o LOGAGENT_EXCLUDE abaixo casar (sem isso o Compose usa <projeto>-logagent-docker-1)
+    container_name: logagent-docker
     restart: unless-stopped
     environment:
       LOGAGENT_AUTH_TOKEN: troque-por-um-token-longo
