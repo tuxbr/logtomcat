@@ -42,6 +42,8 @@ const BOTTOM_SLACK = 40;
       color: var(--lt-screen-text);
       background: var(--lt-petrol);
       color-scheme: dark;
+      /* a ancoragem de rolagem do navegador briga com o deslocamento da lista virtual e faz a barra pular sem parar */
+      overflow-anchor: none;
     }
     .viewport ::selection { background: #2f6f85; }
     .line {
