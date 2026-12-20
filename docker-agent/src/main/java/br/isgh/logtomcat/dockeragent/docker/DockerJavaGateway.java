@@ -102,6 +102,14 @@ public class DockerJavaGateway implements DockerGateway {
     }
 
     @Override
+    public List<ServiceRef> services() {
+        return client.listServicesCmd().exec().stream()
+                .filter(s -> s.getSpec() != null && s.getSpec().getName() != null)
+                .map(s -> new ServiceRef(s.getId(), s.getSpec().getName()))
+                .toList();
+    }
+
+    @Override
     public LogSubscription logs(Target target, LogRequest request, Consumer<String> onRawLine) {
         LineAssembler assembler = new LineAssembler(onRawLine, request);
         Subscription sub = new Subscription(assembler);

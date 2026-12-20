@@ -113,6 +113,11 @@ public class FakeGateway implements DockerGateway {
         return services.stream().filter(s -> s.name().equals(name)).findFirst();
     }
 
+    @Override
+    public List<ServiceRef> services() {
+        return List.copyOf(services);
+    }
+
     /**
      * Entrega as linhas do alvo. Em container respeita tail (ultimas N); em service entrega tudo, porque
      * as replicas vem intercaladas e quem corta as N mais recentes e o chamador. since/until filtram pelo

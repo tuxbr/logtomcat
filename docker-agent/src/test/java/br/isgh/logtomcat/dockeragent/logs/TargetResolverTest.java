@@ -21,6 +21,11 @@ class TargetResolverTest {
         return new TargetResolver(gateway, new AgentProperties("t", containers, services, null, 0, 0, 0, null, null, null));
     }
 
+    private TargetResolver resolver(List<String> containers, List<String> services, List<String> exclude) {
+        return new TargetResolver(gateway,
+                new AgentProperties("t", containers, services, null, 0, 0, 0, null, null, exclude));
+    }
+
     private static ContainerRef ref(String id, String name, String compose, boolean running, long created) {
         return new ContainerRef(id, name, compose, running, Instant.ofEpochSecond(created));
     }
@@ -91,5 +96,89 @@ class TargetResolverTest {
         Target t = resolver(List.of(), List.of("svc")).resolve("svc");
         assertThat(t.kind()).isEqualTo(Target.Kind.SERVICE);
         assertThat(t.id()).isEqualTo("s1");
+    }
+
+    @Test
+    void wildcardListaSoOsEmExecucaoPorNomeSemExcluidos() {
+        gateway.addContainer(ref("c1", "zeta", null, true, 10), List.of());
+        gateway.addContainer(ref("c2", "alfa", null, true, 20), List.of());
+        gateway.addContainer(ref("c3", "parado", null, false, 30), List.of());
+        gateway.addContainer(ref("c4", "logagent-docker", null, true, 40), List.of());
+        assertThat(resolver(List.of("*"), List.of(), List.of("logagent-docker")).exposed())
+                .extracting(Exposed::name).containsExactly("alfa", "zeta");
+    }
+
+    @Test
+    void wildcardAbreContainerParado() {
+        gateway.addContainer(ref("c3", "parado", null, false, 30), List.of());
+        assertThat(resolver(List.of("*"), List.of(), List.of()).resolve("parado").id()).isEqualTo("c3");
+    }
+
+    @Test
+    void wildcardSemFallbackDoCompose() {
+        gateway.addContainer(ref("c1", "proj-api-1", "api", true, 10), List.of());
+        assertThatThrownBy(() -> resolver(List.of("*"), List.of(), List.of()).resolve("api"))
+                .isInstanceOfSatisfying(AgentError.class, e -> assertThat(e.status()).isEqualTo(404));
+    }
+
+    @Test
+    void wildcardExcluido404() {
+        gateway.addContainer(ref("c1", "proxy", null, true, 10), List.of());
+        assertThatThrownBy(() -> resolver(List.of("*"), List.of(), List.of("proxy")).resolve("proxy"))
+                .isInstanceOfSatisfying(AgentError.class, e -> assertThat(e.code()).isEqualTo("NOT_FOUND"));
+    }
+
+    @Test
+    void exclusaoNaoAfetaListaExplicita() {
+        gateway.addContainer(ref("c1", "portal", null, true, 10), List.of());
+        assertThat(resolver(List.of("portal"), List.of(), List.of("portal")).resolve("portal").id()).isEqualTo("c1");
+    }
+
+    @Test
+    void servicesCuringaComManager() {
+        gateway.manager(true);
+        gateway.services.add(new ServiceRef("s2", "web"));
+        gateway.services.add(new ServiceRef("s1", "api"));
+        TargetResolver r = resolver(List.of(), List.of("*"), List.of());
+        assertThat(r.exposed()).extracting(Exposed::name).containsExactly("api", "web");
+        assertThat(r.resolve("web").kind()).isEqualTo(Target.Kind.SERVICE);
+    }
+
+    @Test
+    void servicesCuringaSemManagerOmite() {
+        gateway.services.add(new ServiceRef("s1", "api"));
+        gateway.addContainer(ref("c1", "api", null, true, 10), List.of());
+        TargetResolver r = resolver(List.of("*"), List.of("*"), List.of());
+        assertThat(r.exposed()).extracting(Exposed::name).containsExactly("api");
+        assertThat(r.resolve("api").kind()).isEqualTo(Target.Kind.CONTAINER);
+    }
+
+    @Test
+    void serviceGanhaDoContainerComMesmoNome() {
+        gateway.manager(true);
+        gateway.services.add(new ServiceRef("s1", "api"));
+        gateway.addContainer(ref("c1", "api", null, true, 10), List.of());
+        gateway.addContainer(ref("c2", "db", null, true, 10), List.of());
+        TargetResolver r = resolver(List.of("*"), List.of("*"), List.of());
+        assertThat(r.exposed()).extracting(Exposed::name).containsExactly("db", "api");
+        assertThat(r.resolve("api").kind()).isEqualTo(Target.Kind.SERVICE);
+    }
+
+    @Test
+    void containerExplicitoPerdeParaServiceCuringa() {
+        gateway.manager(true);
+        gateway.services.add(new ServiceRef("s1", "api"));
+        gateway.addContainer(ref("c1", "api", null, true, 10), List.of());
+        TargetResolver r = resolver(List.of("api"), List.of("*"), List.of());
+        assertThat(r.exposed()).extracting(Exposed::name).containsExactly("api");
+        assertThat(r.resolve("api").kind()).isEqualTo(Target.Kind.SERVICE);
+    }
+
+    @Test
+    void listaExplicitaMantemOrdemECriacao() {
+        gateway.addContainer(ref("c1", "zeta", null, true, 10), List.of());
+        TargetResolver r = resolver(List.of("zeta", "fantasma"), List.of("svc"), List.of());
+        assertThat(r.exposed()).containsExactly(
+                new Exposed("zeta", Instant.ofEpochSecond(10)), new Exposed("fantasma", null), new Exposed("svc", null));
     }
 }

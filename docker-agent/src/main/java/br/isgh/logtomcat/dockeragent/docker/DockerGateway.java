@@ -14,5 +14,8 @@ public interface DockerGateway {
 
     Optional<ServiceRef> service(String name);
 
+    /** Todos os services do Swarm; so chamar quando isSwarmManager(). */
+    List<ServiceRef> services();
+
     LogSubscription logs(Target target, LogRequest request, Consumer<String> onRawLine);
 }
