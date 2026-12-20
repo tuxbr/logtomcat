@@ -18,7 +18,7 @@ class AgentPropertiesTest {
 
     @Test
     void nomeNasDuasListasImpedeASubida() {
-        assertThatThrownBy(() -> new AgentProperties("t", List.of("a"), List.of("a"), null, 0, 0, 0, null, null))
+        assertThatThrownBy(() -> new AgentProperties("t", List.of("a"), List.of("a"), null, 0, 0, 0, null, null, null))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("a");
     }
@@ -44,5 +44,45 @@ class AgentPropertiesTest {
         assertThat(p.names()).containsExactly("c1", "c2", "s1");
         assertThat(p.isService("s1")).isTrue();
         assertThat(p.isService("c1")).isFalse();
+    }
+
+    @Test
+    void curingaNosContainers() {
+        AgentProperties p = bind(Map.of("logagent.containers", "*"));
+        assertThat(p.allContainers()).isTrue();
+        assertThat(p.allServices()).isFalse();
+        assertThat(p.names()).isEmpty();
+        assertThat(p.mayExpose("qualquer")).isTrue();
+    }
+
+    @Test
+    void curingaNosServices() {
+        AgentProperties p = bind(Map.of("logagent.services", "*", "logagent.containers", "portal"));
+        assertThat(p.allServices()).isTrue();
+        assertThat(p.names()).containsExactly("portal");
+    }
+
+    @Test
+    void curingaComOutrosNomesImpedeASubida() {
+        assertThatThrownBy(() -> bind(Map.of("logagent.containers", "*,portal")))
+                .hasRootCauseInstanceOf(IllegalStateException.class)
+                .hasStackTraceContaining("*");
+        assertThatThrownBy(() -> bind(Map.of("logagent.services", "svc,*")))
+                .hasRootCauseInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void exclusao() {
+        AgentProperties p = bind(Map.of("logagent.containers", "*", "logagent.exclude", "logagent-docker, proxy"));
+        assertThat(p.exclude()).containsExactly("logagent-docker", "proxy");
+        assertThat(p.excluded("proxy")).isTrue();
+        assertThat(p.excluded("portal")).isFalse();
+    }
+
+    @Test
+    void listaVaziaNaoECuringa() {
+        AgentProperties p = bind(Map.of("logagent.containers", ""));
+        assertThat(p.allContainers()).isFalse();
+        assertThat(p.mayExpose("qualquer")).isFalse();
     }
 }

@@ -18,7 +18,7 @@ class TargetResolverTest {
     private final FakeGateway gateway = new FakeGateway();
 
     private TargetResolver resolver(List<String> containers, List<String> services) {
-        return new TargetResolver(gateway, new AgentProperties("t", containers, services, null, 0, 0, 0, null, null));
+        return new TargetResolver(gateway, new AgentProperties("t", containers, services, null, 0, 0, 0, null, null, null));
     }
 
     private static ContainerRef ref(String id, String name, String compose, boolean running, long created) {

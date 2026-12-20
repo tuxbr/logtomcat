@@ -192,7 +192,7 @@ class AccessFilterTest {
     @Nested
     class RegrasDeIp {
         private AgentProperties props(String... rules) {
-            return new AgentProperties("segredo", null, null, null, 0, 0, 0, null, List.of(rules));
+            return new AgentProperties("segredo", null, null, null, 0, 0, 0, null, List.of(rules), null);
         }
 
         @Test

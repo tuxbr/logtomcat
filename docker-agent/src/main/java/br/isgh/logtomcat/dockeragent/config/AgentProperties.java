@@ -7,7 +7,10 @@ import java.util.List;
 import java.util.Set;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
-/** Configuracao do agente (prefixo logagent; ex.: LOGAGENT_AUTH_TOKEN, LOGAGENT_CONTAINERS). */
+/**
+ * Configuracao do agente (prefixo logagent; ex.: LOGAGENT_AUTH_TOKEN, LOGAGENT_CONTAINERS).
+ * containers/services aceitam o curinga "*" sozinho (todos); exclude esconde nomes vindos do curinga.
+ */
 @ConfigurationProperties("logagent")
 public record AgentProperties(
         String authToken,
@@ -18,12 +21,16 @@ public record AgentProperties(
         int maxScanLines,
         int maxStreams,
         String dockerHost,
-        List<String> allowedIps) {
+        List<String> allowedIps,
+        List<String> exclude) {
+
+    public static final String WILDCARD = "*";
 
     public AgentProperties {
         containers = clean(containers);
         services = clean(services);
         allowedIps = clean(allowedIps);
+        exclude = clean(exclude);
         authToken = authToken == null ? "" : authToken.trim();
         timezone = timezone == null ? ZoneId.systemDefault() : timezone;
         maxLines = maxLines <= 0 ? 10000 : maxLines;
@@ -33,11 +40,29 @@ public record AgentProperties(
         validate(containers, services);
     }
 
-    /** Containers seguidos de services, na ordem da configuracao. */
+    /** Containers seguidos de services nomeados, na ordem da configuracao (sem o curinga). */
     public List<String> names() {
-        List<String> all = new ArrayList<>(containers);
-        all.addAll(services);
-        return List.copyOf(all);
+        return List.copyOf(names(containers, services));
+    }
+
+    /** LOGAGENT_CONTAINERS=*: todos os containers. */
+    public boolean allContainers() {
+        return isWildcard(containers);
+    }
+
+    /** LOGAGENT_SERVICES=*: todos os services do Swarm. */
+    public boolean allServices() {
+        return isWildcard(services);
+    }
+
+    /** Nome escondido do curinga (nao afeta as listas nomeadas). */
+    public boolean excluded(String name) {
+        return exclude.contains(name);
+    }
+
+    /** O nome pode estar exposto: esta nas listas ou ha curinga (a resolucao decide de fato). */
+    public boolean mayExpose(String name) {
+        return allContainers() || allServices() || names().contains(name);
     }
 
     public boolean isService(String name) {
@@ -51,7 +76,16 @@ public record AgentProperties(
         return values.stream().filter(v -> v != null && !v.isBlank()).map(String::trim).toList();
     }
 
+    private static boolean isWildcard(List<String> values) {
+        return values.equals(List.of(WILDCARD));
+    }
+
     private static void validate(List<String> containers, List<String> services) {
+        for (List<String> list : List.of(containers, services)) {
+            if (list.contains(WILDCARD) && list.size() > 1) {
+                throw new IllegalStateException("O curinga " + WILDCARD + " deve ser o unico valor da lista: " + list);
+            }
+        }
         Set<String> seen = new HashSet<>();
         for (String name : names(containers, services)) {
             if (!seen.add(name)) {
@@ -63,6 +97,8 @@ public record AgentProperties(
     private static List<String> names(List<String> containers, List<String> services) {
         List<String> all = new ArrayList<>(containers);
         all.addAll(services);
+        all.remove(WILDCARD);
+        all.remove(WILDCARD);
         return all;
     }
 }
