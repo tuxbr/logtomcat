@@ -45,6 +45,11 @@
           }
         </mat-select>
       </mat-form-field>
+      <button mat-stroked-button type="button" class="reload" (click)="reloadFiles()"
+              [disabled]="controlsDisabled() || reloadingFiles()" aria-label="Recarregar lista"
+              [title]="server()?.type === 'DOCKER' ? 'Recarregar a lista de containers' : 'Recarregar a lista de arquivos'">
+        <span aria-hidden="true">↻</span> Recarregar
+      </button>
 
       <mat-button-toggle-group class="modes" [value]="mode()" (change)="setMode($event.value)"
                                [disabled]="controlsDisabled()" [hideSingleSelectionIndicator]="true" aria-label="Modo">

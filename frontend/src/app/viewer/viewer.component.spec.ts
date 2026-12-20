@@ -241,6 +241,77 @@ describe('ViewerComponent', () => {
     expect(a.getAttribute('href')).toBe('/api/servers/1/files/catalina.out/download');
   });
 
+  describe('recarregar lista de arquivos', () => {
+    async function openTail() {
+      const ctx = await setup();
+      ctx.c['mode'].set('tail');
+      ctx.c['selectServer'](1);
+      http.expectOne('/api/servers/1/files').flush(files('catalina.out'));
+      await ctx.fixture.whenStable();
+      expectTail(1, 'catalina.out').flush({ lines: ['a'] });
+      await ctx.fixture.whenStable();
+      return ctx;
+    }
+    const reloadButton = (el: HTMLElement) =>
+      el.querySelector('button[aria-label="Recarregar lista"]') as HTMLButtonElement;
+
+    it('botão busca a lista de novo e mantém o arquivo aberto sem nova leitura', async () => {
+      const { fixture, c, el } = await openTail();
+      reloadButton(el).click();
+      http.expectOne('/api/servers/1/files').flush(files('catalina.out', 'localhost.log'));
+      await fixture.whenStable();
+      expect(c['files']().map((f: { name: string }) => f.name)).toEqual(['catalina.out', 'localhost.log']);
+      expect(c['file']()).toBe('catalina.out');
+      expect(c['lines']()).toEqual(['a']);
+    });
+
+    it('se o arquivo aberto sumiu, abre o padrão da lista nova', async () => {
+      const { fixture, c } = await openTail();
+      c['reloadFiles']();
+      http.expectOne('/api/servers/1/files').flush(files(today));
+      await fixture.whenStable();
+      expect(c['file']()).toBe(today);
+      expectTail(1, today).flush({ lines: ['b'] });
+    });
+
+    it('carrega o padrão quando a lista estava vazia', async () => {
+      const { fixture, c } = await setup();
+      c['mode'].set('tail');
+      c['selectServer'](1);
+      http.expectOne('/api/servers/1/files').flush([]);
+      await fixture.whenStable();
+      expect(c['file']()).toBeNull();
+      c['reloadFiles']();
+      http.expectOne('/api/servers/1/files').flush(files('catalina.out'));
+      await fixture.whenStable();
+      expect(c['file']()).toBe('catalina.out');
+      expectTail(1, 'catalina.out').flush({ lines: [] });
+    });
+
+    it('não interrompe o stream ao vivo do arquivo aberto', async () => {
+      const { fixture, c } = await setup();
+      c['selectServer'](1);
+      http.expectOne('/api/servers/1/files').flush(files('catalina.out'));
+      await fixture.whenStable();
+      expectTail(1, 'catalina.out').flush({ lines: [] });
+      await fixture.whenStable();
+      const es = FakeEventSource.instances[0];
+      c['reloadFiles']();
+      http.expectOne('/api/servers/1/files').flush(files('catalina.out'));
+      await fixture.whenStable();
+      expect(es.closed).toBe(false);
+      expect(FakeEventSource.instances.length).toBe(1);
+    });
+
+    it('servidor OFFLINE deixa o botão desabilitado', async () => {
+      const { fixture, c, el } = await setup();
+      c['selectServer'](2);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(reloadButton(el).disabled).toBe(true);
+    });
+  });
+
   describe('modo ao vivo', () => {
     async function openLive() {
       const ctx = await setup();

@@ -116,12 +116,18 @@ export class ViewerComponent {
     return all.filter((l) => matches(l, term, regex));
   });
 
+  /** True enquanto o botão "Recarregar lista" aguarda a resposta. */
+  protected readonly reloadingFiles = signal(false);
+
   private request?: Subscription;
+  /** Recarga da lista de arquivos: separada de request para não cancelar a leitura em andamento. */
+  private filesRequest?: Subscription;
   private stream?: Subscription;
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {
       this.request?.unsubscribe();
+      this.filesRequest?.unsubscribe();
       this.closeStream();
     });
     this.loadServers();
@@ -142,6 +148,8 @@ export class ViewerComponent {
   protected selectServer(id: number): void {
     this.cancel();
     this.closeStream();
+    this.filesRequest?.unsubscribe();
+    this.reloadingFiles.set(false);
     this.serverId.set(id);
     this.notice.set(null);
     this.files.set([]);
@@ -160,6 +168,32 @@ export class ViewerComponent {
       this.files.set(list);
       const chosen = pickDefaultFile(list, todayLogName());
       if (chosen) this.selectFile(chosen);
+    });
+  }
+
+  /**
+   * Busca de novo a lista de arquivos/containers do servidor. O arquivo aberto continua como está
+   * (sem nova leitura nem reconexão); se ele sumiu ou nada estava aberto, abre o padrão da lista nova.
+   */
+  protected reloadFiles(): void {
+    const id = this.serverId();
+    if (id === null || this.controlsDisabled()) return;
+    this.filesRequest?.unsubscribe();
+    this.reloadingFiles.set(true);
+    this.filesRequest = this.api.listFiles(id).subscribe({
+      next: (list) => {
+        this.reloadingFiles.set(false);
+        if (this.serverId() !== id) return;
+        this.files.set(list);
+        const current = this.file();
+        if (current && list.some((f) => f.name === current)) return;
+        const chosen = pickDefaultFile(list, todayLogName());
+        if (chosen) this.selectFile(chosen);
+      },
+      error: (err: unknown) => {
+        this.reloadingFiles.set(false);
+        this.handleError(err);
+      },
     });
   }
 
