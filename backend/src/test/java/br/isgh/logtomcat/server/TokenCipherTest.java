@@ -33,7 +33,7 @@ class TokenCipherTest {
     @Test
     void chaveAusenteOuInvalidaFalhaNaInicializacao() {
         assertThatThrownBy(() -> new TokenCipher("")).isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("LOGTOMCAT_SECRET_KEY");
+                .hasMessageContaining("LOGSMONITOR_SECRET_KEY");
         assertThatThrownBy(() -> new TokenCipher(Base64.getEncoder().encodeToString(new byte[16])))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("32 bytes");
         assertThatThrownBy(() -> new TokenCipher("%%%")).isInstanceOf(IllegalStateException.class);

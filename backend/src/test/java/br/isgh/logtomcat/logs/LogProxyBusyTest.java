@@ -34,7 +34,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
  * {@code error} BUSY (o EventSource nao ve o status HTTP); download recebe 503 {"error":"BUSY"}.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "logtomcat.stream.max-concurrent=2")
+        properties = "logsmonitor.stream.max-concurrent=2")
 class LogProxyBusyTest {
     @LocalServerPort int port;
     @Autowired UserRepository users;

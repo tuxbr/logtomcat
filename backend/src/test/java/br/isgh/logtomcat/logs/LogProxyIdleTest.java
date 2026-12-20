@@ -31,10 +31,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 /**
  * Agente que para de responder no meio do stream (JVM travada, host desligado, rede cortada): sem bytes por
- * logtomcat.stream.idle-timeout, o backend fecha a conexao com o agente, encerra a resposta e libera a vaga.
+ * logsmonitor.stream.idle-timeout, o backend fecha a conexao com o agente, encerra a resposta e libera a vaga.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"logtomcat.stream.max-concurrent=1", "logtomcat.stream.idle-timeout=1s"})
+        properties = {"logsmonitor.stream.max-concurrent=1", "logsmonitor.stream.idle-timeout=1s"})
 class LogProxyIdleTest {
     private static final String EVENT = "event: lines\ndata: [\"a\"]\n\n";
 

@@ -20,20 +20,20 @@ public class TokenCipher {
     private final SecretKeySpec key;
     private final SecureRandom random = new SecureRandom();
 
-    public TokenCipher(@Value("${logtomcat.secret.key:}") String base64Key) {
+    public TokenCipher(@Value("${logsmonitor.secret.key:}") String base64Key) {
         if (base64Key == null || base64Key.isBlank()) {
             throw new IllegalStateException(
-                    "LOGTOMCAT_SECRET_KEY nao definida: informe uma chave AES-256 de 32 bytes codificada em Base64");
+                    "LOGSMONITOR_SECRET_KEY nao definida: informe uma chave AES-256 de 32 bytes codificada em Base64");
         }
         byte[] raw;
         try {
             raw = Base64.getDecoder().decode(base64Key.trim());
         } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("LOGTOMCAT_SECRET_KEY nao e um Base64 valido", e);
+            throw new IllegalStateException("LOGSMONITOR_SECRET_KEY nao e um Base64 valido", e);
         }
         if (raw.length != 32) {
             throw new IllegalStateException(
-                    "LOGTOMCAT_SECRET_KEY deve decodificar para exatamente 32 bytes (atual: " + raw.length + ")");
+                    "LOGSMONITOR_SECRET_KEY deve decodificar para exatamente 32 bytes (atual: " + raw.length + ")");
         }
         this.key = new SecretKeySpec(raw, "AES");
     }

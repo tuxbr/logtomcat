@@ -11,7 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /** Garante que o Flyway roda na subida (sem a auto-configuracao do Boot 4 o schema simplesmente nao existiria). */
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:flyway-check;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
-        "logtomcat.admin.user=root", "logtomcat.admin.password=segredo123"})
+        "logsmonitor.admin.user=root", "logsmonitor.admin.password=segredo123"})
 class FlywayMigrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired UserRepository users;

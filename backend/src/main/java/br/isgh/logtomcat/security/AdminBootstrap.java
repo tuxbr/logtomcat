@@ -22,8 +22,8 @@ public class AdminBootstrap implements ApplicationRunner {
     private final String adminPassword;
 
     public AdminBootstrap(UserRepository users, ProfileRepository profiles, PasswordEncoder encoder,
-                          @Value("${logtomcat.admin.user:}") String adminUser,
-                          @Value("${logtomcat.admin.password:}") String adminPassword) {
+                          @Value("${logsmonitor.admin.user:}") String adminUser,
+                          @Value("${logsmonitor.admin.password:}") String adminPassword) {
         this.users = users;
         this.profiles = profiles;
         this.encoder = encoder;
@@ -37,7 +37,7 @@ public class AdminBootstrap implements ApplicationRunner {
             return;
         }
         if (adminUser.isBlank() || adminPassword.isBlank()) {
-            log.warn("Nenhum usuario cadastrado e LOGTOMCAT_ADMIN_USER/LOGTOMCAT_ADMIN_PASSWORD nao definidos: ninguem conseguira entrar");
+            log.warn("Nenhum usuario cadastrado e LOGSMONITOR_ADMIN_USER/LOGSMONITOR_ADMIN_PASSWORD nao definidos: ninguem conseguira entrar");
             return;
         }
         AppUser admin = new AppUser(adminUser, encoder.encode(adminPassword));

@@ -22,16 +22,16 @@ server:
       cookie:
         http-only: true
         same-site: lax
-logtomcat:
+logsmonitor:
   stream:
     max-concurrent: 200
     # sem bytes do agente por este tempo (ele manda ping a cada 15 s), o stream/download e encerrado
     idle-timeout: 45s
   secret:
-    key: ${LOGTOMCAT_SECRET_KEY:}
+    key: ${LOGSMONITOR_SECRET_KEY:${LOGTOMCAT_SECRET_KEY:}}
   admin:
-    user: ${LOGTOMCAT_ADMIN_USER:}
-    password: ${LOGTOMCAT_ADMIN_PASSWORD:}
+    user: ${LOGSMONITOR_ADMIN_USER:${LOGTOMCAT_ADMIN_USER:}}
+    password: ${LOGSMONITOR_ADMIN_PASSWORD:${LOGTOMCAT_ADMIN_PASSWORD:}}
 ---
 spring:
   config:

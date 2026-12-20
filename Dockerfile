@@ -45,7 +45,7 @@ USER logtomcat
 # H2 em arquivo: ./data/logtomcat relativo a /app
 VOLUME /app/data
 EXPOSE 8080
-# LOGTOMCAT_SECRET_KEY (obrigatoria), LOGTOMCAT_ADMIN_USER, LOGTOMCAT_ADMIN_PASSWORD
+# LOGSMONITOR_SECRET_KEY (obrigatoria), LOGSMONITOR_ADMIN_USER, LOGSMONITOR_ADMIN_PASSWORD
 # SPRING_PROFILES_ACTIVE=postgres + DB_URL, DB_USER, DB_PASSWORD para usar PostgreSQL
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
     CMD curl -fsS http://localhost:8080/api/health || exit 1

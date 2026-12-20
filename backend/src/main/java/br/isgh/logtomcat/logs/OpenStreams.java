@@ -26,7 +26,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * <ul>
  * <li>todas, quando o contexto comeca a fechar: as tarefas de copia terminam na hora e o desligamento gracioso do
  * Tomcat nao espera o timeout (que, com um stream SSE aberto, estouraria o prazo do SIGTERM do Docker);</li>
- * <li>a que espera bytes do agente ha mais de logtomcat.stream.idle-timeout (agente travado, host desligado, rede
+ * <li>a que espera bytes do agente ha mais de logsmonitor.stream.idle-timeout (agente travado, host desligado, rede
  * cortada): o agente manda ping a cada 15 s, entao silencio longo e falha;</li>
  * <li>as de um servidor excluido ({@link #closeServer}) ou que um grupo deixou de permitir ao usuario;</li>
  * <li>as de um usuario desativado, rebaixado ou com senha trocada ({@link #closeUser}).</li>
@@ -71,7 +71,7 @@ public class OpenStreams implements DisposableBean {
     private final ScheduledExecutorService watchdog;
     private volatile boolean closing;
 
-    public OpenStreams(@Value("${logtomcat.stream.idle-timeout:45s}") Duration idleTimeout,
+    public OpenStreams(@Value("${logsmonitor.stream.idle-timeout:45s}") Duration idleTimeout,
                        ServerAccessService access) {
         this.access = access;
         this.idleTimeoutNanos = idleTimeout.toNanos();

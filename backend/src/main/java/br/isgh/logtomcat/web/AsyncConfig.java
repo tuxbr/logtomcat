@@ -13,7 +13,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
  * Executor proprio para o async do MVC (stream e download): uma thread virtual por transferencia, com limite
- * explicito de concorrencia (logtomcat.stream.max-concurrent). Sem fila e sem bloqueio: quando o limite e
+ * explicito de concorrencia (logsmonitor.stream.max-concurrent). Sem fila e sem bloqueio: quando o limite e
  * atingido a submissao e rejeitada na hora (o controller responde 503 BUSY). Nao e exposto como bean para nao
  * desligar o applicationTaskExecutor padrao do Boot.
  */
@@ -24,7 +24,7 @@ public class AsyncConfig implements WebMvcConfigurer, DisposableBean {
     private final Semaphore permits;
     private final TaskExecutorAdapter executor;
 
-    public AsyncConfig(@Value("${logtomcat.stream.max-concurrent:200}") int maxConcurrent) {
+    public AsyncConfig(@Value("${logsmonitor.stream.max-concurrent:200}") int maxConcurrent) {
         this.permits = new Semaphore(maxConcurrent);
         this.executor = new TaskExecutorAdapter(command -> {
             if (!permits.tryAcquire()) {

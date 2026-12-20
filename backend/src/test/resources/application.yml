@@ -13,7 +13,7 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
-logtomcat:
+logsmonitor:
   secret:
     key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
   admin:

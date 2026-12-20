@@ -30,17 +30,19 @@ Variáveis de ambiente:
 
 | Variável | Descrição |
 |---|---|
-| `LOGTOMCAT_SECRET_KEY` | Obrigatória. 32 bytes em base64, usada para cifrar os tokens dos agentes. Gere com `openssl rand -base64 32`. Guarde-a: trocá-la invalida os tokens já cadastrados. |
-| `LOGTOMCAT_ADMIN_USER` | Usuário admin criado na primeira subida, quando não há nenhum usuário. |
-| `LOGTOMCAT_ADMIN_PASSWORD` | Senha desse admin. |
+| `LOGSMONITOR_SECRET_KEY` | Obrigatória. 32 bytes em base64, usada para cifrar os tokens dos agentes. Gere com `openssl rand -base64 32`. Guarde-a: trocá-la invalida os tokens já cadastrados. |
+| `LOGSMONITOR_ADMIN_USER` | Usuário admin criado na primeira subida, quando não há nenhum usuário. |
+| `LOGSMONITOR_ADMIN_PASSWORD` | Senha desse admin. |
 | `SPRING_PROFILES_ACTIVE=postgres` | Opcional. Usa PostgreSQL em vez do H2. Exige `DB_URL` (ex.: `jdbc:postgresql://host:5432/logtomcat`), `DB_USER` e `DB_PASSWORD`. |
 
 Sem o perfil `postgres`, o banco é um H2 em arquivo em `./data/logtomcat`.
 
+Os nomes antigos `LOGTOMCAT_SECRET_KEY`, `LOGTOMCAT_ADMIN_USER` e `LOGTOMCAT_ADMIN_PASSWORD` ainda são aceitos quando o nome novo não está definido. Nos arquivos `docker-compose*.yml` só valem os nomes novos.
+
 ```sh
-export LOGTOMCAT_SECRET_KEY=$(openssl rand -base64 32)
-export LOGTOMCAT_ADMIN_USER=admin
-export LOGTOMCAT_ADMIN_PASSWORD='troque-esta-senha'
+export LOGSMONITOR_SECRET_KEY=$(openssl rand -base64 32)
+export LOGSMONITOR_ADMIN_USER=admin
+export LOGSMONITOR_ADMIN_PASSWORD='troque-esta-senha'
 
 cd backend
 ./mvnw verify                   # compila o frontend (npm ci + ng build) e gera target/logtomcat-1.0.0.jar
@@ -66,17 +68,17 @@ Uma única imagem (`Dockerfile` na raiz) com build em três estágios: Node 22 c
 docker build -t logtomcat .
 
 docker run -d --name logtomcat -p 8080:8080 \
-  -e LOGTOMCAT_SECRET_KEY="$(openssl rand -base64 32)" \
-  -e LOGTOMCAT_ADMIN_USER=admin \
-  -e LOGTOMCAT_ADMIN_PASSWORD='troque-esta-senha' \
+  -e LOGSMONITOR_SECRET_KEY="$(openssl rand -base64 32)" \
+  -e LOGSMONITOR_ADMIN_USER=admin \
+  -e LOGSMONITOR_ADMIN_PASSWORD='troque-esta-senha' \
   -v logtomcat-data:/app/data \
   logtomcat
 ```
 
-- **Volume**: `/app/data` guarda o banco H2. Sem o volume, os dados se perdem ao recriar o container. Use sempre a mesma `LOGTOMCAT_SECRET_KEY` com o mesmo volume.
+- **Volume**: `/app/data` guarda o banco H2. Sem o volume, os dados se perdem ao recriar o container. Use sempre a mesma `LOGSMONITOR_SECRET_KEY` com o mesmo volume.
 - **PostgreSQL**: adicione `-e SPRING_PROFILES_ACTIVE=postgres -e DB_URL=... -e DB_USER=... -e DB_PASSWORD=...`.
 - **Healthcheck**: `GET /api/health` (sem login, retorna `{"status":"UP"}`), usado pelo `HEALTHCHECK` da imagem.
-- **Docker Compose**: `docker-compose.yml` traz a aplicação com volume nomeado e um serviço `postgres` comentado. Defina `LOGTOMCAT_SECRET_KEY` e `LOGTOMCAT_ADMIN_PASSWORD` no ambiente ou em um `.env` e rode `docker compose up -d --build`.
+- **Docker Compose**: `docker-compose.yml` traz a aplicação com volume nomeado e um serviço `postgres` comentado. Defina `LOGSMONITOR_SECRET_KEY` e `LOGSMONITOR_ADMIN_PASSWORD` no ambiente ou em um `.env` e rode `docker compose up -d --build`.
 - **Parada do container**: ao receber o SIGTERM, o backend fecha na hora as conexões abertas com os agentes (streams ao vivo e downloads), então o desligamento termina em poucos segundos (medido: cerca de 1,4 s com um stream aberto, saída 143) com o `docker stop` padrão. Como rede de segurança, `spring.lifecycle.timeout-per-shutdown-phase` é de 5 s, abaixo dos 10 s do Docker; clientes SSE reconectam sozinhos. O compose ainda define `stop_grace_period: 20s` por folga.
 - **Rede com proxy TLS** (antivírus/proxy corporativo que intercepta HTTPS): coloque o certificado raiz (`.crt` ou `.cer`) em `docker/extra-certs/`; ele é importado nos estágios de build (Node e Maven), não vai para a imagem final nem para o git.
 
@@ -84,7 +86,7 @@ docker run -d --name logtomcat -p 8080:8080 \
 
 1. Instale o agente em cada Tomcat e defina o `auth.token` (veja [agent/README.md](agent/README.md)).
 2. No painel, como admin, abra "Servidores" e cadastre a URL base do agente (ex.: `http://tomcat-a:8080/logagent`) e o token.
-3. Use "Testar conexão" para validar. O token é guardado cifrado com `LOGTOMCAT_SECRET_KEY`.
+3. Use "Testar conexão" para validar. O token é guardado cifrado com `LOGSMONITOR_SECRET_KEY`.
 
 Restrinja o acesso ao agente por IP (somente o backend) conforme descrito em [agent/README.md](agent/README.md).
 
@@ -136,7 +138,7 @@ Todas as mudanças em perfis, grupos e usuários ficam registradas em Auditoria,
 ## Perfis
 
 - **Administrador**: perfil do sistema. Quem o tem gerencia usuários, perfis, servidores e grupos, vê a auditoria e vê todos os servidores com todas as ações, sem depender de grupos. Ele não pode ser excluído nem renomeado, nem incluído em grupos. A aplicação sempre mantém pelo menos um administrador ativo.
-- **Administrador inicial**: o usuário criado na instalação (`LOGTOMCAT_ADMIN_USER`) nunca perde o perfil Administrador e nunca pode ser desativado. A senha dele pode ser redefinida por outro admin.
+- **Administrador inicial**: o usuário criado na instalação (`LOGSMONITOR_ADMIN_USER`) nunca perde o perfil Administrador e nunca pode ser desativado. A senha dele pode ser redefinida por outro admin.
 - **Demais perfis**: criados pelo admin, sem poder administrativo. Só dão o acesso concedido a eles por grupos.
 
 Todo acesso permitido a logs (listar, tail, busca, stream, download) é registrado na auditoria.

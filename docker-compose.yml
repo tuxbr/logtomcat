@@ -6,9 +6,9 @@ services:
     ports:
       - "8080:8080"
     environment:
-      LOGTOMCAT_SECRET_KEY: ${LOGTOMCAT_SECRET_KEY:?defina LOGTOMCAT_SECRET_KEY (openssl rand -base64 32)}
-      LOGTOMCAT_ADMIN_USER: ${LOGTOMCAT_ADMIN_USER:-admin}
-      LOGTOMCAT_ADMIN_PASSWORD: ${LOGTOMCAT_ADMIN_PASSWORD:?defina LOGTOMCAT_ADMIN_PASSWORD}
+      LOGSMONITOR_SECRET_KEY: ${LOGSMONITOR_SECRET_KEY:?defina LOGSMONITOR_SECRET_KEY (openssl rand -base64 32)}
+      LOGSMONITOR_ADMIN_USER: ${LOGSMONITOR_ADMIN_USER:-admin}
+      LOGSMONITOR_ADMIN_PASSWORD: ${LOGSMONITOR_ADMIN_PASSWORD:?defina LOGSMONITOR_ADMIN_PASSWORD}
       # Para usar PostgreSQL, descomente estas linhas e o servico "db" abaixo:
       # SPRING_PROFILES_ACTIVE: postgres
       # DB_URL: jdbc:postgresql://db:5432/logtomcat
