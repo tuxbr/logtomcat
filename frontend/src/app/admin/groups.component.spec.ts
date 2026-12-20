@@ -48,13 +48,13 @@ const FILES = [
 ];
 
 const USERS: AppUserRow[] = [
-  { id: 1, username: 'admin', profiles: [{ id: 1, name: 'Administrador' }], admin: true, active: true, initialAdmin: false, mustChangePassword: false },
-  { id: 2, username: 'ana', profiles: [], admin: false, active: true, initialAdmin: false, mustChangePassword: false },
+  { id: 1, username: 'admin', fullName: 'Nome admin', profiles: [{ id: 1, name: 'Administrador' }], admin: true, active: true, initialAdmin: false, mustChangePassword: false },
+  { id: 2, username: 'ana', fullName: 'Nome ana', profiles: [], admin: false, active: true, initialAdmin: false, mustChangePassword: false },
 ];
 
 const PROFILES: Profile[] = [
   { id: 1, name: 'Administrador', description: null, system: true, userCount: 1 },
-  { id: 3, name: 'Dev', description: null, system: false, userCount: 0 },
+  { id: 3, name: 'Dev', description: 'Desenvolvedores', system: false, userCount: 0 },
   { id: 5, name: 'Ops', description: null, system: false, userCount: 0 },
 ];
 
@@ -124,6 +124,28 @@ describe('GroupsComponent', () => {
   it('lista de perfis não oferece Administrador', async () => {
     const { c } = await setup();
     expect(c['selectableProfiles']().map((p: Profile) => p.name)).toEqual(['Dev', 'Ops']);
+  });
+
+  it('opções de usuário mostram o nome', async () => {
+    const { fixture, c } = await setup();
+    c['startNew']();
+    await fixture.whenStable();
+    const selects = fixture.nativeElement.querySelectorAll('mat-select');
+    (selects[selects.length - 2] as HTMLElement).click();
+    await fixture.whenStable();
+    const opts = Array.from(document.querySelectorAll('mat-option')).map((o) => o.textContent?.trim());
+    expect(opts).toEqual(['Nome admin', 'Nome ana']);
+  });
+
+  it('opções de perfil mostram a descrição, ou o nome quando não há', async () => {
+    const { fixture, c } = await setup();
+    c['startNew']();
+    await fixture.whenStable();
+    const selects = fixture.nativeElement.querySelectorAll('mat-select');
+    (selects[selects.length - 1] as HTMLElement).click();
+    await fixture.whenStable();
+    const opts = Array.from(document.querySelectorAll('mat-option')).map((o) => o.textContent?.trim());
+    expect(opts).toEqual(['Desenvolvedores', 'Ops']);
   });
 
   it('cria grupo enviando ações, servidores e usuários', async () => {

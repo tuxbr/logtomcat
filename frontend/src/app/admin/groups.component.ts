@@ -161,7 +161,7 @@ interface ContainerOption {
               <mat-label>Usuários</mat-label>
               <mat-select multiple [value]="userIds()" (selectionChange)="userIds.set($event.value)">
                 @for (u of allUsers(); track u.id) {
-                  <mat-option [value]="u.id">{{ u.username }}</mat-option>
+                  <mat-option [value]="u.id">{{ u.fullName }}</mat-option>
                 }
               </mat-select>
             </mat-form-field>
@@ -169,7 +169,7 @@ interface ContainerOption {
               <mat-label>Perfis</mat-label>
               <mat-select multiple [value]="profileIds()" (selectionChange)="profileIds.set($event.value)">
                 @for (p of selectableProfiles(); track p.id) {
-                  <mat-option [value]="p.id">{{ p.name }}</mat-option>
+                  <mat-option [value]="p.id">{{ p.description || p.name }}</mat-option>
                 }
               </mat-select>
             </mat-form-field>

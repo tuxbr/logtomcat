@@ -40,7 +40,7 @@ public class AdminBootstrap implements ApplicationRunner {
             log.warn("Nenhum usuario cadastrado e LOGSMONITOR_ADMIN_USER/LOGSMONITOR_ADMIN_PASSWORD nao definidos: ninguem conseguira entrar");
             return;
         }
-        AppUser admin = new AppUser(adminUser, encoder.encode(adminPassword));
+        AppUser admin = new AppUser(adminUser, adminUser, encoder.encode(adminPassword));
         admin.getProfiles().add(profiles.findBySystemProfileTrue().orElseThrow());
         admin.markInitialAdmin();
         users.save(admin);

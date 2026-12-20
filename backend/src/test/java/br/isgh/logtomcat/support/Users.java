@@ -11,7 +11,7 @@ public final class Users {
 
     public static AppUser admin(UserRepository users, ProfileRepository profiles, String username,
                                 String rawPassword, PasswordEncoder encoder) {
-        AppUser u = new AppUser(username, encoder.encode(rawPassword));
+        AppUser u = new AppUser(username, username, encoder.encode(rawPassword));
         u.getProfiles().add(profiles.findBySystemProfileTrue().orElseThrow());
         return users.save(u);
     }
@@ -19,13 +19,13 @@ public final class Users {
     /** Administrador marcado como usuario inicial (o criado na instalacao). */
     public static AppUser initialAdmin(UserRepository users, ProfileRepository profiles, String username,
                                        String rawPassword, PasswordEncoder encoder) {
-        AppUser u = new AppUser(username, encoder.encode(rawPassword));
+        AppUser u = new AppUser(username, username, encoder.encode(rawPassword));
         u.getProfiles().add(profiles.findBySystemProfileTrue().orElseThrow());
         u.markInitialAdmin();
         return users.save(u);
     }
 
     public static AppUser leitor(UserRepository users, String username, String rawPassword, PasswordEncoder encoder) {
-        return users.save(new AppUser(username, encoder.encode(rawPassword)));
+        return users.save(new AppUser(username, username, encoder.encode(rawPassword)));
     }
 }

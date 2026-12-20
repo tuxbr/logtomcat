@@ -44,7 +44,7 @@ class PasswordChangeTest {
     void seed() {
         users.deleteAll();
         Users.admin(users, profiles, "admin", "senha123", encoder);
-        AppUser ana = new AppUser("ana", encoder.encode("senha123"));
+        AppUser ana = new AppUser("ana", "ana", encoder.encode("senha123"));
         ana.setMustChangePassword(true);
         users.save(ana);
     }

@@ -45,7 +45,7 @@ public class UserService {
             throw taken();
         }
         Set<Profile> chosen = resolve(req.profileIds());
-        AppUser created = new AppUser(username, encoder.encode(req.password()));
+        AppUser created = new AppUser(username, req.fullName().trim(), encoder.encode(req.password()));
         created.getProfiles().addAll(chosen);
         created.setMustChangePassword(Boolean.TRUE.equals(req.mustChangePassword()));
         AppUser saved;
@@ -101,6 +101,15 @@ public class UserService {
         if (req.active() != null) {
             u.setActive(req.active());
         }
+        if (req.fullName() != null) {
+            String before = u.getFullName();
+            String after = req.fullName().trim();
+            if (!after.equals(before)) {
+                u.setFullName(after);
+                audit.record(actor, AdminAuditService.USER_RENAMED, AdminAuditService.USER, u.getUsername(),
+                        before + " \u2192 " + after);
+            }
+        }
         if (u.isAdmin() != wasAdmin || (deactivates && wasActive)) {
             events.publishEvent(new UserAccessChangedEvent(u.getUsername()));
         }
@@ -123,7 +132,7 @@ public class UserService {
     static UserController.UserView view(AppUser u) {
         List<UserController.Ref> refs = u.getProfiles().stream().sorted(Comparator.comparing(Profile::getName, String.CASE_INSENSITIVE_ORDER))
                 .map(p -> new UserController.Ref(p.getId(), p.getName())).toList();
-        return new UserController.UserView(u.getId(), u.getUsername(), refs, u.isAdmin(), u.isActive(),
+        return new UserController.UserView(u.getId(), u.getUsername(), u.getFullName(), refs, u.isAdmin(), u.isActive(),
                 u.isInitialAdmin(), u.isMustChangePassword());
     }
 }

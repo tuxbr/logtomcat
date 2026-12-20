@@ -18,12 +18,14 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/users")
 public class UserController {
     public record Ref(Long id, String name) {}
-    public record UserView(Long id, String username, List<Ref> profiles, boolean admin, boolean active,
+    public record UserView(Long id, String username, String fullName, List<Ref> profiles, boolean admin, boolean active,
                            boolean initialAdmin, boolean mustChangePassword) {}
-    public record CreateRequest(@NotBlank @Size(max = 100) String username,
+    public record CreateRequest(@NotBlank @Size(max = 100) String username, @NotBlank @Size(max = 150) String fullName,
                                 @NotNull @Size(min = 8, max = 72) String password,
                                 @NotNull Set<@NotNull Long> profileIds, Boolean mustChangePassword) {}
-    public record UpdateRequest(Set<@NotNull Long> profileIds, Boolean active) {}
+    /** Campos nulos ficam como estao. */
+    public record UpdateRequest(Set<@NotNull Long> profileIds, Boolean active,
+                                @Size(min = 1, max = 150) @jakarta.validation.constraints.Pattern(regexp = ".*\\S.*") String fullName) {}
     public record PasswordRequest(@NotNull @Size(min = 8, max = 72) String password, Boolean mustChangePassword) {}
 
     private final UserService service;

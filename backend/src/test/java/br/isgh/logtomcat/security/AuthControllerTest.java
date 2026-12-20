@@ -37,7 +37,7 @@ class AuthControllerTest {
     void seed() {
         users.deleteAll();
         Users.admin(users, profiles, "admin", "senha", encoder);
-        AppUser inativo = new AppUser("inativo", encoder.encode("senha"));
+        AppUser inativo = new AppUser("inativo", "inativo", encoder.encode("senha"));
         inativo.setActive(false);
         users.save(inativo);
     }

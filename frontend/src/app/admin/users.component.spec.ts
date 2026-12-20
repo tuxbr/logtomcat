@@ -10,8 +10,8 @@ import { UsersComponent } from './users.component';
 type C = UsersComponent & Record<string, any>;
 
 const LIST: AppUserRow[] = [
-  { id: 1, username: 'admin', profiles: [{ id: 1, name: 'Administrador' }], admin: true, active: true, initialAdmin: false, mustChangePassword: false },
-  { id: 2, username: 'ana', profiles: [], admin: false, active: true, initialAdmin: false, mustChangePassword: false },
+  { id: 1, username: 'admin', fullName: 'Nome admin', profiles: [{ id: 1, name: 'Administrador' }], admin: true, active: true, initialAdmin: false, mustChangePassword: false },
+  { id: 2, username: 'ana', fullName: 'Nome ana', profiles: [], admin: false, active: true, initialAdmin: false, mustChangePassword: false },
 ];
 
 const PROFILES: Profile[] = [
@@ -53,22 +53,57 @@ describe('UsersComponent', () => {
 
   it('cria usuário com perfis', async () => {
     const { fixture, c } = await setup();
+    c['newFullName'].set(' João Silva ');
     c['newUsername'].set('joao');
     c['newPassword'].set('12345678');
     c['newProfileIds'].set([1, 2]);
     c['create']();
     const req = http.expectOne('/api/users');
     expect(req.request.method).toBe('POST');
-    expect(req.request.body).toEqual({ username: 'joao', password: '12345678', profileIds: [1, 2], mustChangePassword: false });
-    req.flush({ id: 3, username: 'joao', profiles: [], admin: false, active: true, initialAdmin: false, mustChangePassword: false });
+    expect(req.request.body).toEqual({ username: 'joao', fullName: 'João Silva', password: '12345678', profileIds: [1, 2], mustChangePassword: false });
+    req.flush({ id: 3, username: 'joao', fullName: 'Nome joao', profiles: [], admin: false, active: true, initialAdmin: false, mustChangePassword: false });
     http.expectOne('/api/users').flush(LIST);
     await fixture.whenStable();
     expect(c['newProfileIds']()).toEqual([]);
   });
 
+  it('nome é obrigatório para criar', async () => {
+    const { c } = await setup();
+    c['newUsername'].set('joao');
+    c['newPassword'].set('12345678');
+    c['newFullName'].set('  ');
+    expect(c['canCreate']()).toBe(false);
+    c['newFullName'].set('João');
+    expect(c['canCreate']()).toBe(true);
+  });
+
+  it('mostra o nome e salva a troca de nome da linha', async () => {
+    const { fixture, el } = await setup();
+    const input = el.querySelector('input[aria-label="Nome de ana"]') as HTMLInputElement;
+    expect(input.value).toBe('Nome ana');
+    input.value = '  Ana Souza ';
+    input.dispatchEvent(new Event('change'));
+    const put = http.expectOne('/api/users/2');
+    expect(put.request.body).toEqual({ fullName: 'Ana Souza' });
+    put.flush({ ...LIST[1], fullName: 'Ana Souza' });
+    http.expectOne('/api/users').flush(LIST);
+    await fixture.whenStable();
+  });
+
+  it('nome em branco na linha não salva e volta ao atual', async () => {
+    const { fixture, el } = await setup();
+    const input = el.querySelector('input[aria-label="Nome de ana"]') as HTMLInputElement;
+    input.value = '   ';
+    input.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    http.expectNone('/api/users/2');
+    expect(input.value).toBe('Nome ana');
+    expect(el.textContent).toContain('O nome é obrigatório.');
+  });
+
   it('lista perfis unidos', async () => {
     const two: AppUserRow[] = [
-      { id: 1, username: 'admin', profiles: [{ id: 1, name: 'Administrador' }, { id: 2, name: 'Dev' }], admin: true, active: true, initialAdmin: false, mustChangePassword: false },
+      { id: 1, username: 'admin', fullName: 'Nome admin', profiles: [{ id: 1, name: 'Administrador' }, { id: 2, name: 'Dev' }], admin: true, active: true, initialAdmin: false, mustChangePassword: false },
     ];
     const { el } = await setup(two);
     const text = el.querySelector('tr.mat-mdc-row')?.textContent ?? '';
@@ -105,6 +140,7 @@ describe('UsersComponent', () => {
 
   it('cria usuário sem perfis e senha mínima de 8', async () => {
     const { fixture, c } = await setup();
+    c['newFullName'].set(' João Silva ');
     c['newUsername'].set('joao');
     c['newPassword'].set('1234567');
     expect(c['canCreate']()).toBe(false);
@@ -114,8 +150,8 @@ describe('UsersComponent', () => {
     c['create']();
     const req = http.expectOne('/api/users');
     expect(req.request.method).toBe('POST');
-    expect(req.request.body).toEqual({ username: 'joao', password: '12345678', profileIds: [], mustChangePassword: false });
-    req.flush({ id: 3, username: 'joao', profiles: [], admin: false, active: true, initialAdmin: false, mustChangePassword: false });
+    expect(req.request.body).toEqual({ username: 'joao', fullName: 'João Silva', password: '12345678', profileIds: [], mustChangePassword: false });
+    req.flush({ id: 3, username: 'joao', fullName: 'Nome joao', profiles: [], admin: false, active: true, initialAdmin: false, mustChangePassword: false });
     http.expectOne('/api/users').flush(LIST);
     await fixture.whenStable();
     expect(c['newUsername']()).toBe('');
@@ -124,6 +160,7 @@ describe('UsersComponent', () => {
 
   it('mostra erro 409 como "Usuário já existe"', async () => {
     const { fixture, c, el } = await setup();
+    c['newFullName'].set('Ana');
     c['newUsername'].set('ana');
     c['newPassword'].set('12345678');
     c['create']();
@@ -163,13 +200,14 @@ describe('UsersComponent', () => {
 
   it('cria usuário com o checkbox marcado envia true', async () => {
     const { fixture, c } = await setup();
+    c['newFullName'].set(' João Silva ');
     c['newUsername'].set('joao');
     c['newPassword'].set('12345678');
     c['newMustChange'].set(true);
     c['create']();
     const req = http.expectOne('/api/users');
     expect(req.request.body.mustChangePassword).toBe(true);
-    req.flush({ id: 3, username: 'joao', profiles: [], admin: false, active: true, initialAdmin: false, mustChangePassword: true });
+    req.flush({ id: 3, username: 'joao', fullName: 'Nome joao', profiles: [], admin: false, active: true, initialAdmin: false, mustChangePassword: true });
     http.expectOne('/api/users').flush(LIST);
     await fixture.whenStable();
     expect(c['newMustChange']()).toBe(false);
@@ -198,8 +236,8 @@ describe('UsersComponent', () => {
 
   it('usuário inicial tem Administrador e desativar travados', async () => {
     const inicial: AppUserRow[] = [
-      { id: 1, username: 'root', profiles: [{ id: 1, name: 'Administrador' }], admin: true, active: true, initialAdmin: true, mustChangePassword: false },
-      { id: 2, username: 'ana', profiles: [], admin: false, active: true, initialAdmin: false, mustChangePassword: false },
+      { id: 1, username: 'root', fullName: 'Nome root', profiles: [{ id: 1, name: 'Administrador' }], admin: true, active: true, initialAdmin: true, mustChangePassword: false },
+      { id: 2, username: 'ana', fullName: 'Nome ana', profiles: [], admin: false, active: true, initialAdmin: false, mustChangePassword: false },
     ];
     const { fixture, c, el } = await setup(inicial);
     fixture.detectChanges();

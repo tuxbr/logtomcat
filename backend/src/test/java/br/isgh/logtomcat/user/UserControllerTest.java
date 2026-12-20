@@ -58,7 +58,7 @@ class UserControllerTest {
 
     private String create(String user, String pass, String profileIds) throws Exception {
         return mvc.perform(csrf(post("/api/users")).session(admin).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"username\":\"" + user + "\",\"password\":\"" + pass + "\",\"profileIds\":[" + profileIds + "]}"))
+                .content("{\"username\":\"" + user + "\",\"fullName\":\"Nome\",\"password\":\"" + pass + "\",\"profileIds\":[" + profileIds + "]}"))
                 .andReturn().getResponse().getContentAsString();
     }
 
@@ -79,7 +79,7 @@ class UserControllerTest {
     @Test
     void adminCriaUsuario() throws Exception {
         mvc.perform(csrf(post("/api/users")).session(admin).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"username\":\"novo\",\"password\":\"12345678\",\"profileIds\":[]}"))
+                .content("{\"username\":\"novo\",\"fullName\":\"Nome\",\"password\":\"12345678\",\"profileIds\":[]}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.username").value("novo"))
                 .andExpect(jsonPath("$.admin").value(false))
@@ -93,7 +93,7 @@ class UserControllerTest {
     @Test
     void usernameDuplicado409() throws Exception {
         mvc.perform(csrf(post("/api/users")).session(admin).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"username\":\"leitor\",\"password\":\"12345678\",\"profileIds\":[]}"))
+                .content("{\"username\":\"leitor\",\"fullName\":\"Nome\",\"password\":\"12345678\",\"profileIds\":[]}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("USERNAME_TAKEN"));
     }
@@ -101,17 +101,17 @@ class UserControllerTest {
     @Test
     void senhaCurta400() throws Exception {
         mvc.perform(csrf(post("/api/users")).session(admin).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"username\":\"novo\",\"password\":\"1234567\",\"profileIds\":[]}"))
+                .content("{\"username\":\"novo\",\"fullName\":\"Nome\",\"password\":\"1234567\",\"profileIds\":[]}"))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
     void usernameEmBrancoOuLongo400() throws Exception {
         mvc.perform(csrf(post("/api/users")).session(admin).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"username\":\"  \",\"password\":\"12345678\",\"profileIds\":[]}"))
+                .content("{\"username\":\"  \",\"fullName\":\"Nome\",\"password\":\"12345678\",\"profileIds\":[]}"))
                 .andExpect(status().isBadRequest());
         mvc.perform(csrf(post("/api/users")).session(admin).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"username\":\"" + "a".repeat(101) + "\",\"password\":\"12345678\",\"profileIds\":[]}"))
+                .content("{\"username\":\"" + "a".repeat(101) + "\",\"fullName\":\"Nome\",\"password\":\"12345678\",\"profileIds\":[]}"))
                 .andExpect(status().isBadRequest());
     }
 
@@ -135,7 +135,7 @@ class UserControllerTest {
     @Test
     void criaUsuarioComPerfis() throws Exception {
         mvc.perform(csrf(post("/api/users")).session(admin).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"username\":\"chefe\",\"password\":\"12345678\",\"profileIds\":[" + adminProfileId + "]}"))
+                .content("{\"username\":\"chefe\",\"fullName\":\"Nome\",\"password\":\"12345678\",\"profileIds\":[" + adminProfileId + "]}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.admin").value(true))
                 .andExpect(jsonPath("$.profiles[0].name").value("Administrador"));
@@ -144,7 +144,7 @@ class UserControllerTest {
     @Test
     void perfilDesconhecido400() throws Exception {
         mvc.perform(csrf(post("/api/users")).session(admin).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"username\":\"novo\",\"password\":\"12345678\",\"profileIds\":[999999]}"))
+                .content("{\"username\":\"novo\",\"fullName\":\"Nome\",\"password\":\"12345678\",\"profileIds\":[999999]}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("UNKNOWN_PROFILE"));
     }
@@ -188,7 +188,7 @@ class UserControllerTest {
     @Test
     void senhaRejeitadaNaoVazaNoLogNemNaResposta(org.springframework.boot.test.system.CapturedOutput out) throws Exception {
         String resp = mvc.perform(csrf(post("/api/users")).session(admin).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"username\":\"novo\",\"password\":\"1234567\",\"profileIds\":[]}"))
+                .content("{\"username\":\"novo\",\"fullName\":\"Nome\",\"password\":\"1234567\",\"profileIds\":[]}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("VALIDATION"))
                 .andExpect(jsonPath("$.fields[0]").value("password"))
                 .andReturn().getResponse().getContentAsString();
@@ -220,8 +220,46 @@ class UserControllerTest {
     @Test
     void usernameEhAparado() throws Exception {
         mvc.perform(csrf(post("/api/users")).session(admin).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"username\":\"  fulano \",\"password\":\"12345678\",\"profileIds\":[]}"))
+                .content("{\"username\":\"  fulano \",\"fullName\":\"Nome\",\"password\":\"12345678\",\"profileIds\":[]}"))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.username").value("fulano"));
+    }
+
+    @Test
+    void criaComNomeAparadoEListaONome() throws Exception {
+        mvc.perform(csrf(post("/api/users")).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"fulano\",\"fullName\":\"  Fulano de Tal \",\"password\":\"12345678\",\"profileIds\":[]}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.fullName").value("Fulano de Tal"));
+        mvc.perform(get("/api/users").session(admin))
+                .andExpect(jsonPath("$[?(@.username=='fulano')].fullName").value("Fulano de Tal"));
+    }
+
+    @Test
+    void nomeObrigatorioENoMaximo150() throws Exception {
+        for (String nome : List.of("", "\"fullName\":\"  \",", "\"fullName\":\"" + "x".repeat(151) + "\",")) {
+            mvc.perform(csrf(post("/api/users")).session(admin).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"username\":\"fulano\"," + nome + "\"password\":\"12345678\",\"profileIds\":[]}"))
+                    .andExpect(status().isBadRequest());
+        }
+        assertThat(users.findByUsername("fulano")).isEmpty();
+    }
+
+    @Test
+    void alteraONomeComAuditoria() throws Exception {
+        Long id = users.findByUsername("leitor").get().getId();
+        mvc.perform(csrf(put("/api/users/" + id)).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"fullName\":\" Leitor Silva \"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.fullName").value("Leitor Silva"));
+        // sem fullName no corpo, o nome fica
+        mvc.perform(csrf(put("/api/users/" + id)).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"active\":true}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.fullName").value("Leitor Silva"));
+        // em branco nao apaga
+        mvc.perform(csrf(put("/api/users/" + id)).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"fullName\":\"  \"}"))
+                .andExpect(status().isBadRequest());
+        assertThat(adminAudit.findAll().stream().filter(e -> e.getAction().equals("USER_RENAMED"))
+                .map(AdminAuditEvent::getDetails).toList())
+                .containsExactly("leitor \u2192 Leitor Silva");
     }
 
     private static String codeOf(Throwable t) {
@@ -243,10 +281,10 @@ class UserControllerTest {
         Long b = Users.admin(users, profiles, "b", "senha123", encoder).getId();
         users.findById(b).ifPresent(u -> { u.setActive(false); users.save(u); });
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
-                userService.update(adminId, new UserController.UpdateRequest(Set.of(), null), "sistema"))
+                userService.update(adminId, new UserController.UpdateRequest(Set.of(), null, null), "sistema"))
                 .isInstanceOf(UserException.class).extracting(e -> ((UserException) e).code()).isEqualTo("LAST_ADMIN");
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
-                userService.update(adminId, new UserController.UpdateRequest(null, false), "sistema"))
+                userService.update(adminId, new UserController.UpdateRequest(null, false, null), "sistema"))
                 .isInstanceOf(UserException.class).extracting(e -> ((UserException) e).code()).isEqualTo("LAST_ADMIN");
         mvc.perform(csrf(put("/api/users/" + adminId)).session(admin).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"active\":true}")).andExpect(status().isOk());
@@ -264,11 +302,11 @@ class UserControllerTest {
         try {
             Future<?> f1 = pool.submit(() -> {
                 gate.await();
-                return userService.update(b, new UserController.UpdateRequest(Set.of(), null), "a");
+                return userService.update(b, new UserController.UpdateRequest(Set.of(), null, null), "a");
             });
             Future<?> f2 = pool.submit(() -> {
                 gate.await();
-                return userService.update(a, new UserController.UpdateRequest(Set.of(), null), "b");
+                return userService.update(a, new UserController.UpdateRequest(Set.of(), null, null), "b");
             });
             gate.countDown();
             List<String> results = new java.util.ArrayList<>();
@@ -292,9 +330,9 @@ class UserControllerTest {
         Profile dev = profiles.save(new Profile("Dev", null));
         Profile teste = profiles.save(new Profile("Teste", null));
         Long id = users.findByUsername("leitor").get().getId();
-        userService.update(id, new UserController.UpdateRequest(Set.of(teste.getId()), null), "admin");
+        userService.update(id, new UserController.UpdateRequest(Set.of(teste.getId()), null, null), "admin");
         long before = adminAudit.count();
-        userService.update(id, new UserController.UpdateRequest(Set.of(dev.getId()), null), "admin");
+        userService.update(id, new UserController.UpdateRequest(Set.of(dev.getId()), null, null), "admin");
         List<AdminAuditEvent> all = adminAudit.findAll().stream().sorted(java.util.Comparator.comparing(AdminAuditEvent::getId)).toList();
         List<AdminAuditEvent> last = all.subList((int) before, all.size());
         assertThat(last).extracting(AdminAuditEvent::getAction, AdminAuditEvent::getTargetType,
@@ -373,7 +411,7 @@ class UserControllerTest {
     @Test
     void criaUsuarioComTrocaObrigatoria() throws Exception {
         mvc.perform(csrf(post("/api/users")).session(admin).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"username\":\"novo\",\"password\":\"senha1234\",\"profileIds\":[],\"mustChangePassword\":true}"))
+                .content("{\"username\":\"novo\",\"fullName\":\"Nome\",\"password\":\"senha1234\",\"profileIds\":[],\"mustChangePassword\":true}"))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.mustChangePassword").value(true));
         assertThat(users.findByUsername("novo").get().isMustChangePassword()).isTrue();
     }

@@ -84,6 +84,8 @@ export interface SearchQuery {
 export interface AppUserRow {
   id: number;
   username: string;
+  /** Nome da pessoa, para exibir. */
+  fullName: string;
   profiles: Ref[];
   admin: boolean;
   active: boolean;
@@ -95,6 +97,7 @@ export interface AppUserRow {
 
 export interface NewUser {
   username: string;
+  fullName: string;
   password: string;
   profileIds: number[];
   mustChangePassword: boolean;

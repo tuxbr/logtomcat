@@ -13,6 +13,9 @@ public class AppUser {
     private Long id;
     @Column(nullable = false, unique = true, length = 100)
     private String username;
+    /** Nome da pessoa, para exibir. */
+    @Column(name = "full_name", nullable = false, length = 150)
+    private String fullName;
     @Column(name = "password_hash", nullable = false, length = 100)
     private String passwordHash;
     @Column(nullable = false)
@@ -31,13 +34,16 @@ public class AppUser {
 
     protected AppUser() {}
 
-    public AppUser(String username, String passwordHash) {
+    public AppUser(String username, String fullName, String passwordHash) {
         this.username = username;
+        this.fullName = fullName;
         this.passwordHash = passwordHash;
     }
 
     public Long getId() { return id; }
     public String getUsername() { return username; }
+    public String getFullName() { return fullName; }
+    public void setFullName(String fullName) { this.fullName = fullName; }
     public String getPasswordHash() { return passwordHash; }
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
     public boolean isActive() { return active; }

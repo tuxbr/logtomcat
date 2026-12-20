@@ -28,6 +28,10 @@ const MIN_PASSWORD = 8;
     </header>
 
     <section class="new">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="nome">
+        <mat-label>Nome</mat-label>
+        <input matInput required maxlength="150" autocomplete="off" [value]="newFullName()" (input)="newFullName.set(val($event))" />
+      </mat-form-field>
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Usuário</mat-label>
         <input matInput autocomplete="off" [value]="newUsername()" (input)="newUsername.set(val($event))" />
@@ -56,6 +60,13 @@ const MIN_PASSWORD = 8;
 
     <div class="surface">
     <table mat-table [dataSource]="users()">
+      <ng-container matColumnDef="fullName">
+        <th mat-header-cell *matHeaderCellDef>Nome</th>
+        <td mat-cell *matCellDef="let u">
+          <input class="row-name" maxlength="150" [attr.aria-label]="'Nome de ' + u.username" [value]="u.fullName"
+                 (change)="rename(u, $event)" (keydown.enter)="$any($event.target).blur()" />
+        </td>
+      </ng-container>
       <ng-container matColumnDef="username">
         <th mat-header-cell *matHeaderCellDef>Usuário</th>
         <td mat-cell *matCellDef="let u">
@@ -97,6 +108,11 @@ const MIN_PASSWORD = 8;
     .msg { padding: 6px 10px; border-radius: 4px; background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); }
     .msg.ok { background: var(--mat-sys-secondary-container); color: var(--mat-sys-on-secondary-container); }
     .perfis { min-width: 200px; }
+    .nome { min-width: 240px; }
+    .row-name { width: 100%; max-width: 260px; box-sizing: border-box; font: inherit; color: inherit; background: transparent;
+      border: 1px solid transparent; border-radius: 6px; padding: 4px 8px; margin-left: -8px; }
+    .row-name:hover { border-color: var(--lt-line); }
+    .row-name:focus { border-color: var(--lt-signal); background: #fff; outline: none; }
     .row-select { max-width: 220px; }
     .actions { white-space: nowrap; text-align: right; }
     .tag { margin-left: 6px; padding: 1px 6px; border-radius: 8px; font-size: 12px; background: var(--mat-sys-secondary-container); color: var(--mat-sys-on-secondary-container); }
@@ -108,10 +124,11 @@ export class UsersComponent {
   private readonly auth = inject(AuthService);
   protected readonly me = computed(() => this.auth.user()?.username ?? null);
 
-  protected readonly columns = ['username', 'profiles', 'active', 'actions'];
+  protected readonly columns = ['fullName', 'username', 'profiles', 'active', 'actions'];
   protected readonly users = signal<AppUserRow[]>([]);
   protected readonly message = signal<{ text: string; ok: boolean } | null>(null);
 
+  protected readonly newFullName = signal('');
   protected readonly newUsername = signal('');
   protected readonly newPassword = signal('');
   protected readonly newProfileIds = signal<number[]>([]);
@@ -126,7 +143,11 @@ export class UsersComponent {
   private readonly pending = signal<Record<number, number[]>>({});
   private readonly creating = signal(false);
   protected readonly canCreate = computed(
-    () => !this.creating() && this.newUsername().trim() !== '' && this.newPassword().length >= MIN_PASSWORD,
+    () =>
+      !this.creating() &&
+      this.newFullName().trim() !== '' &&
+      this.newUsername().trim() !== '' &&
+      this.newPassword().length >= MIN_PASSWORD,
   );
 
   constructor() {
@@ -183,6 +204,7 @@ export class UsersComponent {
     this.api
       .createUser({
         username: this.newUsername().trim(),
+        fullName: this.newFullName().trim(),
         password: this.newPassword(),
         profileIds: this.newProfileIds(),
         mustChangePassword: this.newMustChange(),
@@ -190,6 +212,7 @@ export class UsersComponent {
       .subscribe({
         next: (u) => {
           this.creating.set(false);
+          this.newFullName.set('');
           this.newUsername.set('');
           this.newPassword.set('');
           this.newProfileIds.set([]);
@@ -202,6 +225,22 @@ export class UsersComponent {
           this.fail(err);
         },
       });
+  }
+
+  /** Salva o nome editado na linha; em branco não vale e volta ao nome atual. */
+  protected rename(u: AppUserRow, e: Event): void {
+    const input = e.target as HTMLInputElement;
+    const name = input.value.trim();
+    if (name === '') {
+      input.value = u.fullName;
+      this.message.set({ text: 'O nome é obrigatório.', ok: false });
+      return;
+    }
+    if (name === u.fullName) {
+      input.value = name;
+      return;
+    }
+    this.update(u, { fullName: name });
   }
 
   protected toggleActive(u: AppUserRow): void {
@@ -227,7 +266,7 @@ export class UsersComponent {
       });
   }
 
-  private update(u: AppUserRow, body: { active?: boolean; profileIds?: number[] }): void {
+  private update(u: AppUserRow, body: { active?: boolean; profileIds?: number[]; fullName?: string }): void {
     this.message.set(null);
     this.api.updateUser(u.id, body).subscribe({
       next: () => {
