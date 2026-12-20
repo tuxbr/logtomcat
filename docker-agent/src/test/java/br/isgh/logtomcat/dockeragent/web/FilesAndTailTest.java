@@ -21,6 +21,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
@@ -73,14 +74,14 @@ class FilesAndTailTest {
                 .andExpect(content().json("""
                         [{"name":"chatbot-api","size":-1,"lastModified":1234},
                          {"name":"fantasma","size":-1,"lastModified":0},
-                         {"name":"svc","size":-1,"lastModified":0}]""", true));
+                         {"name":"svc","size":-1,"lastModified":0}]""", JsonCompareMode.STRICT));
     }
 
     @Test
     void tailSemCarimbo() throws Exception {
         mvc.perform(auth(get("/api/files/chatbot-api/tail?lines=2")))
                 .andExpect(status().isOk())
-                .andExpect(content().json("{\"lines\":[\"dois\",\"tres\"]}", true));
+                .andExpect(content().json("{\"lines\":[\"dois\",\"tres\"]}", JsonCompareMode.STRICT));
         assertThat(gateway.lastRequest().tail()).isEqualTo(2);
     }
 
@@ -88,7 +89,7 @@ class FilesAndTailTest {
     void tailDeServiceOrdenaPorCarimbo() throws Exception {
         mvc.perform(auth(get("/api/files/svc/tail?lines=3")))
                 .andExpect(status().isOk())
-                .andExpect(content().json("{\"lines\":[\"r2-a\",\"r1-b\",\"r2-b\"]}", true));
+                .andExpect(content().json("{\"lines\":[\"r2-a\",\"r1-b\",\"r2-b\"]}", JsonCompareMode.STRICT));
     }
 
     @Test
@@ -123,10 +124,10 @@ class FilesAndTailTest {
     void linesZeroENegativoViramUm() throws Exception {
         mvc.perform(auth(get("/api/files/chatbot-api/tail?lines=0")))
                 .andExpect(status().isOk())
-                .andExpect(content().json("{\"lines\":[\"tres\"]}", true));
+                .andExpect(content().json("{\"lines\":[\"tres\"]}", JsonCompareMode.STRICT));
         mvc.perform(auth(get("/api/files/chatbot-api/tail?lines=-5")))
                 .andExpect(status().isOk())
-                .andExpect(content().json("{\"lines\":[\"tres\"]}", true));
+                .andExpect(content().json("{\"lines\":[\"tres\"]}", JsonCompareMode.STRICT));
     }
 
     @Test

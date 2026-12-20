@@ -21,6 +21,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
@@ -99,7 +100,7 @@ class SearchTest {
         mvc.perform(search("from=2026-12-19T16:00"))
                 .andExpect(status().isOk())
                 .andExpect(content().json("""
-                        {"entries":[{"text":"INFO l1"},{"text":"INFO l2"},{"text":"INFO l3"}],"truncated":true}""", false));
+                        {"entries":[{"text":"INFO l1"},{"text":"INFO l2"},{"text":"INFO l3"}],"truncated":true}""", JsonCompareMode.LENIENT));
     }
 
     @Test
@@ -127,7 +128,7 @@ class SearchTest {
         mvc.perform(search("text=Fal(h|l)ou&regex=true"))
                 .andExpect(status().isOk())
                 .andExpect(content().json("""
-                        {"entries":[{"text":"INFO Falhou"},{"text":"INFO Fallou"}]}""", false));
+                        {"entries":[{"text":"INFO Falhou"},{"text":"INFO Fallou"}]}""", JsonCompareMode.LENIENT));
     }
 
     @Test
@@ -135,7 +136,7 @@ class SearchTest {
         container("2026-12-19T19:30:00Z INFO a.c", "2026-12-19T19:30:01Z INFO abc");
         mvc.perform(search("text=a.c"))
                 .andExpect(status().isOk())
-                .andExpect(content().json("{\"entries\":[{\"text\":\"INFO a.c\"}],\"truncated\":false}", false));
+                .andExpect(content().json("{\"entries\":[{\"text\":\"INFO a.c\"}],\"truncated\":false}", JsonCompareMode.LENIENT));
     }
 
     @Test
@@ -143,7 +144,7 @@ class SearchTest {
         container("2026-12-19T19:30:00Z INFO erro 1", "2026-12-19T19:30:01Z INFO erro 2");
         mvc.perform(search("text=erro&limit=1"))
                 .andExpect(status().isOk())
-                .andExpect(content().json("{\"entries\":[{\"text\":\"INFO erro 1\"}],\"truncated\":true}", false));
+                .andExpect(content().json("{\"entries\":[{\"text\":\"INFO erro 1\"}],\"truncated\":true}", JsonCompareMode.LENIENT));
     }
 
     @Test
@@ -152,7 +153,7 @@ class SearchTest {
         mvc.perform(search("text=ok"))
                 .andExpect(status().isOk())
                 .andExpect(content().json("""
-                        {"entries":[{"timestamp":"2026-12-19T16:30:00.123","level":"INFO","text":"INFO ok"}]}""", false));
+                        {"entries":[{"timestamp":"2026-12-19T16:30:00.123","level":"INFO","text":"INFO ok"}]}""", JsonCompareMode.LENIENT));
     }
 
     @Test
@@ -168,7 +169,7 @@ class SearchTest {
         container("2026-12-19T18:00:00Z INFO antes", "2026-12-19T19:30:00Z INFO dentro", "2026-12-19T21:00:00Z INFO depois");
         mvc.perform(search("from=2026-12-19T16:00&to=2026-12-19T17:00"))
                 .andExpect(status().isOk())
-                .andExpect(content().json("{\"entries\":[{\"text\":\"INFO dentro\"}],\"truncated\":false}", false));
+                .andExpect(content().json("{\"entries\":[{\"text\":\"INFO dentro\"}],\"truncated\":false}", JsonCompareMode.LENIENT));
     }
 
     @Test
@@ -176,7 +177,7 @@ class SearchTest {
         container("sem carimbo INFO a");
         mvc.perform(search("from=2026-12-19T16:00"))
                 .andExpect(status().isOk())
-                .andExpect(content().json("{\"entries\":[],\"truncated\":false}", false));
+                .andExpect(content().json("{\"entries\":[],\"truncated\":false}", JsonCompareMode.LENIENT));
     }
 
     @Test
@@ -187,7 +188,7 @@ class SearchTest {
         long t0 = System.nanoTime();
         mvc.perform(search("text=ok"))
                 .andExpect(status().isOk())
-                .andExpect(content().json("{\"entries\":[{\"text\":\"INFO ok\"}],\"truncated\":true}", false));
+                .andExpect(content().json("{\"entries\":[{\"text\":\"INFO ok\"}],\"truncated\":true}", JsonCompareMode.LENIENT));
         assertThat(Duration.ofNanos(System.nanoTime() - t0)).isLessThan(Duration.ofSeconds(5));
     }
 
@@ -211,7 +212,7 @@ class SearchTest {
                 "2026-12-19T21:00:02Z INFO n3");
         mvc.perform(search("to=2026-12-19T15:30"))
                 .andExpect(status().isOk())
-                .andExpect(content().json("{\"entries\":[],\"truncated\":true}", false));
+                .andExpect(content().json("{\"entries\":[],\"truncated\":true}", JsonCompareMode.LENIENT));
     }
 
     @Test
@@ -219,7 +220,7 @@ class SearchTest {
         container("2026-12-19T18:00:00Z INFO a", "2026-12-19T21:00:00Z INFO c");
         mvc.perform(search("to=2026-12-19T15:30"))
                 .andExpect(status().isOk())
-                .andExpect(content().json("{\"entries\":[{\"text\":\"INFO a\"}],\"truncated\":false}", false));
+                .andExpect(content().json("{\"entries\":[{\"text\":\"INFO a\"}],\"truncated\":false}", JsonCompareMode.LENIENT));
         assertThat(gateway.lastRequest().until()).isNull();
     }
 }

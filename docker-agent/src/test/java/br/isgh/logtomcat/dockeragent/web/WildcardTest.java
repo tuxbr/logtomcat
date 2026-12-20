@@ -25,6 +25,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
@@ -73,14 +74,14 @@ class WildcardTest {
     void listaTodosOsAtivosMenosExcluidos() throws Exception {
         mvc.perform(auth(get("/api/files"))).andExpect(status().isOk()).andExpect(content().json("""
                 [{"name":"portal","size":-1,"lastModified":1000},
-                 {"name":"svc","size":-1,"lastModified":0}]""", true));
+                 {"name":"svc","size":-1,"lastModified":0}]""", JsonCompareMode.STRICT));
     }
 
     @Test
     void tailDeContainerParado() throws Exception {
         mvc.perform(auth(get("/api/files/parado/tail?lines=10")))
                 .andExpect(status().isOk())
-                .andExpect(content().json("{\"lines\":[\"fim\"]}", true));
+                .andExpect(content().json("{\"lines\":[\"fim\"]}", JsonCompareMode.STRICT));
     }
 
     @Test
