@@ -203,6 +203,26 @@ class LogProxyControllerTest {
     }
 
     @Test
+    void servidorDesativadoResponde404AoLeitorE409AoAdminSemConsultarAgente() throws Exception {
+        Server s = save("a", fake.baseUrl());
+        s.setActive(false);
+        servers.save(s);
+        String root = "/api/servers/" + s.getId();
+        for (String path : List.of("/files", BASE + "tail", BASE + "search?text=a", BASE + "download")) {
+            HttpResponse<String> r = get(root + path);
+            assertThat(r.statusCode()).as(path).isEqualTo(404);
+        }
+        assertSseError(get(root + BASE + "stream"), "NOT_FOUND");
+        HttpClient admin = login(new CookieManager(), "admin", "senha123");
+        HttpResponse<String> r = admin.send(HttpRequest.newBuilder(URI.create(url(root + BASE + "tail"))).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(r.statusCode()).isEqualTo(409);
+        assertThat(r.body()).isEqualTo("{\"error\":\"SERVER_DISABLED\"}");
+        assertThat(audits.count()).isZero();
+        assertThat(fake.requestCount()).isZero();
+    }
+
+    @Test
     void tailRepassaQueryEResposta() throws Exception {
         String body = "{\"lines\":[\"a\",\"b\"]}";
         fake.respond("/api/files/catalina.out/tail", 200, body);

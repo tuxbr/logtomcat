@@ -38,6 +38,7 @@ public class ServerAccessService {
         Map<Long, List<UserAccess.Rule>> rules = new HashMap<>();
         for (AccessGroup group : groups.findByMemberOrProfiles(username, profileIds)) {
             for (Server server : group.getServers()) {
+                if (!server.isActive()) continue;
                 Set<String> hidden = group.getHiddenFiles().stream()
                         .filter(f -> f.serverId().equals(server.getId())).map(GroupServerFile::file)
                         .collect(Collectors.toUnmodifiableSet());

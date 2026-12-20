@@ -29,6 +29,8 @@ const ADMIN_ACTION_LABEL: Record<string, string> = {
   GROUP_ACTION_REMOVED: 'Ação retirada',
   GROUP_SERVER_ADDED: 'Servidor incluído',
   GROUP_SERVER_REMOVED: 'Servidor retirado',
+  SERVER_ACTIVATED: 'Servidor ativado',
+  SERVER_DEACTIVATED: 'Servidor desativado',
   GROUP_USER_ADDED: 'Usuário incluído',
   GROUP_USER_REMOVED: 'Usuário retirado',
   PROFILE_CREATED: 'Perfil criado',

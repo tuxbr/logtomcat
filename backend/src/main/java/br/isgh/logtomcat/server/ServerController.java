@@ -1,6 +1,7 @@
 package br.isgh.logtomcat.server;
 
 import br.isgh.logtomcat.agent.AgentClient;
+import br.isgh.logtomcat.audit.AdminAuditService;
 import br.isgh.logtomcat.agent.AgentUnavailableException;
 import br.isgh.logtomcat.agent.TokenDecryptException;
 import br.isgh.logtomcat.group.GroupException;
@@ -31,9 +32,12 @@ import org.springframework.web.bind.annotation.*;
 public class ServerController {
     /** Grupo de um servidor; {@code partial} = o grupo oculta algum container dele. */
     public record GroupRef(Long id, String name, boolean partial) {}
-    /** {@code groups} so vai para o admin; para o leitor fica nulo e some do JSON. */
+    /**
+     * {@code groups} so vai para o admin; para o leitor fica nulo e some do JSON. {@code status} e ONLINE, OFFLINE
+     * ou DISABLED (desativado: o agente nao e consultado).
+     */
     public record ServerView(Long id, String name, String baseUrl, String tomcatVersion, ServerType type,
-                             String status,
+                             String status, boolean active,
                              List<String> actions,
                              @JsonInclude(JsonInclude.Include.NON_NULL) List<GroupRef> groups) {}
     public record CreateRequest(@NotBlank @Size(max = 100) String name, @NotBlank @Size(max = 500) String baseUrl,
@@ -44,6 +48,7 @@ public class ServerController {
                                 @Size(max = 20) String tomcatVersion, ServerType type,
                                 String token,
                                 @NotNull Set<@NotNull Long> groupIds) {}
+    public record ActiveRequest(@NotNull Boolean active) {}
     /** Dados do formulario para testar sem gravar; {@code id} so ao editar. */
     public record TestRequest(Long id, @NotBlank @Size(max = 500) String baseUrl, String token) {}
 
@@ -56,11 +61,13 @@ public class ServerController {
     private final ApplicationEventPublisher events;
     private final ServerAccessAdminService accessAdmin;
     private final TransactionTemplate tx;
+    private final AdminAuditService audit;
 
     public ServerController(ServerRepository servers, TokenCipher cipher, ServerStatusService statusService,
                             AgentClient agent, ServerAccessService access, tools.jackson.databind.ObjectMapper mapper,
                             ApplicationEventPublisher events, ServerAccessAdminService accessAdmin,
-                            TransactionTemplate tx) {
+                            TransactionTemplate tx, AdminAuditService audit) {
+        this.audit = audit;
         this.accessAdmin = accessAdmin;
         this.tx = tx;
         this.events = events;
@@ -76,10 +83,11 @@ public class ServerController {
     public List<ServerView> list(Principal user) {
         UserAccess userAccess = access.forUser(user.getName());
         List<Server> visible = servers.findAll().stream().filter(s -> userAccess.canSee(s.getId())).toList();
-        Map<Long, String> statuses = statusService.statuses(visible);
+        Map<Long, String> statuses = statusService.statuses(visible.stream().filter(Server::isActive).toList());
         Map<Long, List<GroupRef>> details = userAccess.admin()
                 ? accessAdmin.groupsOf(visible.stream().map(Server::getId).toList()) : Map.of();
-        return visible.stream().map(s -> view(s, statuses.get(s.getId()), userAccess.on(s.getId()),
+        return visible.stream().map(s -> view(s, s.isActive() ? statuses.get(s.getId()) : DISABLED,
+                userAccess.on(s.getId()),
                 details.get(s.getId()))).toList();
     }
 
@@ -155,8 +163,38 @@ public class ServerController {
             return ResponseEntity.notFound().build();
         }
         statusService.evict(id);
-        return ResponseEntity.ok(view(saved.server(), statusService.status(saved.server()), ServerAction.ALL,
-                saved.groups()));
+        return ResponseEntity.ok(view(saved.server(), statusOf(saved.server()), ServerAction.ALL, saved.groups()));
+    }
+
+    /**
+     * Desativar tira o servidor dos leitores e fecha as conexoes abertas com ele (depois do commit); reativar so
+     * devolve. Repetir o estado atual nao grava nem audita.
+     */
+    @PutMapping("/{id}/active")
+    public ResponseEntity<?> setActive(@PathVariable Long id, @Valid @RequestBody ActiveRequest body,
+                                       Principal principal) {
+        boolean active = body.active();
+        Server saved = tx.execute(st -> {
+            Server s = servers.findById(id).orElse(null);
+            if (s == null || s.isActive() == active) {
+                return s;
+            }
+            s.setActive(active);
+            s = servers.saveAndFlush(s);
+            audit.record(principal.getName(),
+                    active ? AdminAuditService.SERVER_ACTIVATED : AdminAuditService.SERVER_DEACTIVATED,
+                    AdminAuditService.SERVER, s.getName(), null);
+            if (!active) {
+                events.publishEvent(new ServerDisabledEvent(id));
+            }
+            return s;
+        });
+        if (saved == null) {
+            return ResponseEntity.notFound().build();
+        }
+        statusService.evict(id);
+        return ResponseEntity.ok(view(saved, statusOf(saved), ServerAction.ALL,
+                accessAdmin.groupsOf(List.of(id)).get(id)));
     }
 
     @DeleteMapping("/{id}")
@@ -231,6 +269,12 @@ public class ServerController {
 
     private record Saved(Server server, List<GroupRef> groups) {}
 
+    private static final String DISABLED = "DISABLED";
+
+    private String statusOf(Server s) {
+        return s.isActive() ? statusService.status(s) : DISABLED;
+    }
+
     @ExceptionHandler(GroupException.class)
     ResponseEntity<?> onRule(GroupException e) {
         return error(e.status(), e.code());
@@ -241,7 +285,7 @@ public class ServerController {
         List<String> actions = java.util.Arrays.stream(ServerAction.values())
                 .filter(allowed::contains).map(Enum::name).toList();
         return new ServerView(s.getId(), s.getName(), s.getBaseUrl(), s.getTomcatVersion(), s.getType(), status,
-                actions,
+                s.isActive(), actions,
                 groups);
     }
 

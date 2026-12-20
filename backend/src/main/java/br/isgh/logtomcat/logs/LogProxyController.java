@@ -121,9 +121,9 @@ public class LogProxyController {
                                         HttpServletRequest req, Principal user) {
         Server s = servers.findById(id).orElse(null);
         UserAccess granted = access.forUser(user.getName());
-        String denied = s == null ? "NOT_FOUND" : denial(granted, s.getId(), name, required);
+        String denied = denial(granted, s, name, required);
         if (denied != null) {
-            return error("NOT_FOUND".equals(denied) ? HttpStatus.NOT_FOUND : HttpStatus.FORBIDDEN, denied);
+            return error(statusOf(denied), denied);
         }
         audit.record(user.getName(), s, name, action);
         AgentClient.Buffered r;
@@ -168,9 +168,9 @@ public class LogProxyController {
         req.setAttribute(KIND_ATTR, kind);
         Server s = servers.findById(id).orElse(null);
         UserAccess granted = access.forUser(user.getName());
-        String denied = s == null ? "NOT_FOUND" : denial(granted, s.getId(), name, required);
+        String denied = denial(granted, s, name, required);
         if (denied != null) {
-            return failed(kind, req, "NOT_FOUND".equals(denied) ? HttpStatus.NOT_FOUND : HttpStatus.FORBIDDEN, denied);
+            return failed(kind, req, statusOf(denied), denied);
         }
         audit.record(user.getName(), s, name, action);
         HttpResponse<InputStream> r;
@@ -188,12 +188,13 @@ public class LogProxyController {
             // Revalida depois de registrar: uma revogacao confirmada entre a checagem e o registro nao viu este stream.
             // O listener roda apos o commit, entao ou ele ve o registro ou esta leitura ve a revogacao.
             UserAccess current = access.forUser(user.getName());
-            String revoked = denial(current, s.getId(), name, required);
+            // Relido do banco: pega tambem uma desativacao do servidor confirmada nesse meio tempo.
+            String revoked = denial(current, servers.findById(s.getId()).orElse(null), name, required);
             if (revoked != null) {
                 openStreams.unregister(in);
                 closeQuietly(in);
                 req.removeAttribute(UPSTREAM_ATTR);
-                return failed(kind, req, "NOT_FOUND".equals(revoked) ? HttpStatus.NOT_FOUND : HttpStatus.FORBIDDEN, revoked);
+                return failed(kind, req, statusOf(revoked), revoked);
             }
             return ResponseEntity.status(status).headers(successHeaders(kind, r))
                     .body(copy(in, upstream, kind == Kind.DOWNLOAD, req, res, openStreams));
@@ -223,13 +224,29 @@ public class LogProxyController {
 
     /**
      * Codigo de recusa ou nulo se liberado. Sem arquivo (listagem) vale o servidor; com arquivo, o container
-     * nao liberado some (NOT_FOUND) e a acao nao liberada nele e FORBIDDEN_ACTION.
+     * nao liberado some (NOT_FOUND) e a acao nao liberada nele e FORBIDDEN_ACTION. Servidor desativado some para o
+     * leitor (o acesso dele ja o ignora) e da SERVER_DISABLED ao admin.
      */
-    private static String denial(UserAccess granted, long serverId, String file, ServerAction required) {
+    private static String denial(UserAccess granted, Server s, String file, ServerAction required) {
+        if (s == null) {
+            return "NOT_FOUND";
+        }
+        if (!s.isActive()) {
+            return granted.admin() ? "SERVER_DISABLED" : "NOT_FOUND";
+        }
+        long serverId = s.getId();
         if (file == null ? !granted.canSee(serverId) : !granted.canSee(serverId, file)) {
             return "NOT_FOUND";
         }
         return granted.can(serverId, file, required) ? null : "FORBIDDEN_ACTION";
+    }
+
+    private static HttpStatus statusOf(String denied) {
+        return switch (denied) {
+            case "NOT_FOUND" -> HttpStatus.NOT_FOUND;
+            case "SERVER_DISABLED" -> HttpStatus.CONFLICT;
+            default -> HttpStatus.FORBIDDEN;
+        };
     }
 
     /** Remove da listagem do agente os arquivos que o usuario nao ve; nulo se o corpo nao for um array JSON. */

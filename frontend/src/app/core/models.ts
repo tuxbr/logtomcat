@@ -28,7 +28,10 @@ export interface ServerSummary {
   baseUrl: string;
   type: ServerType;
   tomcatVersion?: string;
-  status: 'ONLINE' | 'OFFLINE';
+  /** DISABLED = desativado: o agente não é consultado. */
+  status: 'ONLINE' | 'OFFLINE' | 'DISABLED';
+  /** O backend sempre envia; ausente vale ativo. Desativado só chega para administradores. */
+  active?: boolean;
   actions: ServerAction[];
   /** Só para administradores. */
   groups?: ServerGroupRef[];

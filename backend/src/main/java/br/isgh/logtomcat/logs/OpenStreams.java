@@ -5,6 +5,7 @@ import br.isgh.logtomcat.group.ServerAccessService;
 import br.isgh.logtomcat.group.ServerAction;
 import br.isgh.logtomcat.group.UserAccess;
 import br.isgh.logtomcat.server.ServerDeletedEvent;
+import br.isgh.logtomcat.server.ServerDisabledEvent;
 import br.isgh.logtomcat.user.UserAccessChangedEvent;
 import java.io.IOException;
 import java.io.InputStream;
@@ -28,7 +29,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * Tomcat nao espera o timeout (que, com um stream SSE aberto, estouraria o prazo do SIGTERM do Docker);</li>
  * <li>a que espera bytes do agente ha mais de logsmonitor.stream.idle-timeout (agente travado, host desligado, rede
  * cortada): o agente manda ping a cada 15 s, entao silencio longo e falha;</li>
- * <li>as de um servidor excluido ({@link #closeServer}) ou que um grupo deixou de permitir ao usuario;</li>
+ * <li>as de um servidor excluido ou desativado ({@link #closeServer}) ou que um grupo deixou de permitir ao usuario;</li>
  * <li>as de um usuario desativado, rebaixado ou com senha trocada ({@link #closeUser}).</li>
  * </ul>
  * Fechar o InputStream faz a leitura bloqueada falhar, a copia termina e a vaga do executor e liberada.
@@ -109,7 +110,7 @@ public class OpenStreams implements DisposableBean {
         });
     }
 
-    /** Fecha na hora as conexoes abertas com o servidor (excluido). */
+    /** Fecha na hora as conexoes abertas com o servidor (excluido ou desativado). */
     public void closeServer(long serverId) {
         open.values().removeIf(u -> {
             if (u.serverId != serverId) {
@@ -143,6 +144,12 @@ public class OpenStreams implements DisposableBean {
 
     @EventListener
     void onServerDeleted(ServerDeletedEvent event) {
+        closeServer(event.serverId());
+    }
+
+    /** Depois do commit quando publicado numa transacao, na hora quando nao ha transacao. */
+    @TransactionalEventListener(fallbackExecution = true)
+    void onServerDisabled(ServerDisabledEvent event) {
         closeServer(event.serverId());
     }
 

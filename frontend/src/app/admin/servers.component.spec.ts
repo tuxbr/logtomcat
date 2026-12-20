@@ -77,6 +77,49 @@ describe('ServersComponent', () => {
     expect(rows[1].textContent).toContain('Offline');
   });
 
+  it('servidor desativado aparece como Desativado com o botão Ativar', async () => {
+    const { fixture, c, el } = await setup();
+    c['servers'].set([{ ...LIST[0], status: 'DISABLED', active: false }]);
+    await fixture.whenStable();
+    const row = el.querySelector('tr.mat-mdc-row')!;
+    expect(row.classList).toContain('inativo');
+    expect(row.textContent).toContain('Desativado');
+    expect(row.textContent).toContain('Ativar');
+    expect(row.textContent).not.toContain('Desativar');
+  });
+
+  it('desativar pede confirmação e chama PUT active=false', async () => {
+    const { fixture, c, el } = await setup();
+    confirmAnswer = false;
+    c['toggleActive']({ ...LIST[0], active: true });
+    expect(confirmSpy).toHaveBeenCalledWith(
+      'Desativar o servidor srv-app01? Ele some para os usuários e as conexões abertas com ele são encerradas até que seja reativado.',
+    );
+    http.expectNone('/api/servers/1/active');
+
+    confirmAnswer = true;
+    c['toggleActive']({ ...LIST[0], active: true });
+    const req = http.expectOne('/api/servers/1/active');
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body).toEqual({ active: false });
+    const disabled = { ...LIST[0], status: 'DISABLED' as const, active: false };
+    req.flush(disabled);
+    http.expectOne('/api/servers').flush([disabled]);
+    await fixture.whenStable();
+    expect(el.querySelector('tr.mat-mdc-row')!.textContent).toContain('Desativado');
+  });
+
+  it('ativar não pede confirmação e chama PUT active=true', async () => {
+    const { fixture, c } = await setup();
+    c['toggleActive']({ ...LIST[0], status: 'DISABLED', active: false });
+    expect(confirmSpy).not.toHaveBeenCalled();
+    const req = http.expectOne('/api/servers/1/active');
+    expect(req.request.body).toEqual({ active: true });
+    req.flush({ ...LIST[0], active: true });
+    http.expectOne('/api/servers').flush(LIST);
+    await fixture.whenStable();
+  });
+
   it('salvar novo exige nome, URL e token', async () => {
     const { fixture, c } = await setup();
     c['startNew']();

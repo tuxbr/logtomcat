@@ -289,6 +289,19 @@ class LogProxyRevocationTest {
     }
 
     @Test
+    void desativarServidorFechaConexoesDeTodos() throws Exception {
+        CompletableFuture<Void> doJoao = drain(openStream(login("joao")));
+        CompletableFuture<Void> daMaria = drain(openStream(login("maria")));
+        Thread.sleep(200);
+        assertThat(doJoao).isNotDone();
+
+        admin(login("admin"), "PUT", "/api/servers/" + server.getId() + "/active", "{\"active\":false}");
+
+        doJoao.get(5, TimeUnit.SECONDS);
+        daMaria.get(5, TimeUnit.SECONDS);
+    }
+
+    @Test
     void removerDoGrupoViaApiFechaStreamAberto() throws Exception {
         groups.deleteAll();
         AccessGroup g = Grants.grant(groups, "g", ServerAction.GRANTABLE, List.of(server), List.of(joao, maria));

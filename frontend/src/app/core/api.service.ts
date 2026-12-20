@@ -33,6 +33,9 @@ export class ApiService {
   updateServer(id: number, body: ServerInput): Observable<ServerSummary> {
     return this.http.put<ServerSummary>(`/api/servers/${id}`, body);
   }
+  setServerActive(id: number, active: boolean): Observable<ServerSummary> {
+    return this.http.put<ServerSummary>(`/api/servers/${id}/active`, { active });
+  }
   deleteServer(id: number): Observable<void> {
     return this.http.delete<void>(`/api/servers/${id}`);
   }

@@ -476,4 +476,75 @@ class ServerControllerTest {
         mvc.perform(get("/api/servers").session(admin)).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].groups[0].name").value("g"));
     }
+    private org.springframework.test.web.servlet.ResultActions setActive(Server s, boolean active,
+                                                                        MockHttpSession who) throws Exception {
+        return mvc.perform(csrf(put("/api/servers/" + s.getId() + "/active")).session(who)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"active\":" + active + "}"));
+    }
+
+    @Test
+    void desativarEscondeDoLeitorEAdminVeDesativadoSemConsultarAgente() throws Exception {
+        fake.respond("/api/info", 200, INFO);
+        Server s = save("a", fake.baseUrl());
+        Grants.grant(groups, "g", Set.of(ServerAction.SEARCH), List.of(s), List.of(leitorUser));
+        setActive(s, false, admin).andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false))
+                .andExpect(jsonPath("$.status").value("DISABLED"));
+        mvc.perform(get("/api/servers").session(leitor)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        int before = fake.requestCount();
+        mvc.perform(get("/api/servers").session(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].active").value(false))
+                .andExpect(jsonPath("$[0].status").value("DISABLED"))
+                .andExpect(jsonPath("$[0].groups[0].name").value("g"));
+        assertThat(fake.requestCount()).isEqualTo(before);
+        assertThat(auditLines("SERVER_DEACTIVATED")).containsExactly("SERVER:a:null");
+    }
+
+    @Test
+    void ativarDevolveAoLeitorEAudita() throws Exception {
+        Server s = save("a", CLOSED);
+        s.setActive(false);
+        s = servers.save(s);
+        Grants.grant(groups, "g", Set.of(ServerAction.SEARCH), List.of(s), List.of(leitorUser));
+        setActive(s, true, admin).andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(true))
+                .andExpect(jsonPath("$.status").value("OFFLINE"));
+        mvc.perform(get("/api/servers").session(leitor)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].name").value("a"))
+                .andExpect(jsonPath("$[0].active").value(true));
+        assertThat(auditLines("SERVER_ACTIVATED")).containsExactly("SERVER:a:null");
+    }
+
+    @Test
+    void repetirOMesmoEstadoNaoAudita() throws Exception {
+        Server s = save("a", CLOSED);
+        setActive(s, true, admin).andExpect(status().isOk()).andExpect(jsonPath("$.active").value(true));
+        assertThat(auditLines("SERVER_ACTIVATED")).isEmpty();
+    }
+
+    @Test
+    void ativoSoPeloAdminEIdInexistente404() throws Exception {
+        Server s = save("a", CLOSED);
+        Grants.grant(groups, "g", Set.of(ServerAction.SEARCH), List.of(s), List.of(leitorUser));
+        setActive(s, false, leitor).andExpect(status().isForbidden());
+        assertThat(servers.findById(s.getId()).orElseThrow().isActive()).isTrue();
+        mvc.perform(csrf(put("/api/servers/999999/active")).session(admin)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))
+                .andExpect(status().isNotFound());
+        mvc.perform(csrf(put("/api/servers/" + s.getId() + "/active")).session(admin)
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void editarServidorDesativadoMantemDesativado() throws Exception {
+        Server s = save("a", CLOSED);
+        s.setActive(false);
+        s = servers.save(s);
+        mvc.perform(csrf(put("/api/servers/" + s.getId())).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content(body("b", "[]"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false))
+                .andExpect(jsonPath("$.status").value("DISABLED"));
+    }
 }

@@ -26,6 +26,8 @@ public class AdminAuditService {
     public static final String PROFILE = "PROFILE";
     public static final String USER = "USER";
     public static final String SERVER = "SERVER";
+    public static final String SERVER_ACTIVATED = "SERVER_ACTIVATED";
+    public static final String SERVER_DEACTIVATED = "SERVER_DEACTIVATED";
     public static final String PROFILE_CREATED = "PROFILE_CREATED";
     public static final String PROFILE_DELETED = "PROFILE_DELETED";
     public static final String PROFILE_RENAMED = "PROFILE_RENAMED";

@@ -21,6 +21,10 @@ public class Server {
     @Column(nullable = false, length = 20)
     private ServerType type = ServerType.TOMCAT;
 
+    /** Servidor desativado guarda cadastro e grupos, mas some para os leitores e o agente nao e consultado. */
+    @Column(nullable = false)
+    private boolean active = true;
+
     protected Server() {}
 
     public Server(String name, String baseUrl, String tomcatVersion, String tokenEnc) {
@@ -39,6 +43,8 @@ public class Server {
     public void setTomcatVersion(String tomcatVersion) { this.tomcatVersion = tomcatVersion; }
     public ServerType getType() { return type; }
     public void setType(ServerType type) { this.type = type; }
+    public boolean isActive() { return active; }
+    public void setActive(boolean active) { this.active = active; }
     public String getTokenEnc() { return tokenEnc; }
     public void setTokenEnc(String tokenEnc) { this.tokenEnc = tokenEnc; }
 }

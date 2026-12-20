@@ -24,6 +24,7 @@ export const MAX_LIVE_LINES = 20000;
 export const MSG_UNAVAILABLE = 'Servidor indisponível: o agente pode estar fora do ar.';
 
 const MSG_FORBIDDEN_ACTION = 'Você não tem mais permissão para esta ação.';
+const MSG_SERVER_DISABLED = 'Este servidor foi desativado.';
 
 /** Erros 503 do agente (Docker) repassados pelo backend com o código; valem para tail, busca e stream. */
 const AGENT_ERRORS: Record<string, string> = {
@@ -38,6 +39,7 @@ const LIVE_ERRORS: Record<string, string> = {
   BUSY: 'Painel sobrecarregado no momento. Tente novamente em instantes.',
   NOT_FOUND: 'Arquivo não encontrado. Ele pode ter sido rotacionado.',
   FORBIDDEN_ACTION: MSG_FORBIDDEN_ACTION,
+  SERVER_DISABLED: MSG_SERVER_DISABLED,
   ...AGENT_ERRORS,
 };
 const MSG_CONNECTION_LOST = `Conexão perdida. ${MSG_UNAVAILABLE}`;
@@ -145,7 +147,8 @@ export class ViewerComponent {
   protected loadServers(): void {
     this.api.listServers().subscribe({
       next: (list) => {
-        this.servers.set(list);
+        // servidor desativado só chega para o admin, que o gerencia na administração; aqui ele não aparece
+        this.servers.set(list.filter((s) => s.active !== false));
         this.serversLoaded.set(true);
         // as ações podem ter mudado: se o modo atual deixou de valer, volta para "Últimas linhas"
         if (this.server() && !this.modeAllowed(this.mode())) this.setMode('tail');
@@ -361,8 +364,8 @@ export class ViewerComponent {
         }
         this.connectionMessage.set((ev.reason && LIVE_ERRORS[ev.reason]) || MSG_CONNECTION_LOST);
         this.connectionLost.set(true);
-        // o servidor pode ter saído do acesso do usuário: atualiza a lista
-        if (ev.reason === 'NOT_FOUND') this.loadServers();
+        // o servidor pode ter saído do acesso do usuário ou sido desativado: atualiza a lista
+        if (ev.reason === 'NOT_FOUND' || ev.reason === 'SERVER_DISABLED') this.loadServers();
         break;
     }
   }
@@ -437,6 +440,11 @@ export class ViewerComponent {
       case 404:
         this.error.set('Arquivo não encontrado. Ele pode ter sido rotacionado.');
         // se foi o servidor que saiu do acesso do usuário, ele deve sumir da lista
+        this.loadServers();
+        break;
+      case 409:
+        // só o admin recebe 409 (servidor desativado); para os demais o servidor some com 404
+        this.error.set(MSG_SERVER_DISABLED);
         this.loadServers();
         break;
       case 503: {

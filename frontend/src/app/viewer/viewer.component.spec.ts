@@ -51,6 +51,17 @@ describe('ViewerComponent', () => {
 
   afterEach(() => http.verify());
 
+  it('não mostra servidor desativado (só o admin o recebe)', async () => {
+    const { fixture, c } = await setup();
+    c['loadServers']();
+    http.expectOne('/api/servers').flush([
+      { ...SERVERS[0], active: true },
+      { ...SERVERS[1], status: 'DISABLED', active: false },
+    ]);
+    await fixture.whenStable();
+    expect(c['servers']().map((s: ServerSummary) => s.id)).toEqual([SERVERS[0].id]);
+  });
+
   it('ao escolher servidor carrega arquivos e seleciona catalina.out', async () => {
     const { fixture, c } = await setup();
     c['selectServer'](1);

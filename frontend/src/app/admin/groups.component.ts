@@ -113,7 +113,7 @@ export function maskMatches(mask: string, name: string): boolean {
               <mat-label>Servidores</mat-label>
               <mat-select multiple [value]="serverIds()" (selectionChange)="setServers($event.value)">
                 @for (s of allServers(); track s.id) {
-                  <mat-option [value]="s.id">{{ s.name }}</mat-option>
+                  <mat-option [value]="s.id">{{ s.name }}{{ s.active === false ? ' (desativado)' : '' }}</mat-option>
                 }
               </mat-select>
             </mat-form-field>

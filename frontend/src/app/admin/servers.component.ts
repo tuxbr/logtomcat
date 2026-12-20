@@ -95,7 +95,7 @@ import { adminErrorMessage } from './admin-errors';
         <th mat-header-cell *matHeaderCellDef>Status</th>
         <td mat-cell *matCellDef="let s">
           <span class="dot" [class.online]="s.status === 'ONLINE'"></span>
-          {{ s.status === 'ONLINE' ? 'Online' : 'Offline' }}
+          {{ statusLabel(s) }}
         </td>
       </ng-container>
       <ng-container matColumnDef="name">
@@ -129,13 +129,14 @@ import { adminErrorMessage } from './admin-errors';
       <ng-container matColumnDef="actions">
         <th mat-header-cell *matHeaderCellDef></th>
         <td mat-cell *matCellDef="let s" class="actions">
+          <button mat-button type="button" (click)="toggleActive(s)">{{ s.active === false ? 'Ativar' : 'Desativar' }}</button>
           <button mat-button type="button" (click)="test(s)">Testar conexão</button>
           <button mat-button type="button" (click)="startEdit(s)">Editar</button>
           <button mat-button type="button" (click)="remove(s)">Excluir</button>
         </td>
       </ng-container>
       <tr mat-header-row *matHeaderRowDef="columns"></tr>
-      <tr mat-row *matRowDef="let row; columns: columns"></tr>
+      <tr mat-row *matRowDef="let row; columns: columns" [class.inativo]="row.active === false"></tr>
     </table>
     </div>
   `,
@@ -152,6 +153,7 @@ import { adminErrorMessage } from './admin-errors';
     .parcial { font-size: 12px; color: var(--mat-sys-on-surface-variant); }
     .actions { white-space: nowrap; text-align: right; }
     .form-test { margin-left: 8px; }
+    tr.inativo td:not(.actions) { color: var(--mat-sys-on-surface-variant); }
   `,
 })
 export class ServersComponent {
@@ -212,6 +214,27 @@ export class ServersComponent {
   protected startEdit(s: ServerSummary): void {
     this.fill(s.id, s.name, s.baseUrl, s.type, s.tomcatVersion ?? '');
     this.groupIds.set((s.groups ?? []).map((g) => g.id));
+  }
+
+  protected statusLabel(s: ServerSummary): string {
+    return s.status === 'DISABLED' ? 'Desativado' : s.status === 'ONLINE' ? 'Online' : 'Offline';
+  }
+
+  /** Desativar tira o servidor dos leitores e encerra as conexões abertas, então pede confirmação; ativar não. */
+  protected toggleActive(s: ServerSummary): void {
+    const active = s.active === false;
+    if (
+      !active &&
+      !this.confirm(
+        `Desativar o servidor ${s.name}? Ele some para os usuários e as conexões abertas com ele são encerradas até que seja reativado.`,
+      )
+    )
+      return;
+    this.message.set(null);
+    this.api.setServerActive(s.id, active).subscribe({
+      next: () => this.load(),
+      error: (err: unknown) => this.message.set(adminErrorMessage(err)),
+    });
   }
 
   protected partialGroups(s: ServerSummary): ServerGroupRef[] {
