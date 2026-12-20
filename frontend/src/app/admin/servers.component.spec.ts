@@ -51,11 +51,11 @@ describe('ServersComponent', () => {
     ]);
     await fixture.whenStable();
     const text = el.querySelector('tr.mat-mdc-row')!.textContent ?? '';
-    expect(text).toContain('Infra (alguns containers)');
-    expect(text).not.toContain('Livre (alguns containers)');
+    expect(text).toContain('Infra (oculta containers)');
+    expect(text).not.toContain('Livre (oculta containers)');
   });
 
-  it('mostra erro ao mudar tipo de servidor com containers escolhidos', async () => {
+  it('mostra erro ao mudar tipo de servidor com containers ocultos', async () => {
     const { fixture, c, el } = await setup();
     c['startEdit'](LIST[1]);
     c['setType']('TOMCAT');
@@ -65,7 +65,7 @@ describe('ServersComponent', () => {
       { status: 409, statusText: 'Conflict' },
     );
     await fixture.whenStable();
-    expect(el.textContent).toContain('Este servidor tem containers escolhidos em grupos. Remova essas escolhas antes de mudar o tipo.');
+    expect(el.textContent).toContain('Este servidor tem containers ocultos em grupos. Mostre todos os containers nesses grupos antes de mudar o tipo.');
   });
 
   it('lista servidores com status', async () => {

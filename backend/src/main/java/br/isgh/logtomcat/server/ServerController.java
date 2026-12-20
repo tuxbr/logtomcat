@@ -29,7 +29,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/servers")
 public class ServerController {
-    /** Grupo de um servidor; {@code partial} = o grupo so libera alguns containers dele. */
+    /** Grupo de um servidor; {@code partial} = o grupo oculta algum container dele. */
     public record GroupRef(Long id, String name, boolean partial) {}
     /** {@code groups} so vai para o admin; para o leitor fica nulo e some do JSON. */
     public record ServerView(Long id, String name, String baseUrl, String tomcatVersion, ServerType type,

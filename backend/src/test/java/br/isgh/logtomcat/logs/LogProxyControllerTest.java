@@ -269,11 +269,11 @@ class LogProxyControllerTest {
         assertThat(dl.body()).isEqualTo("{\"error\":\"AGENT_UNAVAILABLE\"}");
     }
 
-    /** Servidor docker com um grupo do joao restrito aos containers dados. */
-    private Server restrito(Set<ServerAction> actions, String... containers) {
+    /** Servidor docker com um grupo do joao que oculta os containers dados. */
+    private Server oculto(Set<ServerAction> actions, String... hidden) {
         Server s = saveSemGrupo("d", fake.baseUrl());
         AccessGroup g = Grants.grant(groups, "restrito", actions, List.of(s), List.of(joao));
-        groups.save(Grants.restrict(g, s, containers));
+        groups.save(Grants.hide(g, s, hidden));
         return s;
     }
 
@@ -281,7 +281,7 @@ class LogProxyControllerTest {
     void listaFiltradaPreservaOsCamposDosItens() throws Exception {
         fake.respond("/api/files", 200, "[{\"name\":\"chatbot-api\",\"size\":1,\"extra\":{\"k\":[1,2]}},"
                 + "{\"name\":\"portal\",\"size\":2}]");
-        Server s = restrito(ServerAction.GRANTABLE, "chatbot-api");
+        Server s = oculto(ServerAction.GRANTABLE, "portal");
         HttpResponse<String> r = get("/api/servers/" + s.getId() + "/files");
         assertThat(r.statusCode()).isEqualTo(200);
         assertThat(r.headers().firstValue("Content-Type").orElse("")).startsWith("application/json");
@@ -304,7 +304,7 @@ class LogProxyControllerTest {
 
     @Test
     void listaQueNaoEhArrayVira502() throws Exception {
-        Server s = restrito(ServerAction.GRANTABLE, "chatbot-api");
+        Server s = oculto(ServerAction.GRANTABLE, "portal");
         for (String body : List.of("{\"name\":\"portal\"}", "nao eh json")) {
             fake.respond("/api/files", 200, body);
             HttpResponse<String> r = get("/api/servers/" + s.getId() + "/files");
@@ -316,7 +316,7 @@ class LogProxyControllerTest {
     @Test
     void tailDeContainerNaoLiberadoResponde404SemChamarAgenteNemAuditar() throws Exception {
         fake.respond("/api/files/portal/tail", 200, "{\"lines\":[]}");
-        Server s = restrito(ServerAction.GRANTABLE, "chatbot-api");
+        Server s = oculto(ServerAction.GRANTABLE, "portal");
         String root = "/api/servers/" + s.getId() + "/files/portal/";
         for (String path : List.of("tail", "search?text=a", "download")) {
             HttpResponse<String> r = get(root + path);
@@ -330,7 +330,7 @@ class LogProxyControllerTest {
     @Test
     void acaoNaoLiberadaNoContainerResponde403() throws Exception {
         fake.respond("/api/files/chatbot-api/tail", 200, "{\"lines\":[]}");
-        Server s = restrito(Set.of(ServerAction.SEARCH), "chatbot-api");
+        Server s = oculto(Set.of(ServerAction.SEARCH), "portal");
         String root = "/api/servers/" + s.getId() + "/files/chatbot-api/";
         assertThat(get(root + "tail").statusCode()).isEqualTo(200);
         HttpResponse<String> r = get(root + "download");
@@ -341,19 +341,19 @@ class LogProxyControllerTest {
 
     @Test
     void streamDeContainerNaoLiberadoDaEventoNotFound() throws Exception {
-        Server s = restrito(ServerAction.GRANTABLE, "chatbot-api");
+        Server s = oculto(ServerAction.GRANTABLE, "portal");
         assertSseError(get("/api/servers/" + s.getId() + "/files/portal/stream"), "NOT_FOUND");
         assertThat(fake.requestCount()).isZero();
         assertThat(audits.count()).isZero();
     }
 
     @Test
-    void doisGruposRestritosEmArquivosDiferentesNaoSeMisturam() throws Exception {
+    void doisGruposQueOcultamArquivosDiferentesNaoSeMisturam() throws Exception {
         fake.respond("/api/files/a/download", 200, "dados", "application/octet-stream", 0);
         fake.respond("/api/files/b/download", 200, "dados", "application/octet-stream", 0);
         Server s = saveSemGrupo("d", fake.baseUrl());
-        groups.save(Grants.restrict(Grants.grant(groups, "g1", Set.of(ServerAction.SEARCH), List.of(s), List.of(joao)), s, "a"));
-        groups.save(Grants.restrict(Grants.grant(groups, "g2", Set.of(ServerAction.DOWNLOAD), List.of(s), List.of(joao)), s, "b"));
+        groups.save(Grants.hide(Grants.grant(groups, "g1", Set.of(ServerAction.SEARCH), List.of(s), List.of(joao)), s, "b"));
+        groups.save(Grants.hide(Grants.grant(groups, "g2", Set.of(ServerAction.DOWNLOAD), List.of(s), List.of(joao)), s, "a"));
         String root = "/api/servers/" + s.getId() + "/files/";
         HttpResponse<String> negado = get(root + "a/download");
         assertThat(negado.statusCode()).isEqualTo(403);

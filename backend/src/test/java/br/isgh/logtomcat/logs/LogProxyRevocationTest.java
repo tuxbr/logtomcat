@@ -236,7 +236,7 @@ class LogProxyRevocationTest {
         docker.setType(br.isgh.logtomcat.server.ServerType.DOCKER);
         docker = servers.save(docker);
         AccessGroup g = Grants.grant(groups, "g", ServerAction.GRANTABLE, List.of(docker), List.of(joao));
-        groups.save(Grants.restrict(g, docker, "chatbot-api", "portal"));
+        groups.save(Grants.hide(g, docker, "outro"));
         Session sessao = login("joao");
         CompletableFuture<Void> chatbot = drain(openStream(sessao, docker, "chatbot-api"));
         InputStream portalIn = openStream(sessao, docker, "portal");
@@ -245,7 +245,7 @@ class LogProxyRevocationTest {
         assertThat(chatbot).isNotDone();
 
         admin(login("admin"), "PUT", "/api/groups/" + g.getId(), "{\"name\":\"g\",\"actions\":[\"SEARCH\",\"STREAM\",\"DOWNLOAD\"],"
-                + "\"serverIds\":[" + docker.getId() + "],\"serverFiles\":{\"" + docker.getId() + "\":[\"portal\"]},"
+                + "\"serverIds\":[" + docker.getId() + "],\"hiddenFiles\":{\"" + docker.getId() + "\":[\"chatbot-api\"]},"
                 + "\"userIds\":[" + joao.getId() + "],\"profileIds\":[]}");
 
         chatbot.get(5, TimeUnit.SECONDS); // TimeoutException se o stream do container revogado seguir aberto

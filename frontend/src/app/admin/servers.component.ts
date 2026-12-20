@@ -114,7 +114,7 @@ import { adminErrorMessage } from './admin-errors';
         <th mat-header-cell *matHeaderCellDef>Grupos</th>
         <td mat-cell *matCellDef="let s">{{ s.groups?.length ?? 0 }}
           @for (g of partialGroups(s); track g.id) {
-            <div class="parcial">{{ g.name }} (alguns containers)</div>
+            <div class="parcial">{{ g.name }} (oculta containers)</div>
           }
         </td>
       </ng-container>

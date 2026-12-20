@@ -2,7 +2,7 @@ package br.isgh.logtomcat.group;
 
 import static br.isgh.logtomcat.support.Grants.grant;
 import static br.isgh.logtomcat.support.Grants.profileGroup;
-import static br.isgh.logtomcat.support.Grants.restrict;
+import static br.isgh.logtomcat.support.Grants.hide;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import br.isgh.logtomcat.server.Server;
@@ -109,9 +109,9 @@ class ServerAccessServiceTest {
     }
 
     @Test
-    void comRestricao() {
+    void containerOcultoNaoAparece() {
         AccessGroup g = grant(groups, "g1", Set.of(ServerAction.SEARCH), List.of(s1), List.of(leitor));
-        groups.save(restrict(g, s1, "chatbot-api"));
+        groups.save(hide(g, s1, "portal"));
         UserAccess access = service.forUser("leitor");
         assertThat(access.canSee(s1.getId())).isTrue();
         assertThat(access.canSee(s1.getId(), "chatbot-api")).isTrue();
@@ -122,7 +122,7 @@ class ServerAccessServiceTest {
     void uniaoEntreGrupos() {
         grant(groups, "g1", Set.of(), List.of(s1), List.of(leitor));
         AccessGroup g2 = grant(groups, "g2", Set.of(ServerAction.SEARCH), List.of(s1), List.of(leitor));
-        groups.save(restrict(g2, s1, "chatbot-api"));
+        groups.save(hide(g2, s1, "portal"));
         UserAccess access = service.forUser("leitor");
         assertThat(access.can(s1.getId(), "chatbot-api", ServerAction.SEARCH)).isTrue();
         assertThat(access.can(s1.getId(), "portal", ServerAction.SEARCH)).isFalse();
@@ -131,9 +131,9 @@ class ServerAccessServiceTest {
     }
 
     @Test
-    void doisGruposRestritosEmArquivosDiferentesNaoSeMisturam() {
-        groups.save(restrict(grant(groups, "g1", Set.of(ServerAction.SEARCH), List.of(s1), List.of(leitor)), s1, "a"));
-        groups.save(restrict(grant(groups, "g2", Set.of(ServerAction.DOWNLOAD), List.of(s1), List.of(leitor)), s1, "b"));
+    void doisGruposQueOcultamArquivosDiferentesNaoSeMisturam() {
+        groups.save(hide(grant(groups, "g1", Set.of(ServerAction.SEARCH), List.of(s1), List.of(leitor)), s1, "b"));
+        groups.save(hide(grant(groups, "g2", Set.of(ServerAction.DOWNLOAD), List.of(s1), List.of(leitor)), s1, "a"));
         UserAccess access = service.forUser("leitor");
         assertThat(access.can(s1.getId(), "a", ServerAction.SEARCH)).isTrue();
         assertThat(access.can(s1.getId(), "a", ServerAction.DOWNLOAD)).isFalse();
@@ -142,8 +142,8 @@ class ServerAccessServiceTest {
     }
 
     @Test
-    void grupoSoComRestricaoSemAcoesVeSoOseuArquivo() {
-        groups.save(restrict(grant(groups, "g1", Set.of(), List.of(s1), List.of(leitor)), s1, "a"));
+    void grupoSemAcoesNaoVeOArquivoOculto() {
+        groups.save(hide(grant(groups, "g1", Set.of(), List.of(s1), List.of(leitor)), s1, "b"));
         UserAccess access = service.forUser("leitor");
         assertThat(access.on(s1.getId(), "a")).isEqualTo(EnumSet.of(ServerAction.VIEW));
         assertThat(access.on(s1.getId(), "b")).isEmpty();
@@ -153,12 +153,21 @@ class ServerAccessServiceTest {
     @Test
     void grupoInativoNaoContaComRestricao() {
         AccessGroup g = grant(groups, "g1", Set.of(ServerAction.SEARCH), List.of(s1), List.of(leitor));
-        restrict(g, s1, "chatbot-api");
+        hide(g, s1, "chatbot-api");
         g.setActive(false);
         groups.save(g);
         UserAccess access = service.forUser("leitor");
         assertThat(access.canSee(s1.getId())).isFalse();
         assertThat(access.canSee(s1.getId(), "chatbot-api")).isFalse();
+    }
+
+    @Test
+    void outroGrupoDevolveOContainerOculto() {
+        groups.save(hide(grant(groups, "g1", Set.of(ServerAction.SEARCH), List.of(s1), List.of(leitor)), s1, "portal"));
+        grant(groups, "g2", Set.of(), List.of(s1), List.of(leitor));
+        UserAccess access = service.forUser("leitor");
+        assertThat(access.on(s1.getId(), "portal")).isEqualTo(EnumSet.of(ServerAction.VIEW));
+        assertThat(access.on(s1.getId(), "web")).isEqualTo(EnumSet.of(ServerAction.VIEW, ServerAction.SEARCH));
     }
 
     @Test

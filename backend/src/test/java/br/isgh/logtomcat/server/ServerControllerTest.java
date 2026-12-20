@@ -398,7 +398,7 @@ class ServerControllerTest {
     void adminVeSeGrupoRestringeContainers() throws Exception {
         Server s = save("a", CLOSED);
         var restrito = Grants.grant(groups, "restrito", Set.of(ServerAction.SEARCH), List.of(s), List.of());
-        groups.save(Grants.restrict(restrito, s, "web"));
+        groups.save(Grants.hide(restrito, s, "web"));
         Grants.grant(groups, "livre", Set.of(ServerAction.SEARCH), List.of(s), List.of());
         mvc.perform(get("/api/servers").session(admin)).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].groups[?(@.name=='restrito')].partial").value(true))
@@ -411,14 +411,14 @@ class ServerControllerTest {
         s.setType(ServerType.DOCKER);
         s = servers.save(s);
         var g = Grants.grant(groups, "restrito", Set.of(ServerAction.SEARCH), List.of(s), List.of());
-        groups.save(Grants.restrict(g, s, "web"));
+        groups.save(Grants.hide(g, s, "web"));
         mvc.perform(csrf(put("/api/servers/" + s.getId())).session(admin).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"a\",\"baseUrl\":\"http://h:1\",\"type\":\"TOMCAT\",\"token\":\"\",\"groupIds\":["
                         + g.getId() + "]}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("SERVER_HAS_CONTAINER_RESTRICTIONS"));
         assertThat(servers.findById(s.getId()).orElseThrow().getType()).isEqualTo(ServerType.DOCKER);
-        assertThat(groups.existsServerFiles(s.getId())).isTrue();
+        assertThat(groups.existsHiddenFiles(s.getId())).isTrue();
     }
 
     @Test

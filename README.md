@@ -102,7 +102,7 @@ Para cadastrar um host Docker:
 2. Em "Servidores", como admin, escolha o **Tipo** "Docker" e informe a URL base do agente (ex.: `http://logagent-docker:8080`) e o token.
 3. Use "Testar conexão" para validar. Os containers do host aparecem como arquivos na tela de logs.
 
-Nos grupos, é possível liberar só alguns containers de um host (veja abaixo).
+Nos grupos, é possível ocultar alguns containers de um host (veja abaixo).
 
 ## Grupos e permissões
 
@@ -120,14 +120,11 @@ O acesso de um usuário a um servidor é a **soma** de duas fontes:
 
 Um usuário que não chega a um servidor por nenhum grupo não o vê.
 
-**Containers por grupo.** Para cada servidor Docker ligado a um grupo, o admin escolhe:
+**Containers por grupo.** Por padrão, um grupo vê todos os containers dos servidores Docker dele, como acontece com os Tomcats. Para cada servidor Docker, o admin pode marcar os containers que o grupo **não** deve ver. A lista vem ao vivo do agente; se ele estiver fora do ar, aparecem os já ocultos e dá para digitar um nome. Containers novos no host ficam visíveis até alguém ocultá-los.
 
-- **Todos os containers** (padrão): o grupo libera todos os containers do servidor, como acontece com os Tomcats.
-- **Escolher**: o grupo libera só os containers marcados. A lista vem ao vivo do agente; se ele estiver fora do ar, aparecem os já gravados e dá para digitar um nome.
+O acesso a um container é a **soma** dos grupos: basta um grupo do usuário que não oculte o container para ele aparecer, com as ações desse grupo. Os containers ocultos para o usuário nem aparecem na lista do visualizador. Ocultar um container encerra na hora os streams ao vivo e downloads abertos desse usuário nele. Administradores veem tudo.
 
-O acesso a um container também é a **soma** dos grupos: um grupo que libera "Todos" vale para todos os containers, e grupos que escolhem somam os seus. Um usuário restrito só vê, no visualizador, os containers liberados para ele; os demais nem aparecem na lista. Tirar um container do grupo encerra na hora os streams ao vivo e downloads abertos desse usuário nele.
-
-Um servidor Docker que tenha containers escolhidos em algum grupo não pode ter o tipo trocado até que essas escolhas sejam removidas.
+Um servidor Docker que tenha containers ocultos em algum grupo não pode ter o tipo trocado até que esses grupos voltem a mostrar todos os containers.
 
 Remover um usuário ou perfil de um grupo, tirar um servidor ou uma ação de um grupo, trocar os perfis de um usuário, desativar um usuário ou excluir um perfil ou servidor encerra na hora os streams ao vivo e os downloads abertos que dependiam dessa permissão.
 

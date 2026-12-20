@@ -4,6 +4,7 @@ import br.isgh.logtomcat.profile.Profile;
 import br.isgh.logtomcat.server.Server;
 import br.isgh.logtomcat.user.AppUser;
 import br.isgh.logtomcat.user.UserRepository;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
@@ -34,29 +35,20 @@ public class ServerAccessService {
                 ? List.of(-1L)
                 : user.getProfiles().stream().map(Profile::getId).toList();
 
-        Map<Long, UserAccess.ServerGrant> grants = new HashMap<>();
+        Map<Long, List<UserAccess.Rule>> rules = new HashMap<>();
         for (AccessGroup group : groups.findByMemberOrProfiles(username, profileIds)) {
             for (Server server : group.getServers()) {
-                Set<String> files = group.getServerFiles().stream()
+                Set<String> hidden = group.getHiddenFiles().stream()
                         .filter(f -> f.serverId().equals(server.getId())).map(GroupServerFile::file)
-                        .collect(Collectors.toSet());
-                grants.compute(server.getId(), (id, current) -> {
-                    Map<String, Set<ServerAction>> perFile = current == null ? new HashMap<>() : current.perFile();
-                    Set<ServerAction> allFiles = current == null ? null : current.allFiles();
-                    if (files.isEmpty()) {
-                        // sem restricao: as acoes do grupo valem para todos os arquivos
-                        allFiles = allFiles == null ? EnumSet.noneOf(ServerAction.class) : allFiles;
-                        allFiles.addAll(group.getActions());
-                    } else {
-                        for (String file : files) {
-                            perFile.computeIfAbsent(file, f -> EnumSet.noneOf(ServerAction.class))
-                                    .addAll(group.getActions());
-                        }
-                    }
-                    return new UserAccess.ServerGrant(allFiles, perFile);
-                });
+                        .collect(Collectors.toUnmodifiableSet());
+                Set<ServerAction> actions = EnumSet.noneOf(ServerAction.class);
+                actions.addAll(group.getActions());
+                rules.computeIfAbsent(server.getId(), id -> new ArrayList<>())
+                        .add(new UserAccess.Rule(actions, hidden));
             }
         }
+        Map<Long, UserAccess.ServerGrant> grants = new HashMap<>();
+        rules.forEach((id, r) -> grants.put(id, new UserAccess.ServerGrant(List.copyOf(r))));
         return new UserAccess(false, grants);
     }
 }

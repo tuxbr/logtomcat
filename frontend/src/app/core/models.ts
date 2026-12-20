@@ -34,7 +34,7 @@ export interface ServerSummary {
   groups?: ServerGroupRef[];
 }
 
-/** Grupo de um servidor; `partial` = o grupo só libera alguns containers dele. */
+/** Grupo de um servidor; `partial` = o grupo oculta algum container dele. */
 export interface ServerGroupRef extends Ref {
   partial?: boolean;
 }
@@ -152,8 +152,8 @@ export interface AccessGroup {
   users: Ref[];
   profiles: Ref[];
   active: boolean;
-  /** Só servidores restritos a alguns containers; ausente = todos. */
-  serverFiles?: Record<number, string[]>;
+  /** Containers ocultos, só dos servidores que ocultam algum; ausente = vê todos. */
+  hiddenFiles?: Record<number, string[]>;
 }
 
 export interface GroupInput {
@@ -163,8 +163,8 @@ export interface GroupInput {
   serverIds: number[];
   userIds: number[];
   profileIds: number[];
-  /** Sempre enviado: o que faltar aqui vira "todos os containers". */
-  serverFiles: Record<number, string[]>;
+  /** Sempre enviado: o que faltar aqui vira "nenhum container oculto". */
+  hiddenFiles: Record<number, string[]>;
 }
 
 export interface Profile {

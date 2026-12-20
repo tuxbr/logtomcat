@@ -33,10 +33,10 @@ public class AccessGroup {
             inverseJoinColumns = @JoinColumn(name = "server_id"))
     private Set<Server> servers = new HashSet<>();
 
-    /** Arquivos liberados por servidor; sem linhas para um servidor, o vinculo vale para todos. */
+    /** Containers ocultos por servidor; sem linhas para um servidor, o grupo ve todos. */
     @ElementCollection
     @CollectionTable(name = "access_group_server_file", joinColumns = @JoinColumn(name = "group_id"))
-    private Set<GroupServerFile> serverFiles = new HashSet<>();
+    private Set<GroupServerFile> hiddenFiles = new HashSet<>();
 
     @ManyToMany
     @JoinTable(name = "access_group_user", joinColumns = @JoinColumn(name = "group_id"),
@@ -63,7 +63,7 @@ public class AccessGroup {
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }
     public Set<ServerAction> getActions() { return actions; }
-    public Set<GroupServerFile> getServerFiles() { return serverFiles; }
+    public Set<GroupServerFile> getHiddenFiles() { return hiddenFiles; }
     public Set<Server> getServers() { return servers; }
     public Set<AppUser> getUsers() { return users; }
     public Set<Profile> getProfiles() { return profiles; }

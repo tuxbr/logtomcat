@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { MatCardModule } from '@angular/material/card';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -20,9 +19,19 @@ import {
 } from '../core/models';
 import { adminErrorMessage } from './admin-errors';
 
+/** A partir disso a lista de containers ganha um campo de filtro. */
+const FILTER_FROM = 8;
+
+interface ContainerOption {
+  name: string;
+  hidden: boolean;
+  /** Gravado como oculto, mas o agente não listou. */
+  missing: boolean;
+}
+
 @Component({
   selector: 'app-groups',
-  imports: [MatTableModule, MatButtonModule, MatCardModule, MatFormFieldModule, MatInputModule, MatCheckboxModule, MatSelectModule],
+  imports: [MatTableModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatCheckboxModule, MatSelectModule],
   host: { class: 'page' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -31,100 +40,152 @@ import { adminErrorMessage } from './admin-errors';
         <h1 class="page-title">Grupos</h1>
         <p class="page-lede">Um grupo dá a seus usuários acesso a servidores, com as ações escolhidas.</p>
       </div>
-      <button mat-flat-button type="button" (click)="startNew()">Novo grupo</button>
+      @if (!editing()) {
+        <button mat-flat-button type="button" (click)="startNew()">Novo grupo</button>
+      }
     </header>
 
     @if (editing()) {
-      <mat-card class="form">
-        <mat-card-header>
-          <mat-card-title>{{ editingId() === null ? 'Novo grupo' : 'Editar grupo' }}</mat-card-title>
-        </mat-card-header>
-        <mat-card-content>
-          <mat-form-field appearance="outline">
-            <mat-label>Nome</mat-label>
-            <input matInput [value]="name()" (input)="name.set(val($event))" />
-          </mat-form-field>
-          <mat-form-field appearance="outline" class="wide">
-            <mat-label>Descrição</mat-label>
-            <input matInput [value]="description()" (input)="description.set(val($event))" />
-          </mat-form-field>
-          <div class="acoes" role="group" aria-label="Ações">
-            <mat-checkbox [checked]="true" [disabled]="true">{{ label('VIEW') }} (sempre)</mat-checkbox>
+      <form class="editor surface" (submit)="save(); $event.preventDefault()" [attr.aria-label]="formTitle()">
+        <h2 class="editor-title">{{ formTitle() }}</h2>
+
+        <section class="block">
+          <div class="block-label">
+            <h3>Identificação</h3>
+          </div>
+          <div class="block-body two">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Nome</mat-label>
+              <input matInput required maxlength="100" [value]="name()" (input)="name.set(val($event))" />
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Descrição</mat-label>
+              <input matInput maxlength="500" [value]="description()" (input)="description.set(val($event))" />
+            </mat-form-field>
+          </div>
+        </section>
+
+        <section class="block">
+          <div class="block-label">
+            <h3>Ações</h3>
+            <p>Ver o log é sempre permitido.</p>
+          </div>
+          <div class="block-body acoes" role="group" aria-label="Ações">
+            <mat-checkbox [checked]="true" [disabled]="true">{{ label('VIEW') }}</mat-checkbox>
             @for (a of grantable; track a) {
               <mat-checkbox [checked]="actions().includes(a)" (change)="toggleAction(a, $event.checked)">{{ label(a) }}</mat-checkbox>
             }
           </div>
-          <mat-form-field appearance="outline" class="wide">
-            <mat-label>Servidores</mat-label>
-            <mat-select multiple [value]="serverIds()" (selectionChange)="serverIds.set($event.value)">
-              @for (s of allServers(); track s.id) {
-                <mat-option [value]="s.id">{{ s.name }}</mat-option>
-              }
-            </mat-select>
-          </mat-form-field>
-          @for (s of dockerSelected(); track s.id) {
-            <section class="containers" [attr.aria-label]="'Containers de ' + s.name">
-              <div class="containers-head">
-                <strong>{{ s.name }}</strong>
-                <mat-form-field appearance="outline" class="small">
-                  <mat-label>Containers</mat-label>
-                  <mat-select [value]="modeOf(s.id)" (selectionChange)="setMode(s.id, $event.value)">
-                    <mat-option value="ALL">Todos os containers</mat-option>
-                    <mat-option value="CHOOSE">Escolher</mat-option>
-                  </mat-select>
-                </mat-form-field>
-              </div>
-              @if (modeOf(s.id) === 'CHOOSE') {
-                @if (fileErrors()[s.id]) {
-                  <p class="aviso" role="status">Agente fora do ar: não foi possível listar os containers. Digite o nome para adicionar.</p>
+        </section>
+
+        <section class="block">
+          <div class="block-label">
+            <h3>Servidores</h3>
+            <p>Nos servidores Docker, marque os containers que o grupo não deve ver. Containers novos ficam visíveis.</p>
+          </div>
+          <div class="block-body">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full">
+              <mat-label>Servidores</mat-label>
+              <mat-select multiple [value]="serverIds()" (selectionChange)="setServers($event.value)">
+                @for (s of allServers(); track s.id) {
+                  <mat-option [value]="s.id">{{ s.name }}</mat-option>
                 }
-                <div class="acoes">
-                  @for (f of optionsOf(s.id); track f.name) {
-                    <mat-checkbox [checked]="f.chosen" (change)="toggleFile(s.id, f.name, $event.checked)">
-                      {{ f.name }}@if (f.missing) { <em> (não encontrado no agente)</em> }
-                    </mat-checkbox>
+              </mat-select>
+            </mat-form-field>
+
+            @for (s of dockerSelected(); track s.id) {
+              <section class="docker" [attr.aria-label]="'Containers de ' + s.name">
+                <header class="docker-head">
+                  <div>
+                    <strong>{{ s.name }}</strong>
+                    <span class="resumo">{{ summaryOf(s.id) }}</span>
+                  </div>
+                  @if (hiddenCount(s.id) > 0) {
+                    <button mat-button type="button" (click)="showAll(s.id)">Mostrar todos</button>
                   }
-                </div>
+                </header>
+
+                @if (fileErrors()[s.id]) {
+                  <p class="aviso" role="status">Agente fora do ar: não foi possível listar os containers. Digite o nome para ocultar.</p>
+                } @else if (!(s.id in listed())) {
+                  <p class="aviso" role="status">Carregando containers…</p>
+                }
+
+                @if (optionsOf(s.id).length >= filterFrom) {
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic" class="filtro">
+                    <mat-label>Filtrar containers</mat-label>
+                    <input matInput [value]="filterOf(s.id)" (input)="setFilter(s.id, val($event))" />
+                  </mat-form-field>
+                }
+
+                @if (visibleOptionsOf(s.id); as opts) {
+                  @if (opts.length > 0) {
+                    <ul class="lista" role="group" [attr.aria-label]="'Ocultar containers de ' + s.name">
+                      @for (f of opts; track f.name) {
+                        <li [class.oculto]="f.hidden">
+                          <mat-checkbox [checked]="f.hidden" (change)="toggleFile(s.id, f.name, $event.checked)"
+                            [attr.title]="f.name">
+                            <span class="nome">{{ f.name }}</span>
+                            @if (f.missing) {
+                              <em class="ausente">(não encontrado no agente)</em>
+                            }
+                          </mat-checkbox>
+                        </li>
+                      }
+                    </ul>
+                  } @else if (filterOf(s.id)) {
+                    <p class="aviso">Nenhum container com esse nome.</p>
+                  }
+                }
+
                 <div class="adicionar">
-                  <mat-form-field appearance="outline" class="small">
-                    <mat-label>Nome do container</mat-label>
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                    <mat-label>Ocultar outro container</mat-label>
                     <input matInput #novo [attr.aria-label]="'Nome do container de ' + s.name"
                       (keydown.enter)="addFile(s.id, novo.value); novo.value = ''; $event.preventDefault()" />
                   </mat-form-field>
-                  <button mat-button type="button" (click)="addFile(s.id, novo.value); novo.value = ''">Adicionar</button>
+                  <button mat-stroked-button type="button" (click)="addFile(s.id, novo.value); novo.value = ''">Ocultar</button>
                 </div>
-                @if (chosenCount(s.id) === 0) {
-                  <p class="aviso">Escolha ao menos um container, ou volte para "Todos os containers".</p>
-                }
-              }
-            </section>
-          }
-          <mat-form-field appearance="outline" class="wide">
-            <mat-label>Usuários</mat-label>
-            <mat-select multiple [value]="userIds()" (selectionChange)="userIds.set($event.value)">
-              @for (u of allUsers(); track u.id) {
-                <mat-option [value]="u.id">{{ u.username }}</mat-option>
-              }
-            </mat-select>
-          </mat-form-field>
-          <mat-form-field appearance="outline" class="wide">
-            <mat-label>Perfis</mat-label>
-            <mat-select multiple [value]="profileIds()" (selectionChange)="profileIds.set($event.value)">
-              @for (p of selectableProfiles(); track p.id) {
-                <mat-option [value]="p.id">{{ p.name }}</mat-option>
-              }
-            </mat-select>
-          </mat-form-field>
-          <p class="dica">Administradores já veem todos os servidores.</p>
-        </mat-card-content>
-        <mat-card-actions>
-          <button mat-flat-button type="button" (click)="save()" [disabled]="!canSave()">Salvar</button>
-          <button mat-button type="button" (click)="cancel()">Cancelar</button>
-        </mat-card-actions>
-      </mat-card>
-    }
+              </section>
+            }
+          </div>
+        </section>
 
-    @if (message(); as msg) {
+        <section class="block">
+          <div class="block-label">
+            <h3>Membros</h3>
+            <p>Administradores já veem todos os servidores.</p>
+          </div>
+          <div class="block-body two">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Usuários</mat-label>
+              <mat-select multiple [value]="userIds()" (selectionChange)="userIds.set($event.value)">
+                @for (u of allUsers(); track u.id) {
+                  <mat-option [value]="u.id">{{ u.username }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Perfis</mat-label>
+              <mat-select multiple [value]="profileIds()" (selectionChange)="profileIds.set($event.value)">
+                @for (p of selectableProfiles(); track p.id) {
+                  <mat-option [value]="p.id">{{ p.name }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          </div>
+        </section>
+
+        @if (message(); as msg) {
+          <p class="msg" role="alert">{{ msg }}</p>
+        }
+
+        <footer class="editor-actions">
+          <button mat-button type="button" (click)="cancel()">Cancelar</button>
+          <button mat-flat-button type="submit" [disabled]="!canSave()">Salvar</button>
+        </footer>
+      </form>
+    } @else if (message(); as msg) {
       <p class="msg" role="alert">{{ msg }}</p>
     }
 
@@ -168,20 +229,48 @@ import { adminErrorMessage } from './admin-errors';
     </div>
   `,
   styles: `
-    header { display: flex; align-items: center; justify-content: space-between; }
-    .form { margin-bottom: 16px; }
-    mat-card-content { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; }
-    .wide { width: 360px; }
-    .acoes { display: flex; flex-wrap: wrap; align-items: center; width: 100%; }
-    .containers { width: 100%; border-left: 3px solid var(--mat-sys-outline-variant); padding-left: 12px; }
-    .containers-head { display: flex; align-items: center; gap: 12px; }
-    .small { width: 220px; }
+    .editor { margin-bottom: 20px; overflow: visible; }
+    .editor-title { margin: 0; padding: 18px 24px 14px; font-size: 1.15rem; font-weight: 620; border-bottom: 1px solid var(--lt-line); }
+
+    .block { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 24px; padding: 20px 24px; }
+    .block + .block { border-top: 1px solid var(--lt-line); }
+    .block-label h3 { margin: 6px 0 4px; font-size: 0.95rem; font-weight: 600; }
+    .block-label p { margin: 0; color: var(--lt-ink-soft); font-size: 0.85rem; line-height: 1.4; }
+    .block-body { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+    .block-body.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 14px; }
+    .block-body.acoes { flex-direction: row; flex-wrap: wrap; gap: 4px 20px; align-items: center; }
+
+    .docker { border: 1px solid var(--lt-line); border-radius: 8px; background: #fff; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; }
+    .docker-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; }
+    .docker-head strong { font-weight: 620; }
+    .resumo { margin-left: 10px; color: var(--lt-ink-soft); font-size: 0.85rem; }
+    .filtro { width: 100%; max-width: 320px; }
+
+    .lista { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 2px 12px; }
+    .lista li { min-width: 0; border-radius: 6px; }
+    .lista li:hover { background: var(--mat-sys-surface-container); }
+    .lista mat-checkbox { display: block; }
+    .lista ::ng-deep .mdc-form-field { width: 100%; }
+    .lista ::ng-deep .mdc-label { min-width: 0; overflow: hidden; }
+    .nome { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--lt-mono); font-size: 0.82rem; }
+    .lista li.oculto .nome { color: var(--lt-ink-soft); text-decoration: line-through; }
+    .ausente { display: block; font-size: 0.75rem; color: var(--lt-ink-soft); }
+
     .adicionar { display: flex; align-items: center; gap: 8px; }
-    .aviso { margin: 0 0 8px; color: var(--mat-sys-on-surface-variant); }
-    .dica { width: 100%; margin: 0; color: var(--mat-sys-on-surface-variant); }
-    .msg { background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); padding: 6px 10px; border-radius: 4px; }
+    .adicionar mat-form-field { width: 280px; }
+    .aviso { margin: 0; color: var(--lt-ink-soft); font-size: 0.85rem; }
+
+    .editor-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 24px; border-top: 1px solid var(--lt-line); background: var(--mat-sys-surface-container); border-radius: 0 0 10px 10px; }
+    .editor .msg { margin: 0 24px 16px; }
+
+    .msg { background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); padding: 8px 12px; border-radius: 6px; }
     .buttons { white-space: nowrap; text-align: right; }
     tr.inativo td:not(.buttons) { color: var(--mat-sys-on-surface-variant); }
+
+    @media (max-width: 760px) {
+      .block { grid-template-columns: 1fr; gap: 10px; }
+      .block-body.two { grid-template-columns: 1fr; }
+    }
   `,
 })
 export class GroupsComponent {
@@ -190,6 +279,7 @@ export class GroupsComponent {
 
   protected readonly columns = ['name', 'actions', 'servers', 'users', 'profiles', 'active', 'buttons'];
   protected readonly grantable = GRANTABLE_ACTIONS;
+  protected readonly filterFrom = FILTER_FROM;
   protected readonly groups = signal<AccessGroup[]>([]);
   protected readonly allServers = signal<ServerSummary[]>([]);
   protected readonly allUsers = signal<AppUserRow[]>([]);
@@ -205,23 +295,20 @@ export class GroupsComponent {
   protected readonly userIds = signal<number[]>([]);
   protected readonly profileIds = signal<number[]>([]);
   protected readonly saving = signal(false);
-  /** Por servidor Docker: null = todos os containers; lista = só esses. Servidor ausente = todos. */
-  protected readonly serverFiles = signal<Record<number, string[] | null>>({});
+  /** Por servidor Docker, os containers que o grupo não vê. Ausente ou vazio = vê todos. */
+  protected readonly hiddenFiles = signal<Record<number, string[]>>({});
   /** Containers que o agente listou, por servidor. */
   protected readonly listed = signal<Record<number, string[]>>({});
   /** Servidores cuja listagem falhou (agente fora do ar). */
   protected readonly fileErrors = signal<Record<number, boolean>>({});
+  /** Texto do filtro de containers, por servidor. */
+  protected readonly filters = signal<Record<number, string>>({});
 
+  protected readonly formTitle = computed(() => (this.editingId() === null ? 'Novo grupo' : 'Editar grupo'));
   protected readonly dockerSelected = computed(() =>
     this.allServers().filter((s) => s.type === 'DOCKER' && this.serverIds().includes(s.id)),
   );
-  protected readonly canSave = computed(
-    () =>
-      !this.saving() &&
-      this.name().trim() !== '' &&
-      // Escolher sem nenhum container viraria "todos" no backend: não deixa salvar.
-      this.dockerSelected().every((s) => this.serverFiles()[s.id] == null || this.serverFiles()[s.id]!.length > 0),
-  );
+  protected readonly canSave = computed(() => !this.saving() && this.name().trim() !== '');
   protected readonly allProfiles = signal<Profile[]>([]);
   /** O perfil de sistema (Administrador) não é atribuível a grupos. */
   protected readonly selectableProfiles = computed(() => this.allProfiles().filter((p) => !p.system));
@@ -273,46 +360,63 @@ export class GroupsComponent {
       g.servers.map((s) => s.id),
       g.users.map((u) => u.id),
       g.profiles.map((p) => p.id),
-      g.serverFiles ?? {},
+      g.hiddenFiles ?? {},
     );
-    for (const id of Object.keys(g.serverFiles ?? {})) this.loadFiles(Number(id));
+    this.loadDockerFiles();
   }
 
-  protected modeOf(serverId: number): 'ALL' | 'CHOOSE' {
-    return this.serverFiles()[serverId] == null ? 'ALL' : 'CHOOSE';
+  /** Troca os servidores e lista os containers dos Docker que acabaram de entrar. */
+  protected setServers(ids: number[]): void {
+    this.serverIds.set(ids);
+    this.loadDockerFiles();
   }
 
-  protected setMode(serverId: number, mode: 'ALL' | 'CHOOSE'): void {
-    if (mode === 'ALL') {
-      this.serverFiles.update((m) => ({ ...m, [serverId]: null }));
-      return;
-    }
-    this.serverFiles.update((m) => ({ ...m, [serverId]: m[serverId] ?? [] }));
-    this.loadFiles(serverId);
+  protected hiddenCount(serverId: number): number {
+    return this.hiddenFiles()[serverId]?.length ?? 0;
   }
 
-  protected chosenCount(serverId: number): number {
-    return this.serverFiles()[serverId]?.length ?? 0;
+  protected summaryOf(serverId: number): string {
+    const hidden = this.hiddenCount(serverId);
+    if (hidden === 0) return 'Vê todos os containers';
+    return hidden === 1 ? '1 container oculto' : `${hidden} containers ocultos`;
   }
 
-  /** Containers do agente mais os gravados; os gravados que o agente não listou ficam marcados como ausentes. */
-  protected optionsOf(serverId: number): { name: string; chosen: boolean; missing: boolean }[] {
-    const chosen = this.serverFiles()[serverId] ?? [];
+  /** Containers do agente mais os ocultos gravados; os gravados que o agente não listou ficam marcados como ausentes. */
+  protected optionsOf(serverId: number): ContainerOption[] {
+    const hidden = this.hiddenFiles()[serverId] ?? [];
     const listed = this.listed()[serverId] ?? [];
-    const known = this.fileErrors()[serverId] === false || serverId in this.listed();
-    const names = [...listed, ...chosen.filter((c) => !listed.includes(c))];
+    const known = serverId in this.listed();
+    const names = [...listed, ...hidden.filter((h) => !listed.includes(h))];
     return names.map((name) => ({
       name,
-      chosen: chosen.includes(name),
+      hidden: hidden.includes(name),
       missing: known && !listed.includes(name),
     }));
   }
 
-  protected toggleFile(serverId: number, name: string, on: boolean): void {
-    this.serverFiles.update((m) => {
+  protected visibleOptionsOf(serverId: number): ContainerOption[] {
+    const term = this.filterOf(serverId).trim().toLowerCase();
+    const all = this.optionsOf(serverId);
+    return term ? all.filter((o) => o.name.toLowerCase().includes(term)) : all;
+  }
+
+  protected filterOf(serverId: number): string {
+    return this.filters()[serverId] ?? '';
+  }
+
+  protected setFilter(serverId: number, text: string): void {
+    this.filters.update((m) => ({ ...m, [serverId]: text }));
+  }
+
+  protected toggleFile(serverId: number, name: string, hide: boolean): void {
+    this.hiddenFiles.update((m) => {
       const cur = (m[serverId] ?? []).filter((n) => n !== name);
-      return { ...m, [serverId]: on ? [...cur, name] : cur };
+      return { ...m, [serverId]: hide ? [...cur, name] : cur };
     });
+  }
+
+  protected showAll(serverId: number): void {
+    this.hiddenFiles.update((m) => ({ ...m, [serverId]: [] }));
   }
 
   protected addFile(serverId: number, raw: string): void {
@@ -323,7 +427,7 @@ export class GroupsComponent {
       return;
     }
     this.message.set(null);
-    this.serverFiles.update((m) => {
+    this.hiddenFiles.update((m) => {
       const cur = m[serverId] ?? [];
       return { ...m, [serverId]: cur.includes(name) ? cur : [...cur, name] };
     });
@@ -342,7 +446,7 @@ export class GroupsComponent {
       serverIds: this.serverIds(),
       userIds: this.userIds(),
       profileIds: this.profileIds(),
-      serverFiles: this.serverFilesBody(),
+      hiddenFiles: this.hiddenFilesBody(),
     };
     const desc = this.description().trim();
     if (desc) body.description = desc;
@@ -389,7 +493,7 @@ export class GroupsComponent {
     serverIds: number[],
     userIds: number[],
     profileIds: number[],
-    serverFiles: Record<number, string[]>,
+    hiddenFiles: Record<number, string[]>,
   ): void {
     this.editingId.set(id);
     this.name.set(name);
@@ -398,30 +502,38 @@ export class GroupsComponent {
     this.serverIds.set(serverIds);
     this.userIds.set(userIds);
     this.profileIds.set(profileIds);
-    this.serverFiles.set({ ...serverFiles });
+    this.hiddenFiles.set({ ...hiddenFiles });
     this.listed.set({});
     this.fileErrors.set({});
+    this.filters.set({});
     this.message.set(null);
     this.editing.set(true);
   }
 
-  /** Só servidores selecionados e não Tomcat, com lista não vazia. Sempre enviado, senão o PUT apaga as restrições. */
-  private serverFilesBody(): Record<number, string[]> {
+  /** Só servidores Docker selecionados com algum oculto. Sempre enviado, senão o PUT apaga os ocultos. */
+  private hiddenFilesBody(): Record<number, string[]> {
     const out: Record<number, string[]> = {};
     for (const id of this.serverIds()) {
-      const files = this.serverFiles()[id];
+      const files = this.hiddenFiles()[id];
       const server = this.allServers().find((s) => s.id === id);
       if (files && files.length > 0 && server?.type !== 'TOMCAT') out[id] = [...files];
     }
     return out;
   }
 
+  /** Lista os containers dos servidores Docker selecionados que ainda não foram pedidos. */
+  private loadDockerFiles(): void {
+    for (const s of this.dockerSelected()) {
+      if (s.id in this.fileErrors()) continue;
+      this.fileErrors.update((m) => ({ ...m, [s.id]: false }));
+      this.loadFiles(s.id);
+    }
+  }
+
   private loadFiles(serverId: number): void {
     this.api.listFiles(serverId).subscribe({
-      next: (l) => {
-        this.listed.update((m) => ({ ...m, [serverId]: l.map((f) => f.name) }));
-        this.fileErrors.update((m) => ({ ...m, [serverId]: false }));
-      },
+      next: (l) =>
+        this.listed.update((m) => ({ ...m, [serverId]: l.map((f) => f.name).sort((a, b) => a.localeCompare(b)) })),
       error: () => this.fileErrors.update((m) => ({ ...m, [serverId]: true })),
     });
   }

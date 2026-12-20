@@ -12,15 +12,15 @@ public interface AccessGroupRepository extends JpaRepository<AccessGroup, Long> 
 
     boolean existsByNameIgnoreCaseAndIdNot(String name, Long id);
 
-    @EntityGraph(attributePaths = {"servers", "actions", "serverFiles"})
+    @EntityGraph(attributePaths = {"servers", "actions", "hiddenFiles"})
     @Query("select distinct g from AccessGroup g left join g.users u left join g.profiles p "
             + "where g.active = true and (u.username = :username or p.id in :profileIds)")
     List<AccessGroup> findByMemberOrProfiles(@Param("username") String username,
                                              @Param("profileIds") Collection<Long> profileIds);
 
     /** Algum grupo restringe este servidor a certos containers. */
-    @Query("select count(g) > 0 from AccessGroup g join g.serverFiles f where f.serverId = :serverId")
-    boolean existsServerFiles(@Param("serverId") Long serverId);
+    @Query("select count(g) > 0 from AccessGroup g join g.hiddenFiles f where f.serverId = :serverId")
+    boolean existsHiddenFiles(@Param("serverId") Long serverId);
 
     List<AccessGroup> findByServersId(Long serverId);
 

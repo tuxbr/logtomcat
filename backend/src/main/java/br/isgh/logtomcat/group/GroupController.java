@@ -28,7 +28,7 @@ public class GroupController {
     public record GroupRequest(@NotBlank @Size(max = 100) String name, @Size(max = 500) String description,
                                @NotNull Set<@NotNull ServerAction> actions,
                                @NotNull Set<@NotNull Long> serverIds,
-                               Map<@NotNull Long, @NotNull Set<@NotBlank @Size(max = 100) String>> serverFiles,
+                               Map<@NotNull Long, @NotNull Set<@NotBlank @Size(max = 100) String>> hiddenFiles,
                                @NotNull Set<@NotNull Long> userIds, @NotNull Set<@NotNull Long> profileIds) {}
 
     public record ActiveRequest(@NotNull Boolean active) {}
@@ -36,7 +36,7 @@ public class GroupController {
     public record Ref(Long id, String name) {}
 
     public record GroupView(Long id, String name, String description, List<String> actions, List<Ref> servers,
-                            Map<Long, List<String>> serverFiles, List<Ref> users, List<Ref> profiles, boolean active) {}
+                            Map<Long, List<String>> hiddenFiles, List<Ref> users, List<Ref> profiles, boolean active) {}
 
     private final GroupService service;
 

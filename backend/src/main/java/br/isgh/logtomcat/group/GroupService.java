@@ -54,7 +54,7 @@ public class GroupService {
     public GroupController.GroupView create(GroupController.GroupRequest req, String actor) {
         String name = req.name().trim();
         Set<Server> newServers = resolveServers(req);
-        Map<Long, Set<String>> wantedFiles = resolveServerFiles(req, newServers);
+        Map<Long, Set<String>> wantedFiles = resolveHiddenFiles(req, newServers);
         Set<AppUser> newUsers = resolveUsers(req);
         Set<Profile> newProfiles = resolveProfiles(req);
         if (groups.existsByNameIgnoreCase(name)) {
@@ -67,7 +67,7 @@ public class GroupService {
         g.getProfiles().addAll(newProfiles);
         save(g);
         // em passo separado: o Hibernate gravaria os arquivos antes dos vinculos de servidor e violaria a FK
-        wantedFiles.forEach((sid, files) -> files.forEach(f -> g.getServerFiles().add(new GroupServerFile(sid, f))));
+        wantedFiles.forEach((sid, files) -> files.forEach(f -> g.getHiddenFiles().add(new GroupServerFile(sid, f))));
         save(g);
 
         audit.record(actor, AdminAuditService.GROUP_CREATED, AdminAuditService.GROUP, name, null);
@@ -91,7 +91,7 @@ public class GroupService {
         AccessGroup g = groups.findById(id).orElseThrow(() -> new GroupException(HttpStatus.NOT_FOUND, "NOT_FOUND"));
         String name = req.name().trim();
         Set<Server> newServers = resolveServers(req);
-        Map<Long, Set<String>> wantedFiles = resolveServerFiles(req, newServers);
+        Map<Long, Set<String>> wantedFiles = resolveHiddenFiles(req, newServers);
         Set<AppUser> newUsers = resolveUsers(req);
         Set<Profile> newProfiles = resolveProfiles(req);
         if (groups.existsByNameIgnoreCaseAndIdNot(name, id)) {
@@ -102,7 +102,7 @@ public class GroupService {
         Set<ServerAction> oldActions = EnumSet.noneOf(ServerAction.class);
         oldActions.addAll(g.getActions());
         Set<Server> oldServers = new HashSet<>(g.getServers());
-        Map<Long, Set<String>> oldFiles = filesByServer(g.getServerFiles());
+        Map<Long, Set<String>> oldFiles = filesByServer(g.getHiddenFiles());
         Set<AppUser> oldUsers = new HashSet<>(g.getUsers());
         Set<Profile> oldProfiles = new HashSet<>(g.getProfiles());
 
@@ -112,15 +112,15 @@ public class GroupService {
         g.getActions().addAll(req.actions());
         // tira antes as linhas de arquivos dos servidores que saem, para nao violar a FK composta
         Set<Long> newServerIds = newServers.stream().map(Server::getId).collect(Collectors.toSet());
-        g.getServerFiles().removeIf(f -> !newServerIds.contains(f.serverId()));
+        g.getHiddenFiles().removeIf(f -> !newServerIds.contains(f.serverId()));
         g.getServers().retainAll(newServers);
         g.getServers().addAll(newServers);
         save(g);
         // em passo separado: o Hibernate gravaria os arquivos antes dos vinculos de servidor e violaria a FK
         Set<GroupServerFile> wantedRows = new HashSet<>();
         wantedFiles.forEach((sid, files) -> files.forEach(f -> wantedRows.add(new GroupServerFile(sid, f))));
-        g.getServerFiles().retainAll(wantedRows);
-        g.getServerFiles().addAll(wantedRows);
+        g.getHiddenFiles().retainAll(wantedRows);
+        g.getHiddenFiles().addAll(wantedRows);
         g.getUsers().retainAll(newUsers);
         g.getUsers().addAll(newUsers);
         g.getProfiles().retainAll(newProfiles);
@@ -235,14 +235,14 @@ public class GroupService {
         return found;
     }
 
-    /** Normaliza e valida os arquivos por servidor; lista vazia = todos (sem restricao). */
-    private Map<Long, Set<String>> resolveServerFiles(GroupController.GroupRequest req, Set<Server> inGroup) {
+    /** Normaliza e valida os containers ocultos por servidor; lista vazia = nenhum oculto. */
+    private Map<Long, Set<String>> resolveHiddenFiles(GroupController.GroupRequest req, Set<Server> inGroup) {
         Map<Long, Set<String>> out = new HashMap<>();
-        if (req.serverFiles() == null) {
+        if (req.hiddenFiles() == null) {
             return out;
         }
         Map<Long, Server> byId = inGroup.stream().collect(Collectors.toMap(Server::getId, Function.identity()));
-        for (Map.Entry<Long, Set<String>> e : req.serverFiles().entrySet()) {
+        for (Map.Entry<Long, Set<String>> e : req.hiddenFiles().entrySet()) {
             Server s = byId.get(e.getKey());
             if (s == null || s.getType() != ServerType.DOCKER) {
                 throw invalidFiles();
@@ -274,7 +274,7 @@ public class GroupService {
         return out;
     }
 
-    /** Audita cada servidor cuja restricao mudou e devolve esses servidores. */
+    /** Audita cada servidor cujos containers ocultos mudaram e devolve esses servidores. */
     private Set<Server> auditFiles(String actor, String groupName, Collection<Server> inGroup,
                                    Map<Long, Set<String>> before, Map<Long, Set<String>> after) {
         Set<Server> changed = new LinkedHashSet<>();
@@ -288,7 +288,7 @@ public class GroupService {
             }
             changed.add(s);
             audit.record(actor, AdminAuditService.GROUP_SERVER_FILES_CHANGED, AdminAuditService.GROUP, groupName,
-                    s.getName() + ": " + (now.isEmpty() ? "todos" : String.join(", ", now)));
+                    s.getName() + ": " + (now.isEmpty() ? "nenhum oculto" : "oculta " + String.join(", ", now)));
         }
         return changed;
     }
@@ -348,7 +348,7 @@ public class GroupService {
                 sortedActions(g.getActions()).stream().map(ServerAction::name).toList(),
                 g.getServers().stream().sorted(Comparator.comparing(Server::getName, String.CASE_INSENSITIVE_ORDER))
                         .map(s -> new GroupController.Ref(s.getId(), s.getName())).toList(),
-                filesByServer(g.getServerFiles()).entrySet().stream().collect(Collectors.toMap(
+                filesByServer(g.getHiddenFiles()).entrySet().stream().collect(Collectors.toMap(
                         Map.Entry::getKey, e -> List.copyOf(e.getValue()))),
                 g.getUsers().stream().sorted(Comparator.comparing(AppUser::getUsername, String.CASE_INSENSITIVE_ORDER))
                         .map(u -> new GroupController.Ref(u.getId(), u.getUsername())).toList(),

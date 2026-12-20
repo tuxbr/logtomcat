@@ -402,15 +402,15 @@ class GroupControllerTest {
         return servers.save(d);
     }
 
-    private String bodyFiles(List<Long> serverIds, String serverFiles, List<Long> userIds, List<Long> profileIds) {
+    private String bodyFiles(List<Long> serverIds, String hiddenFiles, List<Long> userIds, List<Long> profileIds) {
         return "{\"name\":\"Infra\",\"actions\":[\"STREAM\"],\"serverIds\":" + serverIds
-                + ",\"serverFiles\":" + serverFiles + ",\"userIds\":" + userIds
+                + ",\"hiddenFiles\":" + hiddenFiles + ",\"userIds\":" + userIds
                 + ",\"profileIds\":" + profileIds + "}";
     }
 
-    private long createFiles(List<Long> serverIds, String serverFiles, List<Long> userIds, List<Long> profileIds)
+    private long createFiles(List<Long> serverIds, String hiddenFiles, List<Long> userIds, List<Long> profileIds)
             throws Exception {
-        String res = send(post("/api/groups"), bodyFiles(serverIds, serverFiles, userIds, profileIds))
+        String res = send(post("/api/groups"), bodyFiles(serverIds, hiddenFiles, userIds, profileIds))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         return ((Number) com.jayway.jsonpath.JsonPath.read(res, "$.id")).longValue();
     }
@@ -426,9 +426,9 @@ class GroupControllerTest {
         send(post("/api/groups"), bodyFiles(List.of(d.getId()), "{\"" + d.getId() + "\":[\" chatbot-api \"]}",
                 List.of(), List.of()))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.serverFiles['" + d.getId() + "'][0]").value("chatbot-api"))
-                .andExpect(jsonPath("$.serverFiles['" + d.getId() + "'].length()").value(1));
-        assertThat(auditPairs()).contains("GROUP_SERVER_FILES_CHANGED D: chatbot-api");
+                .andExpect(jsonPath("$.hiddenFiles['" + d.getId() + "'][0]").value("chatbot-api"))
+                .andExpect(jsonPath("$.hiddenFiles['" + d.getId() + "'].length()").value(1));
+        assertThat(auditPairs()).contains("GROUP_SERVER_FILES_CHANGED D: oculta chatbot-api");
     }
 
     @Test
@@ -448,11 +448,11 @@ class GroupControllerTest {
     }
 
     @Test
-    void listaVaziaEhTodos() throws Exception {
+    void listaVaziaNaoOcultaNada() throws Exception {
         Server d = docker("D");
         send(post("/api/groups"), bodyFiles(List.of(d.getId()), "{\"" + d.getId() + "\":[]}", List.of(), List.of()))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.serverFiles['" + d.getId() + "']").doesNotExist());
+                .andExpect(jsonPath("$.hiddenFiles['" + d.getId() + "']").doesNotExist());
         assertThat(fileRows(d.getId())).isZero();
         assertThat(auditPairs()).noneMatch(a -> a.startsWith("GROUP_SERVER_FILES_CHANGED"));
     }
@@ -470,13 +470,13 @@ class GroupControllerTest {
                 List.of(maria.getId()), List.of(dev.getId()))).andExpect(status().isOk());
         assertThat(events.stream(GroupAccessChangedEvent.class).toList())
                 .containsExactly(new GroupAccessChangedEvent(Set.of("joao", "maria")));
-        assertThat(auditPairs()).containsExactly("GROUP_SERVER_FILES_CHANGED D: a");
+        assertThat(auditPairs()).containsExactly("GROUP_SERVER_FILES_CHANGED D: oculta a");
 
         audits.deleteAll();
         send(put("/api/groups/" + id), bodyFiles(List.of(d.getId()), "{}", List.of(maria.getId()),
                 List.of(dev.getId()))).andExpect(status().isOk())
-                .andExpect(jsonPath("$.serverFiles['" + d.getId() + "']").doesNotExist());
-        assertThat(auditPairs()).containsExactly("GROUP_SERVER_FILES_CHANGED D: todos");
+                .andExpect(jsonPath("$.hiddenFiles['" + d.getId() + "']").doesNotExist());
+        assertThat(auditPairs()).containsExactly("GROUP_SERVER_FILES_CHANGED D: nenhum oculto");
     }
 
     @Test

@@ -68,13 +68,13 @@ public class ServerAccessAdminService {
         }
     }
 
-    /** Algum grupo restringe o servidor a certos containers (mudar o tipo apagaria essa restricao ao salvar o grupo). */
+    /** Algum grupo oculta containers do servidor (mudar o tipo apagaria essa restricao ao salvar o grupo). */
     @Transactional(readOnly = true)
     public boolean hasContainerRestrictions(Long serverId) {
-        return groups.existsServerFiles(serverId);
+        return groups.existsHiddenFiles(serverId);
     }
 
-    /** Grupos de cada servidor, por nome; {@code partial} quando o grupo libera so alguns containers. */
+    /** Grupos de cada servidor, por nome; {@code partial} quando o grupo oculta algum container. */
     @Transactional(readOnly = true)
     public Map<Long, List<GroupRef>> groupsOf(Collection<Long> serverIds) {
         Map<Long, List<GroupRef>> out = new HashMap<>();
@@ -84,7 +84,7 @@ public class ServerAccessAdminService {
         for (AccessGroup g : groups.findAllByOrderByNameAsc()) {
             for (Server s : g.getServers()) {
                 if (out.containsKey(s.getId())) {
-                    boolean partial = g.getServerFiles().stream().anyMatch(f -> f.serverId().equals(s.getId()));
+                    boolean partial = g.getHiddenFiles().stream().anyMatch(f -> f.serverId().equals(s.getId()));
                     out.get(s.getId()).add(new GroupRef(g.getId(), g.getName(), partial));
                 }
             }

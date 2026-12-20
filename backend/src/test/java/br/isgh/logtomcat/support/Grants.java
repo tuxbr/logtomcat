@@ -30,10 +30,10 @@ public final class Grants {
         return repo.save(group);
     }
 
-    /** Restringe o vinculo do grupo com o servidor aos arquivos dados (o chamador salva o grupo). */
-    public static AccessGroup restrict(AccessGroup g, Server s, String... files) {
+    /** Oculta dos membros do grupo os containers dados do servidor (o chamador salva o grupo). */
+    public static AccessGroup hide(AccessGroup g, Server s, String... files) {
         for (String f : files) {
-            g.getServerFiles().add(new br.isgh.logtomcat.group.GroupServerFile(s.getId(), f));
+            g.getHiddenFiles().add(new br.isgh.logtomcat.group.GroupServerFile(s.getId(), f));
         }
         return g;
     }

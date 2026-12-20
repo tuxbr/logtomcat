@@ -1,35 +1,38 @@
 package br.isgh.logtomcat.group;
 
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 /**
- * Acoes que um usuario pode executar em cada servidor (e, se restrito, em cada arquivo/container).
- * Admin recebe todas em qualquer servidor.
+ * Acoes que um usuario pode executar em cada servidor (e em cada arquivo/container, quando algum grupo oculta
+ * containers). Admin recebe todas em qualquer servidor.
  */
 public record UserAccess(boolean admin, Map<Long, ServerGrant> grants) {
     private static final UserAccess NONE = new UserAccess(false, Map.of());
 
-    /**
-     * Acesso a um servidor. allFiles vem de grupos sem restricao (nulo se nenhum); perFile, de grupos que
-     * restringem a vinculacao a certos arquivos. VIEW esta sempre implicito.
-     */
-    public record ServerGrant(Set<ServerAction> allFiles, Map<String, Set<ServerAction>> perFile) {
+    /** O que um grupo libera num servidor: suas acoes em todos os arquivos, menos os ocultos. */
+    public record Rule(Set<ServerAction> actions, Set<String> hidden) {}
+
+    /** Acesso a um servidor: uma regra por grupo que o libera. VIEW esta sempre implicito. */
+    public record ServerGrant(List<Rule> rules) {
         Set<ServerAction> union() {
             Set<ServerAction> all = EnumSet.of(ServerAction.VIEW);
-            if (allFiles != null) all.addAll(allFiles);
-            perFile.values().forEach(all::addAll);
+            rules.forEach(r -> all.addAll(r.actions()));
             return all;
         }
 
         Set<ServerAction> forFile(String file) {
-            Set<ServerAction> restricting = perFile.get(file);
-            if (allFiles == null && restricting == null) return Set.of();
             Set<ServerAction> all = EnumSet.of(ServerAction.VIEW);
-            if (allFiles != null) all.addAll(allFiles);
-            if (restricting != null) all.addAll(restricting);
-            return all;
+            boolean seen = false;
+            for (Rule r : rules) {
+                if (!r.hidden().contains(file)) {
+                    seen = true;
+                    all.addAll(r.actions());
+                }
+            }
+            return seen ? all : Set.of();
         }
     }
 
