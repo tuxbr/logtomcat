@@ -1,0 +1,29 @@
+# Stack do AGENTE Docker, para a maquina que roda os containers cujos logs serao lidos
+# (maquina diferente da do painel). Usa a imagem gerada por 5.build_logagent.bat.
+#
+# Variaveis (aba "Environment variables" do Portainer):
+#   LOGAGENT_AUTH_TOKEN       obrigatoria. Token longo; o mesmo vai no cadastro do servidor Docker no painel
+#   LOGAGENT_CONTAINERS       containers liberados para leitura, separados por virgula
+#   LOGAGENT_ALLOWED_IPS      recomendada. IP/CIDR da maquina do painel (ex.: 192.168.60.10/32)
+#   DOCKER_GID                GID do grupo dono do docker.sock no host (stat -c '%g' /var/run/docker.sock)
+#   AGENT_PORT                opcional (padrao: 8081) porta publicada no host do agente
+#   REGISTRY                  opcional (padrao: 192.168.60.24:5000)
+#
+# A porta fica exposta na rede: libere-a no firewall so para a maquina do painel e use
+# LOGAGENT_ALLOWED_IPS. O trafego e HTTP puro; mantenha-o em rede interna/VPN.
+# No painel, cadastre o servidor Docker com a URL http://<ip-desta-maquina>:<AGENT_PORT>.
+services:
+  logagent:
+    image: ${REGISTRY:-192.168.60.24:5000}/logagent:latest
+    ports:
+      - "${AGENT_PORT:-8081}:8080"
+    environment:
+      LOGAGENT_AUTH_TOKEN: ${LOGAGENT_AUTH_TOKEN:?defina LOGAGENT_AUTH_TOKEN}
+      LOGAGENT_CONTAINERS: ${LOGAGENT_CONTAINERS:-}
+      LOGAGENT_ALLOWED_IPS: ${LOGAGENT_ALLOWED_IPS:-}
+      LOGAGENT_TIMEZONE: ${LOGAGENT_TIMEZONE:-America/Sao_Paulo}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    group_add:
+      - "${DOCKER_GID:-999}"
+    restart: unless-stopped

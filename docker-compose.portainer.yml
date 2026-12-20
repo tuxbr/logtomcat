@@ -1,0 +1,30 @@
+# Stack do PAINEL (front + back) para o Portainer (Stacks > Add stack > Web editor).
+# Usa a imagem gerada por 5.build_logtomcat.bat.
+# O agente Docker roda em OUTRA maquina: veja docker-compose.portainer.agent.yml.
+#
+# Variaveis (aba "Environment variables" do Portainer):
+#   LOGTOMCAT_SECRET_KEY      obrigatoria. openssl rand -base64 32 (nao troque depois: invalida os tokens cadastrados)
+#   LOGTOMCAT_ADMIN_PASSWORD  obrigatoria
+#   LOGTOMCAT_ADMIN_USER      opcional (padrao: admin)
+#   REGISTRY                  opcional (padrao: 192.168.60.24:5000)
+#   HTTP_PORT                 opcional (padrao: 8080)
+#
+# No painel, cadastre o servidor Docker com a URL http://<ip-da-maquina-do-agente>:<AGENT_PORT>
+# e o mesmo LOGAGENT_AUTH_TOKEN definido na stack do agente.
+services:
+  logtomcat:
+    image: ${REGISTRY:-192.168.60.24:5000}/logtomcat:latest
+    ports:
+      - "${HTTP_PORT:-8080}:8080"
+    environment:
+      LOGTOMCAT_SECRET_KEY: ${LOGTOMCAT_SECRET_KEY:?defina LOGTOMCAT_SECRET_KEY}
+      LOGTOMCAT_ADMIN_USER: ${LOGTOMCAT_ADMIN_USER:-admin}
+      LOGTOMCAT_ADMIN_PASSWORD: ${LOGTOMCAT_ADMIN_PASSWORD:?defina LOGTOMCAT_ADMIN_PASSWORD}
+    volumes:
+      - logtomcat-data:/app/data
+    # Streams abertos sao encerrados no SIGTERM; folga acima do timeout de 5 s do Spring
+    stop_grace_period: 20s
+    restart: unless-stopped
+
+volumes:
+  logtomcat-data:
