@@ -13,7 +13,7 @@
 # e o mesmo LOGAGENT_AUTH_TOKEN definido na stack do agente.
 services:
   logtomcat:
-    image: ${REGISTRY:-192.168.60.24:5000}/logtomcat:latest
+    image: ${REGISTRY:-192.168.60.24:5000}/logsmonitor:latest
     ports:
       - "${HTTP_PORT:-8080}:8080"
     environment:
