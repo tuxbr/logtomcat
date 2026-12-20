@@ -41,7 +41,7 @@ public class AuditController {
             filters.add((root, q, cb) -> cb.equal(root.get("actor"), actor));
         }
         Page<AdminAuditEvent> result = adminRepo.findAll(Specification.allOf(filters),
-                PageRequest.of(p, sz, Sort.by(Sort.Order.desc("at"), Sort.Order.desc("id"))));
+                PageRequest.of(p, sz, Sort.by(Sort.Direction.DESC, AdminAuditEvent::getAt, AdminAuditEvent::getId)));
         List<AdminEventView> content = result.getContent().stream()
                 .map(e -> new AdminEventView(e.getAt().toInstant(ZoneOffset.UTC).toString(), e.getActor(),
                         e.getAction(), e.getTargetType(), e.getTargetName(), e.getDetails()))
@@ -65,7 +65,7 @@ public class AuditController {
         }
         Specification<AuditEvent> spec = Specification.allOf(filters);
         Page<AuditEvent> result = repo.findAll(spec,
-                PageRequest.of(p, sz, Sort.by(Sort.Order.desc("at"), Sort.Order.desc("id"))));
+                PageRequest.of(p, sz, Sort.by(Sort.Direction.DESC, AuditEvent::getAt, AuditEvent::getId)));
         List<EventView> content = result.getContent().stream()
                 .map(e -> new EventView(e.getAt().toInstant(ZoneOffset.UTC).toString(), e.getUsername(),
                         e.getServerName(), e.getFile(), e.getAction()))
