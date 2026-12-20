@@ -1,5 +1,5 @@
 @echo off
-set CONTAINER=logtomcat
+set CONTAINER=logsmonitor
 set TAG_A=%DATE:~8,2%.%DATE:~3,2%.%DATE:~0,2%
 set TAG_A=%TAG_A: =0%
 set TAG_B=%TIME:~0,2%%TIME:~3,2%
