@@ -16,7 +16,7 @@ const MIN_PASSWORD = 8;
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <form class="card" (submit)="submit($event)">
-      <div class="mark"><app-brand-mark [size]="26" /> <span>Logs do Tomcat</span></div>
+      <div class="mark"><app-brand-mark [size]="26" /> <span>Logs Monitor</span></div>
       <h1>Trocar senha</h1>
       <p class="hint">{{ forced() ? 'Defina uma nova senha para continuar.' : 'Escolha uma nova senha.' }}</p>
       <mat-form-field appearance="outline">

@@ -1,4 +1,4 @@
-# Painel de logs do Tomcat
+# Logs Monitor
 
 Painel web para consultar os logs `catalina.*` de vários Tomcats em um só lugar: lista de arquivos, últimas linhas, busca (texto, regex, data), acompanhamento ao vivo, download e auditoria de acessos.
 

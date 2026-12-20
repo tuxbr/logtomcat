@@ -11,7 +11,7 @@ import { BrandMarkComponent } from './core/brand-mark';
     <header class="bar">
       <a class="brand" routerLink="/">
         <app-brand-mark />
-        <span>Logs do Tomcat</span>
+        <span>Logs Monitor</span>
       </a>
       <nav aria-label="Principal">
         <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Visualizador</a>

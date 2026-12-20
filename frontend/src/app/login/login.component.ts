@@ -13,7 +13,7 @@ import { BrandMarkComponent } from '../core/brand-mark';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <form class="card" (submit)="submit($event)">
-      <div class="mark"><app-brand-mark [size]="26" /> <span>Logs do Tomcat</span></div>
+      <div class="mark"><app-brand-mark [size]="26" /> <span>Logs Monitor</span></div>
       <h1>Entrar no painel</h1>
       <p class="hint">Use o usuário criado pelo administrador do painel.</p>
       <mat-form-field appearance="outline">
