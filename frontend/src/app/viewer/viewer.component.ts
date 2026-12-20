@@ -1,9 +1,9 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal, viewChild } from '@angular/core';
 import { Observable, Subscription } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
-import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -12,6 +12,7 @@ import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { LogFileInfo, ServerAction, ServerSummary } from '../core/models';
 import { LogLinesComponent } from './log-lines.component';
+import { ServerRailComponent } from './server-rail.component';
 import { LiveEvent, LiveStreamService } from './live-stream.service';
 import { isCurrentFile, matches, pickDefaultFile, todayLogName } from './log-format';
 
@@ -49,11 +50,13 @@ const MSG_CONNECTION_LOST = `Conexão perdida. ${MSG_UNAVAILABLE}`;
     MatInputModule,
     MatButtonModule,
     MatButtonToggleModule,
-    MatCheckboxModule,
     MatProgressBarModule,
     LogLinesComponent,
+    ServerRailComponent,
+    NgTemplateOutlet,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(document:keydown.escape)': 'closeSheets()' },
   templateUrl: './viewer.component.html',
   styleUrl: './viewer.component.scss',
 })
@@ -96,7 +99,6 @@ export class ViewerComponent {
 
   protected readonly server = computed(() => this.servers().find((s) => s.id === this.serverId()) ?? null);
   protected readonly can = computed(() => new Set<ServerAction>(this.server()?.actions ?? []));
-  protected readonly onlineCount = computed(() => this.servers().filter((s) => s.status === 'ONLINE').length);
   protected readonly controlsDisabled = computed(
     () => this.server() === null || this.unavailable() || this.server()?.status === 'OFFLINE',
   );
@@ -115,6 +117,13 @@ export class ViewerComponent {
     const regex = this.regex();
     return all.filter((l) => matches(l, term, regex));
   });
+
+  /** Telas estreitas: lista de servidores e filtros abrem como folhas inferiores. */
+  protected readonly serverSheetOpen = signal(false);
+  protected readonly filtersOpen = signal(false);
+
+  /** Quantos campos do filtro estão preenchidos (contador do botão "Filtros" no celular). */
+  protected readonly activeFilters = computed(() => [this.text(), this.from(), this.to()].filter((v) => v !== '').length);
 
   /** True enquanto o botão "Recarregar lista" aguarda a resposta. */
   protected readonly reloadingFiles = signal(false);
@@ -145,7 +154,23 @@ export class ViewerComponent {
     });
   }
 
+  protected typeLabel(s: ServerSummary): string {
+    return s.type === 'DOCKER' ? 'Docker' : s.tomcatVersion ? `Tomcat ${s.tomcatVersion}` : 'Tomcat';
+  }
+
+  protected closeSheets(): void {
+    this.serverSheetOpen.set(false);
+    this.filtersOpen.set(false);
+  }
+
+  /** Busca com o filtro atual e fecha a folha de filtros (telas estreitas). */
+  protected applyFilter(): void {
+    this.filtersOpen.set(false);
+    this.refresh();
+  }
+
   protected selectServer(id: number): void {
+    this.serverSheetOpen.set(false);
     this.cancel();
     this.closeStream();
     this.filesRequest?.unsubscribe();

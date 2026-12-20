@@ -27,8 +27,8 @@ const BOTTOM_SLACK = 40;
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <cdk-virtual-scroll-viewport class="viewport" [itemSize]="20" minBufferPx="600" maxBufferPx="1200">
-      <div *cdkVirtualFor="let line of lines(); trackBy: trackByIndex" class="line" [class]="levelClass(line)">
-        @for (seg of highlight(line, term(), regex()); track $index) {<span [class.hit]="seg.hit">{{ seg.text }}</span>}
+      <div *cdkVirtualFor="let line of lines(); let i = index; trackBy: trackByIndex" class="line" [class]="levelClass(line)">
+        <span class="no" aria-hidden="true">{{ i + 1 }}</span>@for (seg of highlight(line, term(), regex()); track $index) {<span [class.hit]="seg.hit">{{ seg.text }}</span>}
       </div>
     </cdk-virtual-scroll-viewport>
   `,
@@ -50,8 +50,21 @@ const BOTTOM_SLACK = 40;
       height: 20px;
       line-height: 20px;
       white-space: pre;
-      padding: 0 16px 0 14px;
+      padding: 0 16px 0 0;
       border-left: 3px solid transparent;
+    }
+    .no {
+      display: inline-block;
+      width: 6ch;
+      margin-right: 14px;
+      text-align: right;
+      color: #4f6a78;
+      user-select: none;
+    }
+    @media (max-width: 900px) {
+      .viewport { font-size: 11.5px; }
+      .line { padding-left: 8px; }
+      .no { display: none; }
     }
     .line:hover { background: var(--lt-petrol-2); }
     .sev { color: var(--lt-severe); border-left-color: var(--lt-severe); background: rgba(255, 123, 114, 0.07); }

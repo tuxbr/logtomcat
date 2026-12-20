@@ -72,6 +72,25 @@ html {
   ));
 }
 
+// Barras de ferramentas compactas: campos, botões e alternadores com a mesma altura (--ctl-h).
+.lt-compact {
+  @include mat.form-field-overrides((
+    container-height: var(--ctl-h, 36px),
+    container-vertical-padding: 6px,
+    container-text-size: 0.9rem,
+  ));
+  @include mat.button-toggle-overrides((
+    height: var(--ctl-h, 36px),
+  ));
+  @include mat.button-overrides((
+    filled-container-height: var(--ctl-h, 36px),
+    outlined-container-height: var(--ctl-h, 36px),
+    filled-container-shape: 6px,
+    outlined-container-shape: 6px,
+    outlined-outline-color: var(--lt-line),
+  ));
+}
+
 body {
   color-scheme: light;
   background-color: var(--lt-concrete);

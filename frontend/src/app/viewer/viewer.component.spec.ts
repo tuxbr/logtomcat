@@ -565,7 +565,7 @@ describe('ViewerComponent', () => {
       expect(c['mode']()).toBe('tail');
       expect(FakeEventSource.instances.length).toBe(0);
       expect(toggles(el)).not.toContain('Ao vivo');
-      expect(el.textContent).not.toContain('Baixar arquivo');
+      expect(el.querySelector('a[download]')).toBeNull();
     });
 
     it('sem SEARCH esconde Filtro', async () => {
@@ -587,7 +587,7 @@ describe('ViewerComponent', () => {
       expectTail(1, 'catalina.out').flush({ lines: [] });
       await fixture.whenStable();
       expect(toggles(el)).toEqual(['Ao vivo', 'Últimas linhas', 'Filtro']);
-      expect(el.textContent).toContain('Baixar arquivo');
+      expect(el.querySelector('a[download]')).not.toBeNull();
     });
 
     it('lista vazia mostra estado sem acesso', async () => {

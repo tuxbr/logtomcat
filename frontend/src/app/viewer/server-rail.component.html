@@ -1,0 +1,35 @@
+<div class="rail-head">
+  <h2 class="rail-title">Servidores</h2>
+  <p class="rail-count">{{ onlineCount() }}/{{ servers().length }} online</p>
+</div>
+@if (showSearch()) {
+  <input class="rail-search" type="search" placeholder="Buscar servidor" aria-label="Buscar servidor"
+         [value]="query()" (input)="onQuery($event)" />
+}
+<ul class="rail-list">
+  @for (g of groups(); track g.label) {
+    @if (groups().length > 1) {
+      <li class="rail-group" aria-hidden="true">{{ g.label }}</li>
+    }
+    @for (s of g.servers; track s.id) {
+      <li>
+        <button type="button" class="srv" [class.selected]="s.id === selectedId()" [attr.aria-pressed]="s.id === selectedId()"
+                (click)="picked.emit(s.id)">
+          <span class="dot" [class.online]="s.status === 'ONLINE'" [attr.aria-label]="s.status === 'ONLINE' ? 'online' : 'offline'"></span>
+          <span class="srv-name">{{ s.name }}</span>
+          @if (s.type === 'DOCKER') {
+            <span class="srv-ver">Docker</span>
+          } @else if (s.tomcatVersion) {
+            <span class="srv-ver">Tomcat {{ s.tomcatVersion }}</span>
+          }
+        </button>
+      </li>
+    }
+  } @empty {
+    @if (servers().length === 0) {
+      <li class="rail-empty">{{ emptyMessage() }}</li>
+    } @else {
+      <li class="rail-none">Nenhum servidor encontrado.</li>
+    }
+  }
+</ul>
