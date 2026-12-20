@@ -129,6 +129,27 @@ class TargetResolverTest {
     }
 
     @Test
+    void wildcardEscondeQuemCasaComAMascara() {
+        gateway.manager(true);
+        gateway.addContainer(ref("c1", "pgadmin_pgadmin.1.a53hw1n", null, true, 10), List.of());
+        gateway.addContainer(ref("c2", "portainer_agent", null, true, 20), List.of());
+        gateway.services.add(new ServiceRef("s1", "pgadmin_pgadmin"));
+        gateway.services.add(new ServiceRef("s2", "api"));
+        TargetResolver r = resolver(List.of("*"), List.of("*"), List.of("pgadmin*"));
+        assertThat(r.exposed()).extracting(Exposed::name).containsExactly("portainer_agent", "api");
+        for (String name : List.of("pgadmin_pgadmin.1.a53hw1n", "pgadmin_pgadmin")) {
+            assertThatThrownBy(() -> r.resolve(name)).as(name)
+                    .isInstanceOfSatisfying(AgentError.class, e -> assertThat(e.code()).isEqualTo("NOT_FOUND"));
+        }
+    }
+
+    @Test
+    void mascaraNaoAfetaListaExplicita() {
+        gateway.addContainer(ref("c1", "pgadmin", null, true, 10), List.of());
+        assertThat(resolver(List.of("pgadmin"), List.of(), List.of("pg*")).resolve("pgadmin").id()).isEqualTo("c1");
+    }
+
+    @Test
     void exclusaoNaoAfetaListaExplicita() {
         gateway.addContainer(ref("c1", "portal", null, true, 10), List.of());
         assertThat(resolver(List.of("portal"), List.of(), List.of("portal")).resolve("portal").id()).isEqualTo("c1");

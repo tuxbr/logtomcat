@@ -80,6 +80,15 @@ class AgentPropertiesTest {
     }
 
     @Test
+    void exclusaoPorMascara() {
+        AgentProperties p = bind(Map.of("logagent.containers", "*", "logagent.exclude", "pgadmin*, web.?"));
+        assertThat(p.excluded("pgadmin_pgadmin.1.a53hw1n")).isTrue();
+        assertThat(p.excluded("web.1")).isTrue();
+        assertThat(p.excluded("web.12")).isFalse();
+        assertThat(p.excluded("portainer_agent")).isFalse();
+    }
+
+    @Test
     void listaVaziaNaoECuringa() {
         AgentProperties p = bind(Map.of("logagent.containers", ""));
         assertThat(p.allContainers()).isFalse();

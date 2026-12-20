@@ -9,7 +9,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
  * Configuracao do agente (prefixo logagent; ex.: LOGAGENT_AUTH_TOKEN, LOGAGENT_CONTAINERS).
- * containers/services aceitam o curinga "*" sozinho (todos); exclude esconde nomes vindos do curinga.
+ * containers/services aceitam o curinga "*" sozinho (todos); exclude esconde nomes vindos do curinga (nome exato
+ * ou mascara com * e ?, ver {@link NameMask}).
  */
 @ConfigurationProperties("logagent")
 public record AgentProperties(
@@ -55,9 +56,12 @@ public record AgentProperties(
         return isWildcard(services);
     }
 
-    /** Nome escondido do curinga (nao afeta as listas nomeadas). */
+    /** Nome escondido do curinga por nome exato ou mascara (nao afeta as listas nomeadas). */
     public boolean excluded(String name) {
-        return exclude.contains(name);
+        for (String pattern : exclude) {
+            if (NameMask.matches(pattern, name)) return true;
+        }
+        return false;
     }
 
     /** O nome pode estar exposto: esta nas listas ou ha curinga (a resolucao decide de fato). */
