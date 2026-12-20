@@ -1,5 +1,5 @@
 # Stack do PAINEL (front + back) para o Portainer (Stacks > Add stack > Web editor).
-# Usa a imagem gerada por 5.build_logtomcat.bat.
+# Usa a imagem gerada por 5.build_logsmonitor.bat.
 # O agente Docker roda em OUTRA maquina: veja docker-compose.portainer.agent.yml.
 #
 # Variaveis (aba "Environment variables" do Portainer):
