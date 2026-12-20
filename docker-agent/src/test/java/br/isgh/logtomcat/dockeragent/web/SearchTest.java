@@ -111,7 +111,7 @@ class SearchTest {
                 .andExpect(status().isOk())
                 .andExpect(content().json("""
                         {"entries":[{"level":"ERROR","text":"ERROR falhou\\n  at x.Y(Y.java) BOOM"}],"truncated":false}""",
-                        false));
+                        JsonCompareMode.LENIENT));
     }
 
     @Test
@@ -199,7 +199,7 @@ class SearchTest {
         mvc.perform(search("to=2026-12-19T15:30"))
                 .andExpect(status().isOk())
                 .andExpect(content().json(
-                        "{\"entries\":[{\"text\":\"INFO a\"},{\"text\":\"INFO b\"}],\"truncated\":true}", false));
+                        "{\"entries\":[{\"text\":\"INFO a\"},{\"text\":\"INFO b\"}],\"truncated\":true}", JsonCompareMode.LENIENT));
         assertThat(gateway.lastRequest().until()).isNull();
         assertThat(gateway.lastRequest().since()).isNull();
         assertThat(gateway.lastRequest().tail()).isEqualTo(3);
