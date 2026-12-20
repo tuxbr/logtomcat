@@ -5,6 +5,7 @@ services:
     image: logagent-docker
     environment:
       LOGAGENT_AUTH_TOKEN: troque-por-um-token-longo
+      # ou "*" para todos os services do Swarm
       LOGAGENT_SERVICES: chatbot_api
       LOGAGENT_CONTAINERS: ""
     volumes:

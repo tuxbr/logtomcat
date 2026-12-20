@@ -2,7 +2,7 @@
 
 Agente que expõe os logs de containers Docker (e de services do Docker Swarm) pela mesma API do `logagent`
 (agente Tomcat): `/api/info`, `/api/files`, `/api/files/{nome}/tail|search|stream|download`. Aqui "arquivo"
-significa "container" ou "service" configurado. O backend do LogTomcat o trata como qualquer outro agente.
+significa "container" ou "service" exposto (listado por nome ou descoberto pelo curinga `*`). O backend do LogTomcat o trata como qualquer outro agente.
 
 O agente só chama rotas `GET` da Engine API: `/version`, `/info`, `/containers/json`, `/containers/{id}/json`,
 `/containers/{id}/logs`, `/services` e `/services/{id}/logs`.
@@ -12,8 +12,9 @@ O agente só chama rotas `GET` da Engine API: `/version`, `/info`, `/containers/
 | Variável | Padrão | Descrição |
 |---|---|---|
 | `LOGAGENT_AUTH_TOKEN` | (obrigatória) | Token Bearer. Sem ele, `503 NOT_CONFIGURED`, como o agente Tomcat. |
-| `LOGAGENT_CONTAINERS` | vazio | Nomes de containers expostos, separados por vírgula (ex.: `chatbot-api,portal`). |
-| `LOGAGENT_SERVICES` | vazio | Nomes de services do Swarm expostos (ex.: `chatbot_api`). |
+| `LOGAGENT_CONTAINERS` | vazio | Nomes de containers expostos, separados por vírgula (ex.: `chatbot-api,portal`), ou `*` para todos os containers em execução. |
+| `LOGAGENT_SERVICES` | vazio | Nomes de services do Swarm expostos (ex.: `chatbot_api`), ou `*` para todos os services. |
+| `LOGAGENT_EXCLUDE` | vazio | Nomes exatos escondidos do curinga `*` (ex.: `logagent-docker,docker-proxy`). Não afeta nomes listados. |
 | `LOGAGENT_TIMEZONE` | fuso do container | Fuso usado para mostrar datas e interpretar `from`/`to`. |
 | `LOGAGENT_MAX_LINES` | `10000` | Igual ao agente Tomcat. |
 | `LOGAGENT_MAX_SCAN_LINES` | `200000` | Máximo de linhas lidas do Docker numa busca. |
@@ -21,8 +22,9 @@ O agente só chama rotas `GET` da Engine API: `/version`, `/info`, `/containers/
 | `LOGAGENT_DOCKER_HOST` | `unix:///var/run/docker.sock` | Endereço do Docker; aceita `tcp://` para um proxy de socket. |
 | `LOGAGENT_ALLOWED_IPS` | vazio (todos) | IPs/CIDRs (IPv4 ou IPv6, literais) que podem chamar o agente; os demais recebem 403. Hostname ou regra malformada impede a subida. |
 
-Um nome não pode aparecer em `LOGAGENT_CONTAINERS` e `LOGAGENT_SERVICES` ao mesmo tempo (o agente não sobe).
-Só o que está nas listas existe para a API; qualquer outro nome responde `404 NOT_FOUND`.
+Um nome não pode aparecer em `LOGAGENT_CONTAINERS` e `LOGAGENT_SERVICES` ao mesmo tempo, e `*` precisa ser o
+único valor da variável (`*,portal` não é aceito): nesses casos o agente não sobe. Só o que está nas listas (ou é
+descoberto pelo curinga) existe para a API; qualquer outro nome responde `404 NOT_FOUND`.
 
 ## Segurança
 
@@ -72,6 +74,18 @@ com rotação, por exemplo `--log-opt max-size=10m --log-opt max-file=5` (ou `lo
   `com.docker.compose.service` é igual ao nome (o em execução mais recente, se houver vários).
 - **Service:** o service do Swarm com esse nome, com o log de todas as réplicas juntas. Exige que o Docker do
   agente seja um manager; caso contrário, `503 NOT_A_MANAGER`.
+
+### Curinga `*`
+
+- **`LOGAGENT_CONTAINERS=*`:** a lista (`/api/files`) mostra os containers em execução, pelo nome do container
+  (no Compose, `projeto-servico-1`), em ordem alfabética, sem os de `LOGAGENT_EXCLUDE`. Abrir um nome aceita
+  qualquer container com esse nome exato, inclusive parado: quem estava vendo um container que parou continua
+  vendo o log. Não há a busca pelo rótulo `com.docker.compose.service`. Num nó do Swarm, os containers das
+  réplicas daquele nó aparecem também (ex.: `servico.1.abc123`).
+- **`LOGAGENT_SERVICES=*`:** a lista mostra todos os services do Swarm, em ordem alfabética, sem os de
+  `LOGAGENT_EXCLUDE`. Se o Docker do agente não for manager, os services são omitidos da lista.
+- **Mesmo nome em container e service:** o service ganha; o container com esse nome não aparece.
+- Os novos containers e services aparecem sem reiniciar o agente.
 
 ## Exemplos
 

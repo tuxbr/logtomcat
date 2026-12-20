@@ -1,11 +1,14 @@
-# Um host com Docker Compose: um agente que le os logs dos containers listados.
+# Um host com Docker Compose: um agente que le os logs de todos os containers em execucao.
 services:
   logagent-docker:
     image: logagent-docker
     restart: unless-stopped
     environment:
       LOGAGENT_AUTH_TOKEN: troque-por-um-token-longo
-      LOGAGENT_CONTAINERS: chatbot-api,portal
+      # "*" = todos os containers em execucao; ou uma lista de nomes, ex.: chatbot-api,portal
+      LOGAGENT_CONTAINERS: "*"
+      # esconde do "*" (nomes exatos dos containers)
+      LOGAGENT_EXCLUDE: logagent-docker
       LOGAGENT_TIMEZONE: America/Sao_Paulo
       # LOGAGENT_ALLOWED_IPS: 172.18.0.0/16
     volumes:

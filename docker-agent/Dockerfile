@@ -18,5 +18,6 @@ COPY --from=build --chown=logagent:logagent /build/app.jar /app/app.jar
 # usuario nao root; o acesso ao docker.sock vem do group_add (GID do socket no host), veja o README
 USER logagent
 EXPOSE 8080
-# LOGAGENT_AUTH_TOKEN (obrigatoria), LOGAGENT_CONTAINERS, LOGAGENT_SERVICES, LOGAGENT_DOCKER_HOST ...
+# LOGAGENT_AUTH_TOKEN (obrigatoria), LOGAGENT_CONTAINERS, LOGAGENT_SERVICES ("*" = todos), LOGAGENT_EXCLUDE,
+# LOGAGENT_DOCKER_HOST ...
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

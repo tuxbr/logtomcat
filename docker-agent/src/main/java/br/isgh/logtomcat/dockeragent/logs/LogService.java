@@ -1,7 +1,6 @@
 package br.isgh.logtomcat.dockeragent.logs;
 
 import br.isgh.logtomcat.dockeragent.config.AgentProperties;
-import br.isgh.logtomcat.dockeragent.docker.ContainerRef;
 import br.isgh.logtomcat.dockeragent.docker.DockerGateway;
 import br.isgh.logtomcat.dockeragent.docker.LogRequest;
 import br.isgh.logtomcat.dockeragent.docker.LogSubscription;
@@ -46,19 +45,14 @@ public class LogService {
         this.resolver = resolver;
     }
 
-    /** Um item por nome configurado; size -1 (nao se aplica), lastModified = criacao do container ou 0. */
+    /** Um item por nome exposto (veja TargetResolver.exposed); size -1, lastModified = criacao do container ou 0. */
     public List<Map<String, Object>> files() {
         List<Map<String, Object>> result = new ArrayList<>();
-        for (String name : props.names()) {
-            long modified = 0;
-            if (!props.isService(name)) {
-                modified = resolver.container(name).map(ContainerRef::created)
-                        .map(c -> c == null ? 0L : c.toEpochMilli()).orElse(0L);
-            }
+        for (Exposed exposed : resolver.exposed()) {
             Map<String, Object> item = new LinkedHashMap<>();
-            item.put("name", name);
+            item.put("name", exposed.name());
             item.put("size", -1L);
-            item.put("lastModified", modified);
+            item.put("lastModified", exposed.created() == null ? 0L : exposed.created().toEpochMilli());
             result.add(item);
         }
         return result;

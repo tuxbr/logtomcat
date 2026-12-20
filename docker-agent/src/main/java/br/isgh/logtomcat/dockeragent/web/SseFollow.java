@@ -45,7 +45,7 @@ public class SseFollow {
     }
 
     public void stream(String name, HttpServletResponse resp) throws IOException {
-        if (!props.names().contains(name)) {
+        if (!props.mayExpose(name)) {
             throw new AgentError(404, "NOT_FOUND");
         }
         if (active.incrementAndGet() > props.maxStreams()) {

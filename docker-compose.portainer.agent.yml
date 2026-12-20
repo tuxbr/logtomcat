@@ -3,7 +3,9 @@
 #
 # Variaveis (aba "Environment variables" do Portainer):
 #   LOGAGENT_AUTH_TOKEN       obrigatoria. Token longo; o mesmo vai no cadastro do servidor Docker no painel
-#   LOGAGENT_CONTAINERS       containers liberados para leitura, separados por virgula
+#   LOGAGENT_CONTAINERS       containers liberados para leitura, separados por virgula, ou * para todos em execucao
+#   LOGAGENT_SERVICES         opcional. services do Swarm (nomes ou *); exige que esta maquina seja manager
+#   LOGAGENT_EXCLUDE          opcional. nomes escondidos do * (ex.: o proprio agente)
 #   LOGAGENT_ALLOWED_IPS      recomendada. IP/CIDR da maquina do painel (ex.: 192.168.60.10/32)
 #   DOCKER_GID                GID do grupo dono do docker.sock no host (stat -c '%g' /var/run/docker.sock)
 #   AGENT_PORT                opcional (padrao: 8081) porta publicada no host do agente
@@ -20,6 +22,8 @@ services:
     environment:
       LOGAGENT_AUTH_TOKEN: ${LOGAGENT_AUTH_TOKEN:?defina LOGAGENT_AUTH_TOKEN}
       LOGAGENT_CONTAINERS: ${LOGAGENT_CONTAINERS:-}
+      LOGAGENT_SERVICES: ${LOGAGENT_SERVICES:-}
+      LOGAGENT_EXCLUDE: ${LOGAGENT_EXCLUDE:-}
       LOGAGENT_ALLOWED_IPS: ${LOGAGENT_ALLOWED_IPS:-}
       LOGAGENT_TIMEZONE: ${LOGAGENT_TIMEZONE:-America/Sao_Paulo}
     volumes:
