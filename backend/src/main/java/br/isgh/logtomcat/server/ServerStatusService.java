@@ -7,10 +7,12 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -25,6 +27,7 @@ public class ServerStatusService {
     private final Clock clock;
     private final Map<Long, Cached> cache = new ConcurrentHashMap<>();
     private final ExecutorService pool;
+    private final Set<Long> refreshing = ConcurrentHashMap.newKeySet();
 
     @Autowired
     public ServerStatusService(AgentClient agent) {
@@ -43,11 +46,41 @@ public class ServerStatusService {
     }
 
     public String status(Server s) {
-        long now = clock.millis();
         Cached c = cache.get(s.getId());
-        if (c != null && now - c.at() < TTL.toMillis()) {
+        if (fresh(c)) {
             return c.status();
         }
+        return check(s);
+    }
+
+    /**
+     * Status para a lista. Cache vencido volta na hora e e atualizado em segundo plano (uma consulta por
+     * servidor de cada vez), para um servidor fora do ar nao segurar a resposta. So o servidor que nunca
+     * foi consultado (inicio da aplicacao, recem-editado) e consultado na hora, em paralelo.
+     */
+    public Map<Long, String> statuses(List<Server> servers) {
+        Map<Long, String> out = new HashMap<>();
+        Map<Long, CompletableFuture<String>> futures = new HashMap<>();
+        for (Server s : servers) {
+            Cached c = cache.get(s.getId());
+            if (c == null) {
+                futures.put(s.getId(), CompletableFuture.supplyAsync(() -> status(s), pool));
+                continue;
+            }
+            if (!fresh(c)) {
+                refreshInBackground(s);
+            }
+            out.put(s.getId(), c.status());
+        }
+        futures.forEach((id, f) -> out.put(id, await(f)));
+        return out;
+    }
+
+    private boolean fresh(Cached c) {
+        return c != null && clock.millis() - c.at() < TTL.toMillis();
+    }
+
+    private String check(Server s) {
         String st;
         try {
             agent.info(s);
@@ -59,15 +92,21 @@ public class ServerStatusService {
         return st;
     }
 
-    /** Consulta os servidores sem cache valido em paralelo. */
-    public Map<Long, String> statuses(List<Server> servers) {
-        Map<Long, CompletableFuture<String>> futures = new HashMap<>();
-        for (Server s : servers) {
-            futures.put(s.getId(), CompletableFuture.supplyAsync(() -> status(s), pool));
+    private void refreshInBackground(Server s) {
+        if (!refreshing.add(s.getId())) {
+            return;
         }
-        Map<Long, String> out = new HashMap<>();
-        futures.forEach((id, f) -> out.put(id, await(f)));
-        return out;
+        try {
+            pool.execute(() -> {
+                try {
+                    check(s);
+                } finally {
+                    refreshing.remove(s.getId());
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            refreshing.remove(s.getId());
+        }
     }
 
     private static String await(CompletableFuture<String> f) {
