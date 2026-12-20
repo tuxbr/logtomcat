@@ -4,6 +4,8 @@ import org.springframework.http.HttpStatus;
 
 /** Erro de regra da API de perfis; vira {@code {"error": code}} com o status indicado e desfaz a transacao. */
 public class ProfileException extends RuntimeException {
+    private static final long serialVersionUID = 1L;
+
     private final HttpStatus status;
     private final String code;
 

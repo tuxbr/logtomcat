@@ -410,6 +410,8 @@ public class LogProxyController {
      * transferencia abortada.
      */
     static class UpstreamAbortedException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
         UpstreamAbortedException() {
             super("Agente encerrou a resposta antes do fim", null, false, false);
         }

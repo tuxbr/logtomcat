@@ -342,6 +342,8 @@ public class LogSearcher {
 
     /** Interrompe a varredura por estouro de bytes ou de tempo. */
     private static final class ScanLimitException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
         ScanLimitException() {
             super(null, null, false, false);
         }

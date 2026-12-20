@@ -2,6 +2,7 @@ package br.isgh.logtomcat.dockeragent.web;
 
 /** Erro de API com status HTTP e codigo estavel; vira {"error":code} (e "message" quando houver detalhe). */
 public class AgentError extends RuntimeException {
+    private static final long serialVersionUID = 1L;
 
     private final int status;
     private final String code;
