@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  Injector,
   afterNextRender,
   effect,
   inject,
@@ -65,7 +66,10 @@ export class LogLinesComponent {
 
   private readonly viewport = viewChild.required(CdkVirtualScrollViewport);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
   private awayFromBottom = false;
+  private lastTop = 0;
+  private frame = 0;
 
   protected readonly levelClass = levelClass;
   protected readonly highlight = highlight;
@@ -75,28 +79,54 @@ export class LogLinesComponent {
     effect(() => {
       const count = this.lines().length;
       if (this.autoScroll() && count > 0) {
-        const vp = this.viewport();
-        // espera o viewport medir o novo conteúdo antes de rolar
-        requestAnimationFrame(() => vp.scrollToIndex(count - 1));
+        // espera o viewport aplicar o novo conteúdo (altura total) antes de rolar
+        afterNextRender(() => this.stickToEnd(), { injector: this.injector });
       }
     });
     afterNextRender(() => {
       this.viewport()
         .elementScrolled()
         .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe(() => {
-          const away = this.viewport().measureScrollOffset('bottom') > BOTTOM_SLACK;
-          if (away !== this.awayFromBottom) {
-            this.awayFromBottom = away;
-            this.userScrolledUp.emit(away);
-          }
-        });
+        .subscribe(() => this.onScroll());
     });
+    this.destroyRef.onDestroy(() => cancelAnimationFrame(this.frame));
   }
 
   /** Rola até a última linha (usado pelo botão "Ir para o fim"). */
   scrollToEnd(): void {
-    const count = this.lines().length;
-    if (count > 0) this.viewport().scrollToIndex(count - 1);
+    this.stickToEnd();
+  }
+
+  /**
+   * Rola até o fim e confere nos quadros seguintes: o viewport virtual pode ajustar a altura do conteúdo depois da
+   * primeira rolagem (ex.: troca de arquivo), deixando a tela parada no meio.
+   */
+  private stickToEnd(tries = 5): void {
+    cancelAnimationFrame(this.frame);
+    this.frame = requestAnimationFrame(() => {
+      const el = this.viewport().elementRef.nativeElement;
+      el.scrollTop = el.scrollHeight;
+      if (tries > 1) {
+        this.frame = requestAnimationFrame(() => {
+          if (this.autoScroll() && this.viewport().measureScrollOffset('bottom') > 1) this.stickToEnd(tries - 1);
+        });
+      }
+    });
+  }
+
+  /**
+   * Só considera que o usuário saiu do fim quando a posição sobe (rolagem dele); mudanças de altura do conteúdo ou a
+   * própria rolagem automática não desligam o acompanhamento.
+   */
+  private onScroll(): void {
+    const top = this.viewport().measureScrollOffset('top');
+    const nearEnd = this.viewport().measureScrollOffset('bottom') <= BOTTOM_SLACK;
+    const movedUp = top < this.lastTop;
+    this.lastTop = top;
+    const away = nearEnd ? false : movedUp ? true : this.awayFromBottom;
+    if (away !== this.awayFromBottom) {
+      this.awayFromBottom = away;
+      this.userScrolledUp.emit(away);
+    }
   }
 }
