@@ -9,7 +9,7 @@ set APP=826718269742.dkr.ecr.us-east-1.amazonaws.com/logagent
 
 aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin 826718269742.dkr.ecr.us-east-1.amazonaws.com
 
-docker build -t %APP%:latest .
+docker build -t %APP%:latest docker-agent
 docker tag %APP%:latest %APP%:%TAG%
 docker push %APP%:latest
 docker push %APP%:%TAG%
