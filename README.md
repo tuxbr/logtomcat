@@ -120,7 +120,7 @@ O acesso de um usuário a um servidor é a **soma** de duas fontes:
 
 Um usuário que não chega a um servidor por nenhum grupo não o vê.
 
-**Containers por grupo.** Por padrão, um grupo vê todos os containers dos servidores Docker dele, como acontece com os Tomcats. Para cada servidor Docker, o admin pode marcar os containers que o grupo **não** deve ver. A lista vem ao vivo do agente; se ele estiver fora do ar, aparecem os já ocultos e dá para digitar um nome. Containers novos no host ficam visíveis até alguém ocultá-los.
+**Containers por grupo.** Por padrão, um grupo vê todos os containers dos servidores Docker dele, como acontece com os Tomcats. Para cada servidor Docker, o admin pode marcar os containers que o grupo **não** deve ver. A lista vem ao vivo do agente; se ele estiver fora do ar, aparecem os já ocultos e dá para digitar um nome. Containers novos no host ficam visíveis até alguém ocultá-los — exceto os que casam com uma **máscara**: no campo de ocultar dá para digitar `*` (qualquer sequência) e `?` (um caractere), por exemplo `pgadmin*`. A máscara fica gravada como digitada e vale também para containers criados depois (útil no Swarm, onde o sufixo muda a cada réplica).
 
 O acesso a um container é a **soma** dos grupos: basta um grupo do usuário que não oculte o container para ele aparecer, com as ações desse grupo. Os containers ocultos para o usuário nem aparecem na lista do visualizador. Ocultar um container encerra na hora os streams ao vivo e downloads abertos desse usuário nele. Administradores veem tudo.
 

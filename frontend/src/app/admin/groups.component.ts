@@ -28,6 +28,22 @@ interface ContainerOption {
   hidden: boolean;
   /** Gravado como oculto, mas o agente não listou. */
   missing: boolean;
+  /** Entrada com * ou ?: oculta todo container que casar. */
+  mask: boolean;
+  /** Máscara gravada que já oculta este container (a caixa fica marcada e travada). */
+  byMask: string | null;
+  /** Só para máscaras: quantos containers listados ela oculta. */
+  matches: number;
+}
+
+/** Mesmo casamento do backend (FileMask): * = qualquer sequência, ? = um caractere; diferencia maiúsculas. */
+export function isMask(name: string): boolean {
+  return name.includes('*') || name.includes('?');
+}
+
+export function maskMatches(mask: string, name: string): boolean {
+  const re = mask.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
+  return new RegExp(`^${re}$`, 's').test(name);
 }
 
 @Component({
@@ -136,11 +152,15 @@ interface ContainerOption {
                   @if (opts.length > 0) {
                     <ul class="lista" role="group" [attr.aria-label]="'Ocultar containers de ' + s.name">
                       @for (f of opts; track f.name) {
-                        <li [class.oculto]="f.hidden">
-                          <mat-checkbox [checked]="f.hidden" (change)="toggleFile(s.id, f.name, $event.checked)"
-                            [attr.title]="f.name">
+                        <li [class.oculto]="f.hidden || f.byMask" [class.mascara]="f.mask">
+                          <mat-checkbox [checked]="f.hidden || !!f.byMask" [disabled]="!!f.byMask"
+                            (change)="toggleFile(s.id, f.name, $event.checked)" [attr.title]="f.name">
                             <span class="nome">{{ f.name }}</span>
-                            @if (f.missing) {
+                            @if (f.mask) {
+                              <em class="ausente">máscara · {{ f.matches === 1 ? '1 container' : f.matches + ' containers' }}</em>
+                            } @else if (f.byMask) {
+                              <em class="ausente">(oculto por {{ f.byMask }})</em>
+                            } @else if (f.missing) {
                               <em class="ausente">(não encontrado no agente)</em>
                             }
                           </mat-checkbox>
@@ -154,9 +174,10 @@ interface ContainerOption {
 
                 <div class="adicionar">
                   <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                    <mat-label>Ocultar outro container</mat-label>
+                    <mat-label>Ocultar container ou máscara</mat-label>
                     <input matInput #novo [attr.aria-label]="'Nome do container de ' + s.name"
                       (keydown.enter)="addFile(s.id, novo.value); novo.value = ''; $event.preventDefault()" />
+                    <mat-hint>Use * para vários: pgadmin* oculta todos que começam com pgadmin</mat-hint>
                   </mat-form-field>
                   <button mat-stroked-button type="button" (click)="addFile(s.id, novo.value); novo.value = ''">Ocultar</button>
                 </div>
@@ -275,8 +296,10 @@ interface ContainerOption {
     .lista li.oculto .nome { color: var(--lt-ink-soft); text-decoration: line-through; }
     .ausente { display: block; font-size: 0.75rem; color: var(--lt-ink-soft); }
 
-    .adicionar { display: flex; align-items: center; gap: 8px; }
-    .adicionar mat-form-field { width: 280px; }
+    .lista li.mascara .nome { font-weight: 600; }
+    .adicionar { display: flex; align-items: flex-start; gap: 8px; }
+    .adicionar mat-form-field { width: 320px; }
+    .adicionar button { margin-top: 8px; }
     .aviso { margin: 0; color: var(--lt-ink-soft); font-size: 0.85rem; }
 
     .editor-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 24px; border-top: 1px solid var(--lt-line); background: var(--mat-sys-surface-container); border-radius: 0 0 10px 10px; }
@@ -417,9 +440,13 @@ export class GroupsComponent {
   }
 
   protected summaryOf(serverId: number): string {
-    const hidden = this.hiddenCount(serverId);
-    if (hidden === 0) return 'Vê todos os containers';
-    return hidden === 1 ? '1 container oculto' : `${hidden} containers ocultos`;
+    if (this.hiddenCount(serverId) === 0) return 'Vê todos os containers';
+    const opts = this.optionsOf(serverId);
+    const hidden = opts.filter((o) => !o.mask && (o.hidden || o.byMask)).length;
+    const masks = opts.filter((o) => o.mask).length;
+    const parts = [hidden === 1 ? '1 container oculto' : `${hidden} containers ocultos`];
+    if (masks > 0) parts.push(masks === 1 ? '1 máscara' : `${masks} máscaras`);
+    return parts.join(' · ');
   }
 
   /** Containers do agente mais os ocultos gravados; os gravados que o agente não listou ficam marcados como ausentes. */
@@ -427,12 +454,20 @@ export class GroupsComponent {
     const hidden = this.hiddenFiles()[serverId] ?? [];
     const listed = this.listed()[serverId] ?? [];
     const known = serverId in this.listed();
-    const names = [...listed, ...hidden.filter((h) => !listed.includes(h))];
-    return names.map((name) => ({
+    const masks = hidden.filter(isMask);
+    const maskOpts = masks.map((name) => ({
+      name, hidden: true, missing: false, mask: true, byMask: null,
+      matches: listed.filter((l) => maskMatches(name, l)).length,
+    }));
+    const names = [...listed, ...hidden.filter((h) => !isMask(h) && !listed.includes(h))];
+    return [...maskOpts, ...names.map((name) => ({
       name,
       hidden: hidden.includes(name),
       missing: known && !listed.includes(name),
-    }));
+      mask: false,
+      byMask: masks.find((m) => maskMatches(m, name)) ?? null,
+      matches: 0,
+    }))];
   }
 
   protected visibleOptionsOf(serverId: number): ContainerOption[] {

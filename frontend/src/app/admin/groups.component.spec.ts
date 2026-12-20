@@ -4,7 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { CONFIRM } from '../core/dialogs';
 import { AccessGroup, AppUserRow, Profile, ServerSummary } from '../core/models';
-import { GroupsComponent } from './groups.component';
+import { GroupsComponent, maskMatches } from './groups.component';
 
 type C = GroupsComponent & Record<string, any>;
 
@@ -364,6 +364,36 @@ describe('GroupsComponent', () => {
     expect(c['hiddenFiles']()[3]).toEqual(['web', 'velho', 'novo']);
     c['toggleFile'](3, 'velho', false);
     expect(c['hiddenFiles']()[3]).toEqual(['web', 'novo']);
+  });
+
+  it('máscara oculta os containers que casam e é enviada como digitada', async () => {
+    const { fixture, c, el } = await setup();
+    c['startNew']();
+    c['name'].set('G');
+    c['setServers']([3]);
+    http.expectOne('/api/servers/3/files').flush([...FILES, { name: 'web_api.1.x9', size: 0, lastModified: 0 }]);
+    c['addFile'](3, 'web*');
+    await fixture.whenStable();
+    const itens = Array.from(el.querySelectorAll('.lista li')).map((li) => li.textContent?.trim() ?? '');
+    expect(itens[0]).toContain('web*');
+    expect(itens[0]).toContain('máscara · 2 containers');
+    expect(itens.find((t) => t.startsWith('web_api'))).toContain('oculto por web*');
+    expect(el.querySelectorAll('.lista li.oculto').length).toBe(3);
+    expect(el.querySelector('.docker')!.textContent).toContain('2 containers ocultos · 1 máscara');
+    c['save']();
+    const req = http.expectOne('/api/groups');
+    expect(req.request.body.hiddenFiles).toEqual({ 3: ['web*'] });
+    req.flush(GROUPS[0], { status: 201, statusText: 'Created' });
+    http.expectOne('/api/groups').flush(GROUPS);
+    await fixture.whenStable();
+  });
+
+  it('maskMatches usa * e ? como o backend', () => {
+    expect(maskMatches('pgadmin*', 'pgadmin_pgadmin.1.a53hw1n')).toBe(true);
+    expect(maskMatches('pgadmin*', 'portainer_agent')).toBe(false);
+    expect(maskMatches('web.?', 'web.1')).toBe(true);
+    expect(maskMatches('web.?', 'web.12')).toBe(false);
+    expect(maskMatches('a.b*', 'axb')).toBe(false);
   });
 
   it('addFile rejeita nome com mais de 100 caracteres e avisa', async () => {

@@ -12,7 +12,7 @@ import java.util.Set;
 public record UserAccess(boolean admin, Map<Long, ServerGrant> grants) {
     private static final UserAccess NONE = new UserAccess(false, Map.of());
 
-    /** O que um grupo libera num servidor: suas acoes em todos os arquivos, menos os ocultos. */
+    /** O que um grupo libera num servidor: suas acoes em todos os arquivos, menos os ocultos (nomes ou mascaras, ver {@link FileMask}). */
     public record Rule(Set<ServerAction> actions, Set<String> hidden) {}
 
     /** Acesso a um servidor: uma regra por grupo que o libera. VIEW esta sempre implicito. */
@@ -27,7 +27,7 @@ public record UserAccess(boolean admin, Map<Long, ServerGrant> grants) {
             Set<ServerAction> all = EnumSet.of(ServerAction.VIEW);
             boolean seen = false;
             for (Rule r : rules) {
-                if (!r.hidden().contains(file)) {
+                if (!FileMask.anyMatches(r.hidden(), file)) {
                     seen = true;
                     all.addAll(r.actions());
                 }
