@@ -3,7 +3,9 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatMenuModule } from '@angular/material/menu';
 import { MatSelectModule } from '@angular/material/select';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
 import { ApiService } from '../core/api.service';
 import { CONFIRM } from '../core/dialogs';
@@ -19,6 +21,7 @@ import { adminErrorMessage } from './admin-errors';
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
+    MatMenuModule,
   ],
   host: { class: 'page' },
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -26,7 +29,7 @@ import { adminErrorMessage } from './admin-errors';
     <header class="page-head">
       <div>
         <h1 class="page-title">Servidores</h1>
-        <p class="page-lede">Cada servidor é um Tomcat ou um host Docker com o agente instalado. Use Testar conexão no formulário, antes de salvar, ou na lista.</p>
+        <p class="page-lede">Cada servidor é um Tomcat ou um host Docker com o agente instalado. Use Testar conexão no formulário, antes de salvar, ou no menu de ações da lista.</p>
       </div>
       <button mat-flat-button type="button" (click)="startNew()">Novo servidor</button>
     </header>
@@ -122,23 +125,34 @@ import { adminErrorMessage } from './admin-errors';
           }
         </td>
       </ng-container>
-      <ng-container matColumnDef="test">
-        <th mat-header-cell *matHeaderCellDef>Conexão</th>
-        <td mat-cell *matCellDef="let s">{{ testResults()[s.id] }}</td>
-      </ng-container>
       <ng-container matColumnDef="actions">
         <th mat-header-cell *matHeaderCellDef></th>
         <td mat-cell *matCellDef="let s" class="actions">
-          <button mat-button type="button" (click)="toggleActive(s)">{{ s.active === false ? 'Ativar' : 'Desativar' }}</button>
-          <button mat-button type="button" (click)="test(s)">Testar conexão</button>
-          <button mat-button type="button" (click)="startEdit(s)">Editar</button>
-          <button mat-button type="button" (click)="remove(s)">Excluir</button>
+          <button
+            mat-icon-button
+            type="button"
+            class="more"
+            [matMenuTriggerFor]="actionsMenu"
+            [matMenuTriggerData]="{ s: s }"
+            [attr.aria-label]="'Ações do servidor ' + s.name"
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="5" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="19" r="2" /></svg>
+          </button>
         </td>
       </ng-container>
       <tr mat-header-row *matHeaderRowDef="columns"></tr>
       <tr mat-row *matRowDef="let row; columns: columns" [class.inativo]="row.active === false"></tr>
     </table>
     </div>
+
+    <mat-menu #actionsMenu="matMenu" xPosition="before">
+      <ng-template matMenuContent let-s="s">
+        <button mat-menu-item type="button" (click)="test(s)">Testar conexão</button>
+        <button mat-menu-item type="button" (click)="startEdit(s)">Editar</button>
+        <button mat-menu-item type="button" (click)="toggleActive(s)">{{ s.active === false ? 'Ativar' : 'Desativar' }}</button>
+        <button mat-menu-item type="button" class="danger" (click)="remove(s)">Excluir</button>
+      </ng-template>
+    </mat-menu>
   `,
   styles: `
     header { display: flex; align-items: center; justify-content: space-between; }
@@ -151,7 +165,9 @@ import { adminErrorMessage } from './admin-errors';
     .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: #9e9e9e; }
     .dot.online { background: #2e7d32; }
     .parcial { font-size: 12px; color: var(--mat-sys-on-surface-variant); }
-    .actions { white-space: nowrap; text-align: right; }
+    .actions { white-space: nowrap; text-align: right; width: 56px; }
+    .more svg { fill: currentColor; }
+    .danger { color: var(--mat-sys-error); }
     .form-test { margin-left: 8px; }
     tr.inativo td:not(.actions) { color: var(--mat-sys-on-surface-variant); }
   `,
@@ -160,9 +176,10 @@ export class ServersComponent {
   private readonly api = inject(ApiService);
   private readonly confirm = inject(CONFIRM);
 
-  protected readonly columns = ['status', 'name', 'baseUrl', 'type', 'tomcatVersion', 'groups', 'test', 'actions'];
+  private readonly snack = inject(MatSnackBar);
+
+  protected readonly columns = ['status', 'name', 'baseUrl', 'type', 'tomcatVersion', 'groups', 'actions'];
   protected readonly servers = signal<ServerSummary[]>([]);
-  protected readonly testResults = signal<Record<number, string>>({});
   protected readonly message = signal<string | null>(null);
 
   protected readonly editing = signal(false);
@@ -279,13 +296,20 @@ export class ServersComponent {
     });
   }
 
+  /** O resultado aparece num aviso flutuante; falhas ficam até serem fechadas. */
   protected test(s: ServerSummary): void {
-    this.setTestResult(s.id, 'Testando…');
+    this.snack.open(`${s.name}: testando conexão…`);
     this.api.testServer(s.id).subscribe({
       next: (r) =>
-        this.setTestResult(s.id, r.ok ? `OK: ${r.info?.serverInfo ?? 'agente respondeu'}` : `Falhou: ${r.error ?? 'erro'}`),
-      error: () => this.setTestResult(s.id, 'Falhou: erro ao testar'),
+        r.ok
+          ? this.notify(`${s.name}: OK: ${r.info?.serverInfo ?? 'agente respondeu'}`, true)
+          : this.notify(`${s.name}: Falhou: ${r.error ?? 'erro'}`, false),
+      error: () => this.notify(`${s.name}: Falhou: erro ao testar`, false),
     });
+  }
+
+  private notify(text: string, ok: boolean): void {
+    this.snack.open(text, 'Fechar', ok ? { duration: 6000 } : {});
   }
 
   protected testForm(): void {
@@ -325,10 +349,6 @@ export class ServersComponent {
     this.message.set(null);
     this.formTestResult.set(null);
     this.editing.set(true);
-  }
-
-  private setTestResult(id: number, text: string): void {
-    this.testResults.update((m) => ({ ...m, [id]: text }));
   }
 
   private load(): void {

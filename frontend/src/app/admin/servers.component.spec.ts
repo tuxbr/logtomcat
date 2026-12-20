@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { CONFIRM } from '../core/dialogs';
 import { ServerAction, ServerSummary } from '../core/models';
 import { ServersComponent } from './servers.component';
@@ -84,8 +85,25 @@ describe('ServersComponent', () => {
     const row = el.querySelector('tr.mat-mdc-row')!;
     expect(row.classList).toContain('inativo');
     expect(row.textContent).toContain('Desativado');
-    expect(row.textContent).toContain('Ativar');
-    expect(row.textContent).not.toContain('Desativar');
+    (row.querySelector('button.more') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    const menu = document.querySelector('.mat-mdc-menu-panel')!.textContent ?? '';
+    expect(menu).toContain('Ativar');
+    expect(menu).not.toContain('Desativar');
+  });
+
+  it('as ações ficam num menu por linha, sem coluna Conexão', async () => {
+    const { fixture, el } = await setup();
+    const headers = Array.from(el.querySelectorAll('tr.mat-mdc-header-row th')).map((th) => th.textContent?.trim());
+    expect(headers).not.toContain('Conexão');
+    const row = el.querySelector('tr.mat-mdc-row')!;
+    expect(row.textContent).not.toContain('Editar');
+    (row.querySelector('button.more') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    const items = Array.from(document.querySelectorAll('.mat-mdc-menu-panel [mat-menu-item]')).map((b) =>
+      b.textContent?.trim(),
+    );
+    expect(items).toEqual(['Testar conexão', 'Editar', 'Desativar', 'Excluir']);
   });
 
   it('desativar pede confirmação e chama PUT active=false', async () => {
@@ -269,17 +287,18 @@ describe('ServersComponent', () => {
     expect(el.textContent).toContain('URL inválida');
   });
 
-  it('Testar conexão mostra serverInfo ou a mensagem de erro', async () => {
-    const { fixture, c, el } = await setup();
+  it('Testar conexão mostra serverInfo ou a mensagem de erro num aviso', async () => {
+    const { c } = await setup();
+    const open = vi.spyOn(TestBed.inject(MatSnackBar), 'open');
     c['test'](LIST[0]);
+    expect(open).toHaveBeenLastCalledWith('srv-app01: testando conexão…');
     http
       .expectOne('/api/servers/1/test')
       .flush({ ok: true, info: { serverInfo: 'Apache Tomcat/10.1.63', agentVersion: '1.0.0' } });
+    expect(open).toHaveBeenLastCalledWith('srv-app01: OK: Apache Tomcat/10.1.63', 'Fechar', { duration: 6000 });
     c['test'](LIST[1]);
     http.expectOne('/api/servers/2/test').flush({ ok: false, error: 'Token recusado pelo agente' });
-    await fixture.whenStable();
-    expect(el.textContent).toContain('OK: Apache Tomcat/10.1.63');
-    expect(el.textContent).toContain('Falhou: Token recusado pelo agente');
+    expect(open).toHaveBeenLastCalledWith('srv-app02: Falhou: Token recusado pelo agente', 'Fechar', {});
   });
 
   it('Testar conexão no formulário de novo servidor envia URL e token sem gravar', async () => {
