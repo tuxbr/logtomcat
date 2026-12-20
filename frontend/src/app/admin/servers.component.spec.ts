@@ -239,6 +239,36 @@ describe('ServersComponent', () => {
     expect(el.textContent).toContain('Falhou: Token recusado pelo agente');
   });
 
+  it('Testar conexão no formulário de novo servidor envia URL e token sem gravar', async () => {
+    const { fixture, c, el } = await setup();
+    c['startNew']();
+    c['baseUrl'].set(' http://c:8080/logagent ');
+    expect(c['canTestForm']()).toBe(false);
+    c['token'].set('segredo');
+    expect(c['canTestForm']()).toBe(true);
+    c['testForm']();
+    const req = http.expectOne('/api/servers/test');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ id: null, baseUrl: 'http://c:8080/logagent', token: 'segredo' });
+    req.flush({ ok: true, info: { serverInfo: 'Apache Tomcat/10.1.63' } });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(el.querySelector('.form-test')?.textContent).toContain('OK: Apache Tomcat/10.1.63');
+  });
+
+  it('Testar conexão ao editar aceita token vazio e mostra a falha', async () => {
+    const { fixture, c, el } = await setup();
+    c['startEdit'](LIST[0]);
+    expect(c['canTestForm']()).toBe(true);
+    c['testForm']();
+    const req = http.expectOne('/api/servers/test');
+    expect(req.request.body).toEqual({ id: 1, baseUrl: 'http://a:8080/logagent', token: '' });
+    req.flush({ ok: false, error: 'Agente inacessível' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(el.querySelector('.form-test')?.textContent).toContain('Falhou: Agente inacessível');
+  });
+
   it('excluir pede confirmação', async () => {
     const { fixture, c } = await setup();
     confirmAnswer = false;

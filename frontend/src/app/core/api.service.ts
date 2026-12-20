@@ -39,6 +39,10 @@ export class ApiService {
   testServer(id: number): Observable<ServerTestResult> {
     return this.http.post<ServerTestResult>(`/api/servers/${id}/test`, {});
   }
+  /** Testa os dados do formulário sem gravar; token vazio com id usa o token guardado. */
+  testServerDraft(body: { id: number | null; baseUrl: string; token: string }): Observable<ServerTestResult> {
+    return this.http.post<ServerTestResult>('/api/servers/test', body);
+  }
 
   // ---- logs
   listFiles(serverId: number): Observable<LogFileInfo[]> {

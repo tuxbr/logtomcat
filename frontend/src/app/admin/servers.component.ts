@@ -26,7 +26,7 @@ import { adminErrorMessage } from './admin-errors';
     <header class="page-head">
       <div>
         <h1 class="page-title">Servidores</h1>
-        <p class="page-lede">Cada servidor é um Tomcat ou um host Docker com o agente instalado. Depois de cadastrar, use Testar conexão.</p>
+        <p class="page-lede">Cada servidor é um Tomcat ou um host Docker com o agente instalado. Use Testar conexão no formulário, antes de salvar, ou na lista.</p>
       </div>
       <button mat-flat-button type="button" (click)="startNew()">Novo servidor</button>
     </header>
@@ -77,6 +77,10 @@ import { adminErrorMessage } from './admin-errors';
         <mat-card-actions>
           <button mat-flat-button type="button" (click)="save()" [disabled]="!canSave()">Salvar</button>
           <button mat-button type="button" (click)="cancel()">Cancelar</button>
+          <button mat-button type="button" (click)="testForm()" [disabled]="!canTestForm()">Testar conexão</button>
+          @if (formTestResult(); as r) {
+            <span class="form-test" role="status">{{ r }}</span>
+          }
         </mat-card-actions>
       </mat-card>
     }
@@ -147,6 +151,7 @@ import { adminErrorMessage } from './admin-errors';
     .dot.online { background: #2e7d32; }
     .parcial { font-size: 12px; color: var(--mat-sys-on-surface-variant); }
     .actions { white-space: nowrap; text-align: right; }
+    .form-test { margin-left: 8px; }
   `,
 })
 export class ServersComponent {
@@ -174,6 +179,16 @@ export class ServersComponent {
     () =>
       !this.saving() &&
       this.name().trim() !== '' &&
+      this.baseUrl().trim() !== '' &&
+      (this.editingId() !== null || this.token().trim() !== ''),
+  );
+
+  protected readonly formTestResult = signal<string | null>(null);
+  protected readonly formTesting = signal(false);
+  /** Ao editar, token vazio usa o token guardado. */
+  protected readonly canTestForm = computed(
+    () =>
+      !this.formTesting() &&
       this.baseUrl().trim() !== '' &&
       (this.editingId() !== null || this.token().trim() !== ''),
   );
@@ -250,6 +265,24 @@ export class ServersComponent {
     });
   }
 
+  protected testForm(): void {
+    if (!this.canTestForm()) return;
+    this.formTesting.set(true);
+    this.formTestResult.set('Testando…');
+    this.api
+      .testServerDraft({ id: this.editingId(), baseUrl: this.baseUrl().trim(), token: this.token().trim() })
+      .subscribe({
+        next: (r) => {
+          this.formTesting.set(false);
+          this.formTestResult.set(r.ok ? `OK: ${r.info?.serverInfo ?? 'agente respondeu'}` : `Falhou: ${r.error ?? 'erro'}`);
+        },
+        error: (err: unknown) => {
+          this.formTesting.set(false);
+          this.formTestResult.set(`Falhou: ${adminErrorMessage(err)}`);
+        },
+      });
+  }
+
   protected remove(s: ServerSummary): void {
     if (!this.confirm(`Excluir o servidor ${s.name}?`)) return;
     this.api.deleteServer(s.id).subscribe({
@@ -267,6 +300,7 @@ export class ServersComponent {
     this.token.set('');
     this.groupIds.set([]);
     this.message.set(null);
+    this.formTestResult.set(null);
     this.editing.set(true);
   }
 

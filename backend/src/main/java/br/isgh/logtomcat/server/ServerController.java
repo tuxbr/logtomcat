@@ -44,6 +44,8 @@ public class ServerController {
                                 @Size(max = 20) String tomcatVersion, ServerType type,
                                 String token,
                                 @NotNull Set<@NotNull Long> groupIds) {}
+    /** Dados do formulario para testar sem gravar; {@code id} so ao editar. */
+    public record TestRequest(Long id, @NotBlank @Size(max = 500) String baseUrl, String token) {}
 
     private final ServerRepository servers;
     private final TokenCipher cipher;
@@ -175,6 +177,35 @@ public class ServerController {
             return ResponseEntity.notFound().build();
         }
         statusService.evict(id);
+        return ResponseEntity.ok(probe(s));
+    }
+
+    /**
+     * Testa os dados do formulario sem gravar. Token vazio com {@code id} usa o token ja guardado
+     * desse servidor.
+     */
+    @PostMapping("/test")
+    public ResponseEntity<?> testDraft(@Valid @RequestBody TestRequest body) {
+        String url = normalizeUrl(body.baseUrl());
+        if (url == null) {
+            return error(HttpStatus.BAD_REQUEST, "INVALID_URL");
+        }
+        String tokenEnc;
+        if (body.token() != null && !body.token().isBlank()) {
+            tokenEnc = cipher.encrypt(body.token());
+        } else if (body.id() != null) {
+            Server saved = servers.findById(body.id()).orElse(null);
+            if (saved == null) {
+                return ResponseEntity.notFound().build();
+            }
+            tokenEnc = saved.getTokenEnc();
+        } else {
+            return error(HttpStatus.BAD_REQUEST, "TOKEN_REQUIRED");
+        }
+        return ResponseEntity.ok(probe(new Server("teste", url, null, tokenEnc)));
+    }
+
+    private Map<String, Object> probe(Server s) {
         Map<String, Object> out = new LinkedHashMap<>();
         try {
             var r = agent.fetchInfo(s);
@@ -195,7 +226,7 @@ public class ServerController {
             out.put("ok", false);
             out.put("error", "Agente inacessível");
         }
-        return ResponseEntity.ok(out);
+        return out;
     }
 
     private record Saved(Server server, List<GroupRef> groups) {}

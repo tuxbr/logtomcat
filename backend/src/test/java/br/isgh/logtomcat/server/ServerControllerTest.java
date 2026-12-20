@@ -343,6 +343,41 @@ class ServerControllerTest {
                 .andExpect(jsonPath("$.ok").value(false)).andExpect(jsonPath("$.error").value("Agente inacessível"));
     }
 
+    private org.springframework.test.web.servlet.ResultActions testarRascunho(MockHttpSession session, String json)
+            throws Exception {
+        return mvc.perform(csrf(post("/api/servers/test")).session(session)
+                .contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    @Test
+    void testarConexaoDoFormularioSemGravar() throws Exception {
+        fake.respond("/api/info", 200, INFO);
+        testarRascunho(admin, "{\"baseUrl\":\"" + fake.baseUrl() + "/\",\"token\":\"tok-x\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.ok").value(true))
+                .andExpect(jsonPath("$.info.serverInfo").value("Apache Tomcat/9.0.1"));
+        assertThat(fake.lastAuthorization()).isEqualTo("Bearer tok-x");
+        assertThat(servers.count()).isZero();
+
+        testarRascunho(admin, "{\"baseUrl\":\"" + CLOSED + "\",\"token\":\"t\"}")
+                .andExpect(jsonPath("$.ok").value(false)).andExpect(jsonPath("$.error").value("Agente inacessível"));
+        testarRascunho(admin, "{\"baseUrl\":\"ftp://h:1\",\"token\":\"t\"}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_URL"));
+        testarRascunho(admin, "{\"baseUrl\":\"http://h:1\",\"token\":\"\"}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("TOKEN_REQUIRED"));
+        testarRascunho(leitor, "{\"baseUrl\":\"http://h:1\",\"token\":\"t\"}").andExpect(status().isForbidden());
+    }
+
+    @Test
+    void testarConexaoDoFormularioUsaTokenGuardadoAoEditar() throws Exception {
+        fake.respond("/api/info", 200, INFO);
+        Server s = save("a", CLOSED);
+        testarRascunho(admin, "{\"id\":" + s.getId() + ",\"baseUrl\":\"" + fake.baseUrl() + "\",\"token\":\"\"}")
+                .andExpect(jsonPath("$.ok").value(true));
+        assertThat(fake.lastAuthorization()).isEqualTo("Bearer tok-a");
+        assertThat(servers.findById(s.getId()).orElseThrow().getBaseUrl()).isEqualTo(CLOSED);
+        testarRascunho(admin, "{\"id\":99999,\"baseUrl\":\"http://h:1\"}").andExpect(status().isNotFound());
+    }
+
     @Test
     void leitorSoLeServidores() throws Exception {
         Server s = save("a", CLOSED);
