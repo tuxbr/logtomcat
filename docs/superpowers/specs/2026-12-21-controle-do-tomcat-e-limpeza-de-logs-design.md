@@ -79,12 +79,12 @@ precisar descobrir PID.
 **Código.** O módulo `agent/` passa a gerar um `.jar` executável (`logagent.jar`).
 - Reaproveita sem mudança de comportamento o núcleo que já não depende de servlet: `LogFiles`, `TailReader`,
   `LogSearcher`, `LogFollower`, `EntryParser`, `SearchQuery` e seus testes.
-- Troca a camada web (`ApiServlet`, `AuthFilter`, `StreamHandler`, `AgentContextListener`, `web.xml`) por um
-  servidor HTTP embutido.
-- *Decisão nossa:* usar o servidor HTTP do JDK (`com.sun.net.httpserver`), sem dependências, mantendo Java 8 como
-  mínimo (os servidores já têm o Java do Tomcat). O SSE do `stream` vira resposta chunked com flush por evento; o
-  limite `max.streams` e o encerramento por inatividade/desconexão continuam valendo. Se o construtor encontrar
-  problema concreto de SSE no `HttpServer`, um Jetty embutido é a alternativa aceitável.
+- Mantém a camada web de servlet (`ApiServlet`, `AuthFilter`, `StreamHandler`) e a executa num **Tomcat 9
+  embutido** como biblioteca (`tomcat-embed-core`, a mesma que o teste de integração já usa), empacotado num jar
+  único. *Decisão nossa, revista ao ler o código:* o `StreamHandler` usa escrita não bloqueante de servlet e trata
+  cliente lento, desconexão e limite de streams; reescrevê-lo para o servidor HTTP do JDK seria o maior risco do
+  projeto, e o Tomcat embutido o elimina. Java 8 continua sendo o mínimo. Esse Tomcat embutido é só o servidor
+  HTTP do agente: não tem relação com o Tomcat da aplicação.
 - O `.war` e o `build-jakarta.sh` deixam de ser produzidos (*decisão nossa*). Servidores ainda não migrados
   continuam com o war já instalado até serem trocados.
 
@@ -103,8 +103,10 @@ Reiniciar ou matar o Tomcat não o afeta.
 | `service.name` | `tomcat` | Unidade systemd do Tomcat; **fixo na configuração, nunca vem da requisição** |
 | `systemctl` | `/usr/bin/systemctl` | Caminho absoluto |
 
-`serverInfo` do `/api/info`, que hoje vem do Tomcat, passa a ser lido do `systemctl show` ou deixa de ser
-preenchido (fica com o construtor; o painel já tolera `tomcat_version` vazio no cadastro).
+`serverInfo` do `/api/info`, que hoje é a versão do Tomcat onde o war roda, passa a ser
+`"<service.name> (<ActiveState>)"` (ex.: `tomcat (active)`), lido do `systemctl show` (*decisão nossa*: é o que
+ajuda no "Testar conexão" do cadastro). O arquivo de configuração é indicado pela propriedade de sistema
+`logagent.config`, padrão `/etc/logagent/logagent.properties`.
 
 **Execução de comandos.** Sempre `sudo -n <systemctl> <verbo> [--no-block] <service.name>` via `ProcessBuilder`
 com lista de argumentos (sem shell) e tempo limite de 15 s. `sudoers` documentado no README (exemplo para
@@ -179,8 +181,9 @@ antiga e o arquivo vira esparso.
   usuário enxerga.
 - **CSRF:** as rotas novas são `POST` e seguem a proteção CSRF já configurada (`CsrfCookieFilter`).
 - **Auditoria:** cada ação vira um `AuditEvent` com ação `START`, `STOP`, `RESTART`, `KILL`, `DELETE_LOG` (um
-  evento por arquivo apagado) ou `TRUNCATE_LOG`, registrando também a falha (como guardar o resultado fica com o
-  construtor, desde que a tela de auditoria mostre se deu certo).
+  evento por arquivo apagado) ou `TRUNCATE_LOG`, gravado **depois** da resposta do agente. Na falha, a ação ganha
+  o sufixo `_FAILED` (ex.: `KILL_FAILED`; o maior, `TRUNCATE_LOG_FAILED`, cabe nos 20 caracteres da coluna),
+  sem migração (*decisão nossa*).
 - **Status:** a visão do servidor inclui o estado do Tomcat vindo de `/api/status`, para o painel distinguir
   "Tomcat parado" (agente responde, serviço inativo) de "agente fora do ar".
 
@@ -216,14 +219,14 @@ No visualizador, para o servidor selecionado, conforme capacidades e permissões
 
 - No README do módulo: unidade `logagent.service` de exemplo, `sudoers` de exemplo, `logagent.properties` de
   exemplo, requisito do `catalina.out` em append, como restringir a porta ao IP do backend (`allow.from` e/ou
-  firewall). Scripts `.bat` de build atualizados para o `.jar`.
+  firewall).
 - Migração por servidor: instalar o serviço → testar com `curl /api/info` → trocar `base_url`/token no
   cadastro → remover `logagent.war` e `conf/logagent.properties` do Tomcat.
 
 ## 4. Testes
 
-- Agente: os testes atuais do núcleo continuam passando; o teste de integração (`ApiIT`) passa a subir o
-  servidor embutido em vez do Tomcat e cobre as mesmas rotas de leitura (contrato idêntico) e as novas.
+- Agente: os testes atuais do núcleo continuam passando; o teste de integração (`ApiIT`) passa a subir o agente
+  pelo mesmo ponto de entrada do jar e cobre as mesmas rotas de leitura (contrato idêntico) e as novas.
 - Execução do `systemctl` atrás de uma interface, com implementação falsa nos testes (argumentos exatos, timeout,
   erro). Regras de elegibilidade (do dia, `catalina.out`, `..`, link simbólico, nome fora do padrão); truncate;
   autenticação e `allow.from`.
@@ -234,6 +237,4 @@ No visualizador, para o servidor selecionado, conforme capacidades e permissões
 ## 5. Deixado para o construtor
 
 - Formato exato de exibição dos estados e textos de confirmação.
-- Como guardar o resultado (sucesso/falha) na auditoria.
-- O que `serverInfo` passa a conter.
 - Ordem de entrega interna (sugestão: agente standalone só com leitura → controle → limpeza → backend → painel).
