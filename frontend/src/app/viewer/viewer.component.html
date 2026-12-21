@@ -6,7 +6,7 @@
 <app-server-rail [servers]="servers()" [selectedId]="serverId()" [open]="serverSheetOpen()"
                  [emptyMessage]="isAdmin() ? 'Nenhum servidor cadastrado.' : 'Nenhum servidor disponível.'"
                  [loading]="serversLoading()" (reload)="loadServers()"
-                 (picked)="selectServer($event)" />
+                 (picked)="selectServer($event)" (collapse)="setRailCollapsed(true)" />
 
 <section class="work">
   <!-- seletor de servidor: só aparece em telas estreitas -->
@@ -24,6 +24,12 @@
   </button>
 
   <header class="head">
+    @if (railCollapsed()) {
+      <button type="button" class="rail-expand" (click)="setRailCollapsed(false)"
+              aria-label="Mostrar lista de servidores" title="Mostrar lista de servidores">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 5v14M10 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+      </button>
+    }
     @if (server(); as s) {
       <h1 class="srv-title">{{ s.name }}</h1>
       <p class="srv-meta">

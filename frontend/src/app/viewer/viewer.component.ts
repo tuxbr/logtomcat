@@ -44,6 +44,8 @@ const LIVE_ERRORS: Record<string, string> = {
 };
 const MSG_CONNECTION_LOST = `Conexão perdida. ${MSG_UNAVAILABLE}`;
 
+const RAIL_KEY = 'lt.railCollapsed';
+
 @Component({
   selector: 'app-viewer',
   imports: [
@@ -58,7 +60,7 @@ const MSG_CONNECTION_LOST = `Conexão perdida. ${MSG_UNAVAILABLE}`;
     NgTemplateOutlet,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(document:keydown.escape)': 'closeSheets()' },
+  host: { '(document:keydown.escape)': 'closeSheets()', '[class.rail-collapsed]': 'railCollapsed()' },
   templateUrl: './viewer.component.html',
   styleUrl: './viewer.component.scss',
 })
@@ -124,6 +126,14 @@ export class ViewerComponent {
   /** Telas estreitas: lista de servidores e filtros abrem como folhas inferiores. */
   protected readonly serverSheetOpen = signal(false);
   protected readonly filtersOpen = signal(false);
+
+  /** Telas largas: barra de servidores recolhida para dar mais espaço às mensagens (lembrado no navegador). */
+  protected readonly railCollapsed = signal(localStorage.getItem(RAIL_KEY) === '1');
+
+  protected setRailCollapsed(v: boolean): void {
+    this.railCollapsed.set(v);
+    localStorage.setItem(RAIL_KEY, v ? '1' : '0');
+  }
 
   /** Quantos campos do filtro estão preenchidos (contador do botão "Filtros" no celular). */
   protected readonly activeFilters = computed(() => [this.text(), this.from(), this.to()].filter((v) => v !== '').length);

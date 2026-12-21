@@ -26,6 +26,8 @@ export class ServerRailComponent {
   readonly picked = output<number>();
   /** Pedido para recarregar a lista de servidores. */
   readonly reload = output<void>();
+  /** Pedido para recolher a barra (telas largas). */
+  readonly collapse = output<void>();
 
   protected readonly query = signal('');
   protected readonly showSearch = computed(() => this.servers().length >= SEARCH_FROM);

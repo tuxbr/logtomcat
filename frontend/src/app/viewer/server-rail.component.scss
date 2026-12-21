@@ -165,4 +165,5 @@
   :host(.open) { display: flex; }
   .rail-title { font-size: 1rem; text-transform: none; letter-spacing: 0; color: var(--lt-ink); }
   .srv { padding: 10px 8px; }
+  .rail-collapse { display: none; }
 }

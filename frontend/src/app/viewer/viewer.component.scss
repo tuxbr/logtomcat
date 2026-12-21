@@ -6,6 +6,31 @@
   min-height: 0;
 }
 
+@media (min-width: 901px) {
+  :host(.rail-collapsed) {
+    grid-template-columns: minmax(0, 1fr);
+
+    app-server-rail { display: none; }
+  }
+}
+
+.rail-expand {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: var(--lt-ink-soft);
+  background: var(--lt-paper);
+  border: 1px solid var(--lt-line);
+  border-radius: 6px;
+  cursor: pointer;
+
+  &:hover { color: var(--lt-ink); }
+  &:focus-visible { outline: 2px solid var(--lt-signal); outline-offset: -1px; }
+}
+
 .dot {
   flex: none;
   width: 8px;
