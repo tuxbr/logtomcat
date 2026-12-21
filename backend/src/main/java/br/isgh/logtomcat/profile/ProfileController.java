@@ -2,6 +2,7 @@ package br.isgh.logtomcat.profile;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.security.Principal;
 import java.util.List;
@@ -25,7 +26,10 @@ import org.springframework.web.bind.annotation.RestController;
 public class ProfileController {
     public record ProfileRequest(@NotBlank @Size(max = 100) String name, @Size(max = 500) String description) {}
 
-    public record ProfileView(Long id, String name, String description, boolean system, long userCount) {}
+    public record ProfileView(Long id, String name, String description, boolean system, long userCount,
+                              boolean active) {}
+
+    public record ActiveRequest(@NotNull Boolean active) {}
 
     private final ProfileService service;
 
@@ -47,6 +51,11 @@ public class ProfileController {
     @PutMapping("/{id}")
     public ProfileView update(@PathVariable Long id, @Valid @RequestBody ProfileRequest req, Principal principal) {
         return service.update(id, req, principal.getName());
+    }
+
+    @PutMapping("/{id}/active")
+    public ProfileView setActive(@PathVariable Long id, @Valid @RequestBody ActiveRequest req, Principal principal) {
+        return service.setActive(id, req.active(), principal.getName());
     }
 
     @DeleteMapping("/{id}")

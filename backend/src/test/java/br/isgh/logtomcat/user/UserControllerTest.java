@@ -445,4 +445,53 @@ class UserControllerTest {
         mvc.perform(get("/api/users").session(admin))
                 .andExpect(jsonPath("$[?(@.username=='leitor')].mustChangePassword").value(false));
     }
+
+    private long inactiveProfile(String name) {
+        Profile p = new Profile(name, null);
+        p.setActive(false);
+        return profiles.save(p).getId();
+    }
+
+    @Test
+    void perfilInativoNaoRecebeNovoUsuarioNaCriacao() throws Exception {
+        long dev = inactiveProfile("Dev");
+        mvc.perform(csrf(post("/api/users")).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"novo\",\"fullName\":\"Nome\",\"password\":\"12345678\",\"profileIds\":[" + dev + "]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("INACTIVE_PROFILE"));
+        assertThat(users.findByUsername("novo")).isEmpty();
+    }
+
+    @Test
+    void perfilInativoNaoRecebeUsuarioExistente() throws Exception {
+        long dev = inactiveProfile("Dev");
+        Long leitorId = users.findByUsername("leitor").orElseThrow().getId();
+        mvc.perform(csrf(put("/api/users/" + leitorId)).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"profileIds\":[" + dev + "]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("INACTIVE_PROFILE"));
+        assertThat(users.findWithProfilesById(leitorId).orElseThrow().getProfiles()).isEmpty();
+    }
+
+    @Test
+    void quemJaTemPerfilInativoContinuaComEleNasEdicoes() throws Exception {
+        Profile dev = profiles.save(new Profile("Dev", null));
+        Profile ops = profiles.save(new Profile("Ops", null));
+        AppUser leitor = users.findWithProfilesByUsername("leitor").orElseThrow();
+        leitor.getProfiles().add(dev);
+        users.save(leitor);
+        dev.setActive(false);
+        profiles.save(dev);
+        mvc.perform(csrf(put("/api/users/" + leitor.getId())).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"profileIds\":[" + dev.getId() + "," + ops.getId() + "]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.profiles.length()").value(2));
+        mvc.perform(csrf(put("/api/users/" + leitor.getId())).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"profileIds\":[]}"))
+                .andExpect(status().isOk());
+        mvc.perform(csrf(put("/api/users/" + leitor.getId())).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"profileIds\":[" + dev.getId() + "]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("INACTIVE_PROFILE"));
+    }
 }

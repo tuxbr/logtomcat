@@ -74,6 +74,21 @@ public class ProfileService {
         return view(p, count);
     }
 
+    /** So bloqueia novas atribuicoes: quem ja tem o perfil continua com ele e com os acessos que ele da. */
+    public ProfileController.ProfileView setActive(Long id, boolean active, String actor) {
+        Profile p = find(id);
+        if (p.isSystemProfile()) {
+            throw new ProfileException(HttpStatus.BAD_REQUEST, "SYSTEM_PROFILE");
+        }
+        if (p.isActive() != active) {
+            p.setActive(active);
+            profiles.saveAndFlush(p);
+            audit.record(actor, active ? AdminAuditService.PROFILE_ACTIVATED : AdminAuditService.PROFILE_DEACTIVATED,
+                    AdminAuditService.PROFILE, p.getName(), null);
+        }
+        return view(p, users.findUsernamesByProfileIds(List.of(id)).size());
+    }
+
     public void delete(Long id, String actor) {
         Profile p = find(id);
         if (p.isSystemProfile()) {
@@ -108,6 +123,6 @@ public class ProfileService {
 
     private static ProfileController.ProfileView view(Profile p, long userCount) {
         return new ProfileController.ProfileView(p.getId(), p.getName(), p.getDescription(), p.isSystemProfile(),
-                userCount);
+                userCount, p.isActive());
     }
 }

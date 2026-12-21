@@ -19,7 +19,7 @@ import { adminErrorMessage } from './admin-errors';
     <header class="page-head">
       <div>
         <h1 class="page-title">Perfis</h1>
-        <p class="page-lede">Um perfil agrupa usuários. Grupos e servidores podem dar acesso a um perfil inteiro.</p>
+        <p class="page-lede">Um perfil agrupa usuários. Grupos e servidores podem dar acesso a um perfil inteiro. Perfil desativado não recebe novos usuários.</p>
       </div>
       <button mat-flat-button type="button" (click)="startNew()">Novo perfil</button>
     </header>
@@ -69,6 +69,10 @@ import { adminErrorMessage } from './admin-errors';
           <th mat-header-cell *matHeaderCellDef>Usuários</th>
           <td mat-cell *matCellDef="let p">{{ p.userCount }}</td>
         </ng-container>
+        <ng-container matColumnDef="active">
+          <th mat-header-cell *matHeaderCellDef>Situação</th>
+          <td mat-cell *matCellDef="let p">{{ p.active ? 'Ativo' : 'Inativo' }}</td>
+        </ng-container>
         <ng-container matColumnDef="buttons">
           <th mat-header-cell *matHeaderCellDef></th>
           <td mat-cell *matCellDef="let p" class="buttons">
@@ -85,7 +89,7 @@ import { adminErrorMessage } from './admin-errors';
           </td>
         </ng-container>
         <tr mat-header-row *matHeaderRowDef="columns"></tr>
-        <tr mat-row *matRowDef="let row; columns: columns"></tr>
+        <tr mat-row *matRowDef="let row; columns: columns" [class.inativo]="!row.active"></tr>
       </table>
     </div>
 
@@ -93,6 +97,7 @@ import { adminErrorMessage } from './admin-errors';
       <ng-template matMenuContent let-p="p">
         <button mat-menu-item type="button" (click)="startEdit(p)">Editar</button>
         @if (!p.system) {
+          <button mat-menu-item type="button" (click)="toggleActive(p)">{{ p.active ? 'Desativar' : 'Ativar' }}</button>
           <button mat-menu-item type="button" class="danger" (click)="remove(p)">Excluir</button>
         }
       </ng-template>
@@ -108,13 +113,14 @@ import { adminErrorMessage } from './admin-errors';
     .buttons { white-space: nowrap; text-align: right; width: 56px; }
     .more svg { fill: currentColor; }
     .danger { color: var(--mat-sys-error); }
+    tr.inativo td:not(.buttons) { color: var(--mat-sys-on-surface-variant); }
   `,
 })
 export class ProfilesComponent {
   private readonly api = inject(ApiService);
   private readonly confirm = inject(CONFIRM);
 
-  protected readonly columns = ['name', 'description', 'users', 'buttons'];
+  protected readonly columns = ['name', 'description', 'users', 'active', 'buttons'];
   protected readonly profiles = signal<Profile[]>([]);
   protected readonly message = signal<string | null>(null);
 
@@ -169,6 +175,15 @@ export class ProfilesComponent {
         this.saving.set(false);
         this.message.set(adminErrorMessage(err));
       },
+    });
+  }
+
+  /** Desativar só impede novos usuários; quem já tem o perfil continua com ele, então não pede confirmação. */
+  protected toggleActive(p: Profile): void {
+    this.message.set(null);
+    this.api.setProfileActive(p.id, !p.active).subscribe({
+      next: () => this.load(),
+      error: (err: unknown) => this.message.set(adminErrorMessage(err)),
     });
   }
 

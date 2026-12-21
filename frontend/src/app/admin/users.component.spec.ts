@@ -15,15 +15,15 @@ const LIST: AppUserRow[] = [
 ];
 
 const PROFILES: Profile[] = [
-  { id: 1, name: 'Administrador', description: null, system: true, userCount: 1 },
-  { id: 2, name: 'Dev', description: null, system: false, userCount: 1 },
+  { id: 1, name: 'Administrador', description: null, system: true, userCount: 1, active: true },
+  { id: 2, name: 'Dev', description: null, system: false, userCount: 1, active: true },
 ];
 
 describe('UsersComponent', () => {
   let http: HttpTestingController;
   let dialogResult: { password: string; mustChangePassword: boolean } | undefined;
 
-  async function setup(users: AppUserRow[] = LIST) {
+  async function setup(users: AppUserRow[] = LIST, profiles: Profile[] = PROFILES) {
     dialogResult = undefined;
     TestBed.configureTestingModule({
       imports: [UsersComponent],
@@ -38,7 +38,7 @@ describe('UsersComponent', () => {
     const fixture = TestBed.createComponent(UsersComponent);
     fixture.detectChanges();
     http.expectOne('/api/users').flush(users);
-    http.expectOne('/api/profiles').flush(PROFILES);
+    http.expectOne('/api/profiles').flush(profiles);
     await fixture.whenStable();
     return { fixture, c: fixture.componentInstance as C, el: fixture.nativeElement as HTMLElement };
   }
@@ -287,5 +287,39 @@ describe('UsersComponent', () => {
     http.expectOne('/api/users').flush(LIST);
     await fixture.whenStable();
     expect(el.textContent).toContain('O administrador inicial não pode perder o perfil Administrador nem ser desativado.');
+  });
+
+  it('perfil desativado não é oferecido a quem não o tem', async () => {
+    const withInactive: Profile[] = [...PROFILES, { id: 3, name: 'Legado', description: null, system: false, userCount: 1, active: false }];
+    const users: AppUserRow[] = [
+      { ...LIST[0] },
+      { ...LIST[1], profiles: [{ id: 3, name: 'Legado' }] },
+    ];
+    const { fixture, c, el } = await setup(users, withInactive);
+    expect(c['activeProfiles']().map((p: Profile) => p.name)).toEqual(['Administrador', 'Dev']);
+
+    const options = async (select: Element) => {
+      (select.querySelector('.mat-mdc-select-trigger') as HTMLElement).click();
+      await fixture.whenStable();
+      const panels = document.querySelectorAll('.mat-mdc-select-panel');
+      const names = Array.from(panels[panels.length - 1].querySelectorAll('mat-option')).map((o) => o.textContent?.trim());
+      (document.querySelector('.cdk-overlay-backdrop') as HTMLElement).click();
+      await fixture.whenStable();
+      return names;
+    };
+    expect(await options(el.querySelector('section.new mat-select')!)).toEqual(['Administrador', 'Dev']);
+    const rows = el.querySelectorAll('tr.mat-mdc-row');
+    expect(await options(rows[0].querySelector('mat-select')!)).toEqual(['Administrador', 'Dev']);
+    expect(await options(rows[1].querySelector('mat-select')!)).toEqual(['Administrador', 'Dev', 'Legado (inativo)']);
+  });
+
+  it('mostra erro INACTIVE_PROFILE', async () => {
+    const { fixture, c, el } = await setup();
+    c['rowSelect'](LIST[1], [2]);
+    c['rowClosed'](LIST[1], false);
+    http.expectOne('/api/users/2').flush({ error: 'INACTIVE_PROFILE' }, { status: 400, statusText: 'Bad Request' });
+    http.expectOne('/api/users').flush(LIST);
+    await fixture.whenStable();
+    expect(el.textContent).toContain('Perfil desativado não pode receber novos usuários.');
   });
 });

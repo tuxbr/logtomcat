@@ -45,6 +45,7 @@ public class UserService {
             throw taken();
         }
         Set<Profile> chosen = resolve(req.profileIds());
+        rejectInactive(chosen);
         AppUser created = new AppUser(username, req.fullName().trim(), encoder.encode(req.password()));
         created.getProfiles().addAll(chosen);
         created.setMustChangePassword(Boolean.TRUE.equals(req.mustChangePassword()));
@@ -88,6 +89,7 @@ public class UserService {
             Set<Profile> before = new HashSet<>(u.getProfiles());
             Set<Profile> removed = before.stream().filter(p -> !chosen.contains(p)).collect(Collectors.toSet());
             Set<Profile> added = chosen.stream().filter(p -> !before.contains(p)).collect(Collectors.toSet());
+            rejectInactive(added);
             u.getProfiles().removeAll(removed);
             u.getProfiles().addAll(added);
             removed.stream().sorted(Comparator.comparing(Profile::getName)).forEach(p -> audit.record(actor,
@@ -123,6 +125,13 @@ public class UserService {
             throw new UserException("UNKNOWN_PROFILE", HttpStatus.BAD_REQUEST);
         }
         return found;
+    }
+
+    /** Perfil inativo nao recebe novos usuarios. */
+    private static void rejectInactive(Set<Profile> added) {
+        if (added.stream().anyMatch(p -> !p.isActive())) {
+            throw new UserException("INACTIVE_PROFILE", HttpStatus.BAD_REQUEST);
+        }
     }
 
     private static UserException taken() {

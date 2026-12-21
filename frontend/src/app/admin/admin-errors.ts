@@ -29,6 +29,8 @@ export function adminErrorMessage(err: unknown): string {
       return 'É preciso manter pelo menos um administrador ativo.';
     case 'INITIAL_ADMIN':
       return 'O administrador inicial não pode perder o perfil Administrador nem ser desativado.';
+    case 'INACTIVE_PROFILE':
+      return 'Perfil desativado não pode receber novos usuários.';
     case 'UNKNOWN_PROFILE':
       return 'Um dos perfis não existe mais. Recarregue a página.';
     case 'UNKNOWN_GROUP':

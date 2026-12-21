@@ -36,6 +36,8 @@ const ADMIN_ACTION_LABEL: Record<string, string> = {
   PROFILE_CREATED: 'Perfil criado',
   PROFILE_DELETED: 'Perfil excluído',
   PROFILE_RENAMED: 'Perfil renomeado',
+  PROFILE_ACTIVATED: 'Perfil ativado',
+  PROFILE_DEACTIVATED: 'Perfil desativado',
   USER_PROFILE_ADDED: 'Perfil concedido',
   USER_PROFILE_REMOVED: 'Perfil retirado',
   USER_RENAMED: 'Nome alterado',

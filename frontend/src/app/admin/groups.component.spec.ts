@@ -54,9 +54,9 @@ const USERS: AppUserRow[] = [
 ];
 
 const PROFILES: Profile[] = [
-  { id: 1, name: 'Administrador', description: null, system: true, userCount: 1 },
-  { id: 3, name: 'Dev', description: 'Desenvolvedores', system: false, userCount: 0 },
-  { id: 5, name: 'Ops', description: null, system: false, userCount: 0 },
+  { id: 1, name: 'Administrador', description: null, system: true, userCount: 1, active: true },
+  { id: 3, name: 'Dev', description: 'Desenvolvedores', system: false, userCount: 0, active: true },
+  { id: 5, name: 'Ops', description: null, system: false, userCount: 0, active: true },
 ];
 
 describe('GroupsComponent', () => {

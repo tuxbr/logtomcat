@@ -96,6 +96,9 @@ export class ApiService {
   updateProfile(id: number, body: ProfileInput): Observable<Profile> {
     return this.http.put<Profile>(`/api/profiles/${id}`, body);
   }
+  setProfileActive(id: number, active: boolean): Observable<Profile> {
+    return this.http.put<Profile>(`/api/profiles/${id}/active`, { active });
+  }
   deleteProfile(id: number): Observable<void> {
     return this.http.delete<void>(`/api/profiles/${id}`);
   }

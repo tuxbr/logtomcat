@@ -15,6 +15,9 @@ public class Profile {
     private String description;
     @Column(name = "system_profile", nullable = false)
     private boolean systemProfile;
+    /** Perfil inativo nao recebe novos usuarios; quem ja o tem continua com ele. */
+    @Column(nullable = false)
+    private boolean active = true;
 
     protected Profile() {}
 
@@ -29,4 +32,6 @@ public class Profile {
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }
     public boolean isSystemProfile() { return systemProfile; }
+    public boolean isActive() { return active; }
+    public void setActive(boolean active) { this.active = active; }
 }

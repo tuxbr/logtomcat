@@ -44,7 +44,7 @@ const MIN_PASSWORD = 8;
       <mat-form-field appearance="outline" subscriptSizing="dynamic" class="perfis">
         <mat-label>Perfis</mat-label>
         <mat-select multiple [value]="newProfileIds()" (selectionChange)="newProfileIds.set($event.value)">
-          @for (p of profiles(); track p.id) {
+          @for (p of activeProfiles(); track p.id) {
             <mat-option [value]="p.id">{{ p.name }}</mat-option>
           }
         </mat-select>
@@ -83,7 +83,9 @@ const MIN_PASSWORD = 8;
                       (selectionChange)="rowSelect(u, $event.value)" (openedChange)="rowClosed(u, $event)">
             <mat-select-trigger>{{ rowNames(u) }}</mat-select-trigger>
             @for (p of profiles(); track p.id) {
-              <mat-option [value]="p.id" [disabled]="systemLocked(u, p)">{{ p.name }}</mat-option>
+              @if (p.active || has(u, p)) {
+                <mat-option [value]="p.id" [disabled]="systemLocked(u, p)">{{ p.name }}{{ p.active ? '' : ' (inativo)' }}</mat-option>
+              }
             }
           </mat-select>
         </td>
@@ -151,6 +153,13 @@ export class UsersComponent {
   protected readonly newProfileIds = signal<number[]>([]);
   protected readonly newMustChange = signal(false);
   protected readonly profiles = signal<Profile[]>([]);
+  /** Perfil desativado não recebe novos usuários. */
+  protected readonly activeProfiles = computed(() => this.profiles().filter((p) => p.active));
+
+  /** Quem já tem um perfil desativado continua vendo-o na linha, para poder retirá-lo. */
+  protected has(u: AppUserRow, p: Profile): boolean {
+    return u.profiles.some((r) => r.id === p.id);
+  }
 
   /** O usuário inicial não pode perder o Administrador: a opção fica travada na linha dele. */
   protected systemLocked(u: AppUserRow, p: Profile): boolean {

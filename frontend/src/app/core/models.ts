@@ -179,6 +179,8 @@ export interface Profile {
   description: string | null;
   system: boolean;
   userCount: number;
+  /** Perfil inativo não recebe novos usuários; quem já o tem continua com ele. */
+  active: boolean;
 }
 
 export interface ProfileInput {

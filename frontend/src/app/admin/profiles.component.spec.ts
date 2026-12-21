@@ -9,8 +9,8 @@ import { ProfilesComponent } from './profiles.component';
 type C = ProfilesComponent & Record<string, any>;
 
 const PROFILES: Profile[] = [
-  { id: 1, name: 'Administrador', description: 'Acesso total', system: true, userCount: 1 },
-  { id: 2, name: 'Suporte', description: null, system: false, userCount: 3 },
+  { id: 1, name: 'Administrador', description: 'Acesso total', system: true, userCount: 1, active: true },
+  { id: 2, name: 'Suporte', description: null, system: false, userCount: 3, active: true },
 ];
 
 describe('ProfilesComponent', () => {
@@ -80,7 +80,7 @@ describe('ProfilesComponent', () => {
       return items;
     };
     expect(await labels(rows[0])).toEqual(['Editar']);
-    expect(await labels(rows[1])).toEqual(['Editar', 'Excluir']);
+    expect(await labels(rows[1])).toEqual(['Editar', 'Desativar', 'Excluir']);
 
     c['startEdit'](PROFILES[0]);
     await fixture.whenStable();
@@ -121,5 +121,29 @@ describe('ProfilesComponent', () => {
     http.expectOne('/api/profiles').flush([PROFILES[0]]);
     await fixture.whenStable();
     expect(c['profiles']().length).toBe(1);
+  });
+
+  it('desativa e reativa perfil sem confirmação e mostra a situação', async () => {
+    const { fixture, c, el } = await setup();
+    expect(el.querySelectorAll('tr.mat-mdc-row')[1].textContent).toContain('Ativo');
+    c['toggleActive'](PROFILES[1]);
+    expect(confirmSpy).not.toHaveBeenCalled();
+    const off = http.expectOne('/api/profiles/2/active');
+    expect(off.request.method).toBe('PUT');
+    expect(off.request.body).toEqual({ active: false });
+    const inativo = { ...PROFILES[1], active: false };
+    off.flush(inativo);
+    http.expectOne('/api/profiles').flush([PROFILES[0], inativo]);
+    await fixture.whenStable();
+    const row = el.querySelectorAll('tr.mat-mdc-row')[1];
+    expect(row.textContent).toContain('Inativo');
+    expect(row.classList).toContain('inativo');
+
+    c['toggleActive'](inativo);
+    const on = http.expectOne('/api/profiles/2/active');
+    expect(on.request.body).toEqual({ active: true });
+    on.flush(PROFILES[1]);
+    http.expectOne('/api/profiles').flush(PROFILES);
+    await fixture.whenStable();
   });
 });

@@ -227,4 +227,46 @@ class ProfileControllerTest {
                 .andExpect(jsonPath("$[0].profiles.length()").value(1))
                 .andExpect(jsonPath("$[0].profiles[0].name").value("Outro"));
     }
+
+    @Test
+    void desativaEReativaPerfilComAuditoria() throws Exception {
+        long dev = create("Dev");
+        give("joao", dev);
+        audits.deleteAll();
+        send(put("/api/profiles/" + dev + "/active"), "{\"active\":false}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false))
+                .andExpect(jsonPath("$.userCount").value(1));
+        send(put("/api/profiles/" + dev + "/active"), "{\"active\":false}").andExpect(status().isOk());
+        mvc.perform(get("/api/profiles").session(admin))
+                .andExpect(jsonPath("$[?(@.name=='Dev')].active").value(false));
+        assertThat(users.findWithProfilesByUsername("joao").orElseThrow().getProfiles())
+                .extracting(Profile::getName).containsExactly("Dev");
+        send(put("/api/profiles/" + dev + "/active"), "{\"active\":true}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(true));
+        assertThat(audit()).extracting(AdminAuditEvent::getAction)
+                .containsExactly("PROFILE_DEACTIVATED", "PROFILE_ACTIVATED");
+    }
+
+    @Test
+    void naoDesativaAdministrador() throws Exception {
+        long id = profiles.findBySystemProfileTrue().orElseThrow().getId();
+        send(put("/api/profiles/" + id + "/active"), "{\"active\":false}").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("SYSTEM_PROFILE"));
+        assertThat(profiles.findById(id).orElseThrow().isActive()).isTrue();
+    }
+
+    @Test
+    void ativacaoExigeCampoEPerfilExistente() throws Exception {
+        long dev = create("Dev");
+        send(put("/api/profiles/" + dev + "/active"), "{}").andExpect(status().isBadRequest());
+        send(put("/api/profiles/999999/active"), "{\"active\":false}").andExpect(status().isNotFound());
+        mvc.perform(Http.csrf(put("/api/profiles/" + dev + "/active")).session(leitor)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void novoPerfilNasceAtivo() throws Exception {
+        send(post("/api/profiles"), body("Dev", null)).andExpect(jsonPath("$.active").value(true));
+    }
 }
