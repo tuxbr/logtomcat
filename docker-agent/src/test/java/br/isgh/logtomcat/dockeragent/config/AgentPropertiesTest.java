@@ -89,6 +89,17 @@ class AgentPropertiesTest {
     }
 
     @Test
+    void exclusaoDeTasksDoSwarm() {
+        AgentProperties p = bind(Map.of("logagent.containers", "*",
+                "logagent.exclude", "docker-proxy, logagent-docker, portainer*, logagent_*"));
+        assertThat(p.excluded("portainer_agent.fs7q4xqn29wq4v0psk")).isTrue();
+        assertThat(p.excluded("portainer_portainer.1.jyg0g7kz6pygsp2")).isTrue();
+        assertThat(p.excluded("logagent_docker-proxy.1.g7q893vjbb2l0085eahzs63oj")).isTrue();
+        assertThat(p.excluded("logagent_logagent.1.qp442vqwxuhvirio")).isTrue();
+        assertThat(p.excluded("chatbot-api_chatbot-api.1.0045d")).isFalse();
+    }
+
+    @Test
     void listaVaziaNaoECuringa() {
         AgentProperties p = bind(Map.of("logagent.containers", ""));
         assertThat(p.allContainers()).isFalse();
