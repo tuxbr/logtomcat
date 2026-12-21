@@ -44,6 +44,9 @@ const BOTTOM_SLACK = 40;
       color-scheme: dark;
       /* a ancoragem de rolagem do navegador briga com o deslocamento da lista virtual e faz a barra pular sem parar */
       overflow-anchor: none;
+      /* barra horizontal sempre presente: se ela surgisse depois da rolagem automática (linhas largas renderizadas),
+         encolheria a área visível e esconderia a última linha */
+      overflow-x: scroll;
     }
     .viewport ::selection { background: #2f6f85; }
     .line {
@@ -116,7 +119,7 @@ export class LogLinesComponent {
    * Rola até o fim e confere nos quadros seguintes: o viewport virtual pode ajustar a altura do conteúdo depois da
    * primeira rolagem (ex.: troca de arquivo), deixando a tela parada no meio.
    */
-  private stickToEnd(tries = 5): void {
+  private stickToEnd(tries = 10): void {
     cancelAnimationFrame(this.frame);
     this.frame = requestAnimationFrame(() => {
       const el = this.viewport().elementRef.nativeElement;
