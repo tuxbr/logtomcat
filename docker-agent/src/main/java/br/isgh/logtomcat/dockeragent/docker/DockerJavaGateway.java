@@ -40,6 +40,7 @@ import org.springframework.stereotype.Component;
 public class DockerJavaGateway implements DockerGateway {
 
     private static final String COMPOSE_SERVICE = "com.docker.compose.service";
+    private static final String SWARM_SERVICE = "com.docker.swarm.service.name";
     /** Tempo maximo esperando o Docker aceitar (ou recusar) a abertura do log. */
     private static final Duration OPEN_TIMEOUT = Duration.ofSeconds(15);
 
@@ -86,8 +87,9 @@ public class DockerJavaGateway implements DockerGateway {
             String name = names[0].startsWith("/") ? names[0].substring(1) : names[0];
             Map<String, String> labels = c.getLabels();
             String compose = labels == null ? null : labels.get(COMPOSE_SERVICE);
+            String swarm = labels == null ? null : labels.get(SWARM_SERVICE);
             Long created = c.getCreated();
-            result.add(new ContainerRef(c.getId(), name, compose, "running".equalsIgnoreCase(c.getState()),
+            result.add(new ContainerRef(c.getId(), name, compose, swarm, "running".equalsIgnoreCase(c.getState()),
                     created == null ? null : Instant.ofEpochSecond(created)));
         }
         return result;

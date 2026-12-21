@@ -81,7 +81,8 @@ com rotação, por exemplo `--log-opt max-size=10m --log-opt max-file=5` (ou `lo
   (no Compose, `projeto-servico-1`), em ordem alfabética, sem os de `LOGAGENT_EXCLUDE`. Abrir um nome aceita
   qualquer container com esse nome exato, inclusive parado: quem estava vendo um container que parou continua
   vendo o log. Não há a busca pelo rótulo `com.docker.compose.service`. Num nó do Swarm, os containers das
-  réplicas daquele nó aparecem também (ex.: `servico.1.abc123`).
+  réplicas daquele nó aparecem também (ex.: `servico.1.abc123`), a menos que o service delas já esteja na
+  lista (com `LOGAGENT_SERVICES=*` num manager): aí só o service aparece.
 - **`LOGAGENT_SERVICES=*`:** a lista mostra todos os services do Swarm, em ordem alfabética, sem os de
   `LOGAGENT_EXCLUDE`. Se o Docker do agente não for manager, os services são omitidos da lista.
 - **Mesmo nome em container e service:** o service ganha; o container com esse nome não aparece.

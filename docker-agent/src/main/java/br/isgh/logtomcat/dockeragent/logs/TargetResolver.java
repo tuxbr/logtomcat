@@ -29,7 +29,7 @@ public class TargetResolver {
     /**
      * O que a listagem mostra: containers e depois services. Nomes das listas na ordem configurada; nomes do
      * curinga por nome (containers so em execucao; services so com manager), sem os excluidos. Um container
-     * com o mesmo nome de um service exposto nao aparece (o service ganha).
+     * com o mesmo nome de um service exposto nao aparece (o service ganha), nem a task de um service exposto.
      */
     public List<Exposed> exposed() {
         List<ContainerRef> all = props.allContainers() || !props.containers().isEmpty() ? gateway.containers() : List.of();
@@ -38,7 +38,8 @@ public class TargetResolver {
         List<Exposed> result = new ArrayList<>();
         if (props.allContainers()) {
             all.stream()
-                    .filter(c -> c.running() && !props.excluded(c.name()) && !serviceNames.contains(c.name()))
+                    .filter(c -> c.running() && !props.excluded(c.name()) && !serviceNames.contains(c.name())
+                            && !serviceNames.contains(c.swarmService()))
                     .sorted(Comparator.comparing(ContainerRef::name))
                     .forEach(c -> result.add(new Exposed(c.name(), c.created())));
         } else {

@@ -186,6 +186,26 @@ class TargetResolverTest {
     }
 
     @Test
+    void taskDoSwarmSomeQuandoOServiceEstaNaLista() {
+        gateway.manager(true);
+        gateway.services.add(new ServiceRef("s1", "stack_api"));
+        gateway.addContainer(new ContainerRef("c1", "stack_api.1.abc123", null, "stack_api", true,
+                Instant.ofEpochSecond(10)), List.of());
+        gateway.addContainer(ref("c2", "db", null, true, 10), List.of());
+        TargetResolver r = resolver(List.of("*"), List.of("*"), List.of());
+        assertThat(r.exposed()).extracting(Exposed::name).containsExactly("db", "stack_api");
+    }
+
+    @Test
+    void taskDoSwarmApareceSemManager() {
+        gateway.services.add(new ServiceRef("s1", "stack_api"));
+        gateway.addContainer(new ContainerRef("c1", "stack_api.1.abc123", null, "stack_api", true,
+                Instant.ofEpochSecond(10)), List.of());
+        TargetResolver r = resolver(List.of("*"), List.of("*"), List.of());
+        assertThat(r.exposed()).extracting(Exposed::name).containsExactly("stack_api.1.abc123");
+    }
+
+    @Test
     void containerExplicitoPerdeParaServiceCuringa() {
         gateway.manager(true);
         gateway.services.add(new ServiceRef("s1", "api"));
