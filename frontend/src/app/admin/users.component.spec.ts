@@ -262,10 +262,20 @@ describe('UsersComponent', () => {
     const rows = el.querySelectorAll('tr.mat-mdc-row');
     expect(rows[0].textContent).toContain('Inicial');
     expect(rows[1].textContent).not.toContain('Inicial');
-    const desativar = (row: Element) =>
-      Array.from(row.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Desativar') as HTMLButtonElement;
-    expect(desativar(rows[0]).disabled).toBe(true);
-    expect(desativar(rows[1]).disabled).toBe(false);
+    expect(rows[0].textContent).not.toContain('Desativar');
+    const desativar = async (row: Element) => {
+      (row.querySelector('button.more') as HTMLButtonElement).click();
+      await fixture.whenStable();
+      const item = Array.from(document.querySelectorAll('.mat-mdc-menu-panel [mat-menu-item]')).find(
+        (b) => b.textContent?.trim() === 'Desativar',
+      ) as HTMLButtonElement;
+      const disabled = item.disabled;
+      (document.querySelector('.cdk-overlay-backdrop') as HTMLElement).click();
+      await fixture.whenStable();
+      return disabled;
+    };
+    expect(await desativar(rows[0])).toBe(true);
+    expect(await desativar(rows[1])).toBe(false);
     expect(c['systemLocked'](inicial[0], PROFILES[0])).toBe(true);
     expect(c['systemLocked'](inicial[1], PROFILES[0])).toBe(false);
   });

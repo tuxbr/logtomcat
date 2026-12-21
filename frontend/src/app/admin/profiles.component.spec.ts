@@ -69,9 +69,18 @@ describe('ProfilesComponent', () => {
   it('Administrador não tem Excluir e nome fica desabilitado', async () => {
     const { fixture, c, el } = await setup();
     const rows = el.querySelectorAll('tr.mat-mdc-row');
-    const labels = (r: Element) => Array.from(r.querySelectorAll('button')).map((b) => b.textContent?.trim());
-    expect(labels(rows[0])).not.toContain('Excluir');
-    expect(labels(rows[1])).toContain('Excluir');
+    const labels = async (r: Element) => {
+      (r.querySelector('button.more') as HTMLButtonElement).click();
+      await fixture.whenStable();
+      const items = Array.from(document.querySelectorAll('.mat-mdc-menu-panel [mat-menu-item]')).map((b) =>
+        b.textContent?.trim(),
+      );
+      (document.querySelector('.cdk-overlay-backdrop') as HTMLElement).click();
+      await fixture.whenStable();
+      return items;
+    };
+    expect(await labels(rows[0])).toEqual(['Editar']);
+    expect(await labels(rows[1])).toEqual(['Editar', 'Excluir']);
 
     c['startEdit'](PROFILES[0]);
     await fixture.whenStable();

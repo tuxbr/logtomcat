@@ -3,6 +3,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatMenuModule } from '@angular/material/menu';
 import { MatTableModule } from '@angular/material/table';
 import { ApiService } from '../core/api.service';
 import { CONFIRM } from '../core/dialogs';
@@ -11,7 +12,7 @@ import { adminErrorMessage } from './admin-errors';
 
 @Component({
   selector: 'app-profiles',
-  imports: [MatTableModule, MatButtonModule, MatCardModule, MatFormFieldModule, MatInputModule],
+  imports: [MatTableModule, MatButtonModule, MatCardModule, MatFormFieldModule, MatInputModule, MatMenuModule],
   host: { class: 'page' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -71,16 +72,31 @@ import { adminErrorMessage } from './admin-errors';
         <ng-container matColumnDef="buttons">
           <th mat-header-cell *matHeaderCellDef></th>
           <td mat-cell *matCellDef="let p" class="buttons">
-            <button mat-button type="button" (click)="startEdit(p)">Editar</button>
-            @if (!p.system) {
-              <button mat-button type="button" (click)="remove(p)">Excluir</button>
-            }
+            <button
+              mat-icon-button
+              type="button"
+              class="more"
+              [matMenuTriggerFor]="actionsMenu"
+              [matMenuTriggerData]="{ p: p }"
+              [attr.aria-label]="'Ações do perfil ' + p.name"
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="5" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="19" r="2" /></svg>
+            </button>
           </td>
         </ng-container>
         <tr mat-header-row *matHeaderRowDef="columns"></tr>
         <tr mat-row *matRowDef="let row; columns: columns"></tr>
       </table>
     </div>
+
+    <mat-menu #actionsMenu="matMenu" xPosition="before">
+      <ng-template matMenuContent let-p="p">
+        <button mat-menu-item type="button" (click)="startEdit(p)">Editar</button>
+        @if (!p.system) {
+          <button mat-menu-item type="button" class="danger" (click)="remove(p)">Excluir</button>
+        }
+      </ng-template>
+    </mat-menu>
   `,
   styles: `
     header { display: flex; align-items: center; justify-content: space-between; }
@@ -89,7 +105,9 @@ import { adminErrorMessage } from './admin-errors';
     .wide { width: 360px; }
     .tag { margin-left: 6px; padding: 1px 8px; border-radius: 10px; font-size: 0.75rem; background: var(--mat-sys-secondary-container); color: var(--mat-sys-on-secondary-container); }
     .msg { background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); padding: 6px 10px; border-radius: 4px; }
-    .buttons { white-space: nowrap; text-align: right; }
+    .buttons { white-space: nowrap; text-align: right; width: 56px; }
+    .more svg { fill: currentColor; }
+    .danger { color: var(--mat-sys-error); }
   `,
 })
 export class ProfilesComponent {

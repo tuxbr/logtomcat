@@ -4,6 +4,7 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatMenuModule } from '@angular/material/menu';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { ApiService } from '../core/api.service';
@@ -16,7 +17,7 @@ const MIN_PASSWORD = 8;
 
 @Component({
   selector: 'app-users',
-  imports: [MatTableModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatSelectModule],
+  imports: [MatTableModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatMenuModule],
   host: { class: 'page' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -94,14 +95,29 @@ const MIN_PASSWORD = 8;
       <ng-container matColumnDef="actions">
         <th mat-header-cell *matHeaderCellDef></th>
         <td mat-cell *matCellDef="let u" class="actions">
-          <button mat-button type="button" [disabled]="u.initialAdmin && u.active" (click)="toggleActive(u)">{{ u.active ? 'Desativar' : 'Ativar' }}</button>
-          <button mat-button type="button" (click)="resetPassword(u)">Redefinir senha</button>
+          <button
+            mat-icon-button
+            type="button"
+            class="more"
+            [matMenuTriggerFor]="actionsMenu"
+            [matMenuTriggerData]="{ u: u }"
+            [attr.aria-label]="'Ações do usuário ' + u.username"
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="5" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="19" r="2" /></svg>
+          </button>
         </td>
       </ng-container>
       <tr mat-header-row *matHeaderRowDef="columns"></tr>
       <tr mat-row *matRowDef="let row; columns: columns"></tr>
     </table>
     </div>
+
+    <mat-menu #actionsMenu="matMenu" xPosition="before">
+      <ng-template matMenuContent let-u="u">
+        <button mat-menu-item type="button" (click)="resetPassword(u)">Redefinir senha</button>
+        <button mat-menu-item type="button" [disabled]="u.initialAdmin && u.active" (click)="toggleActive(u)">{{ u.active ? 'Desativar' : 'Ativar' }}</button>
+      </ng-template>
+    </mat-menu>
   `,
   styles: `
     .new { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
@@ -114,7 +130,8 @@ const MIN_PASSWORD = 8;
     .row-name:hover { border-color: var(--lt-line); }
     .row-name:focus { border-color: var(--lt-signal); background: #fff; outline: none; }
     .row-select { max-width: 220px; }
-    .actions { white-space: nowrap; text-align: right; }
+    .actions { white-space: nowrap; text-align: right; width: 56px; }
+    .more svg { fill: currentColor; }
     .tag { margin-left: 6px; padding: 1px 6px; border-radius: 8px; font-size: 12px; background: var(--mat-sys-secondary-container); color: var(--mat-sys-on-secondary-container); }
   `,
 })

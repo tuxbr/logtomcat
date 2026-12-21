@@ -4,6 +4,7 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatExpansionModule } from '@angular/material/expansion';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatMenuModule } from '@angular/material/menu';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { ApiService } from '../core/api.service';
@@ -56,6 +57,7 @@ export function maskMatches(mask: string, name: string): boolean {
     MatCheckboxModule,
     MatExpansionModule,
     MatSelectModule,
+    MatMenuModule,
   ],
   host: { class: 'page' },
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -256,15 +258,30 @@ export function maskMatches(mask: string, name: string): boolean {
         <ng-container matColumnDef="buttons">
           <th mat-header-cell *matHeaderCellDef></th>
           <td mat-cell *matCellDef="let g" class="buttons">
-            <button mat-button type="button" (click)="toggleActive(g)">{{ g.active ? 'Desativar' : 'Ativar' }}</button>
-            <button mat-button type="button" (click)="startEdit(g)">Editar</button>
-            <button mat-button type="button" (click)="remove(g)">Excluir</button>
+            <button
+              mat-icon-button
+              type="button"
+              class="more"
+              [matMenuTriggerFor]="actionsMenu"
+              [matMenuTriggerData]="{ g: g }"
+              [attr.aria-label]="'Ações do grupo ' + g.name"
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="5" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="19" r="2" /></svg>
+            </button>
           </td>
         </ng-container>
         <tr mat-header-row *matHeaderRowDef="columns"></tr>
         <tr mat-row *matRowDef="let row; columns: columns" [class.inativo]="!row.active"></tr>
       </table>
     </div>
+
+    <mat-menu #actionsMenu="matMenu" xPosition="before">
+      <ng-template matMenuContent let-g="g">
+        <button mat-menu-item type="button" (click)="startEdit(g)">Editar</button>
+        <button mat-menu-item type="button" (click)="toggleActive(g)">{{ g.active ? 'Desativar' : 'Ativar' }}</button>
+        <button mat-menu-item type="button" class="danger" (click)="remove(g)">Excluir</button>
+      </ng-template>
+    </mat-menu>
   `,
   styles: `
     .editor { margin-bottom: 20px; overflow: visible; }
@@ -306,7 +323,9 @@ export function maskMatches(mask: string, name: string): boolean {
     .editor .msg { margin: 0 24px 16px; }
 
     .msg { background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); padding: 8px 12px; border-radius: 6px; }
-    .buttons { white-space: nowrap; text-align: right; }
+    .buttons { white-space: nowrap; text-align: right; width: 56px; }
+    .more svg { fill: currentColor; }
+    .danger { color: var(--mat-sys-error); }
     tr.inativo td:not(.buttons) { color: var(--mat-sys-on-surface-variant); }
 
     @media (max-width: 760px) {

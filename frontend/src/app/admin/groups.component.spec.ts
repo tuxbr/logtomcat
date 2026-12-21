@@ -106,7 +106,7 @@ describe('GroupsComponent', () => {
     const headers = Array.from(el.querySelectorAll('th')).map((th) => th.textContent?.trim());
     expect(headers).toContain('Perfis');
     const cells = Array.from(el.querySelectorAll('tr.mat-mdc-row td')).map((td) => td.textContent?.trim());
-    expect(cells).toEqual(['Infra', 'Ver · Buscar', '2', '3', '1', 'Ativo', 'DesativarEditarExcluir']);
+    expect(cells).toEqual(['Infra', 'Ver · Buscar', '2', '3', '1', 'Ativo', '']);
   });
 
   it('cria grupo com perfis', async () => {
@@ -441,7 +441,12 @@ describe('GroupsComponent', () => {
     const row = el.querySelector('tr.mat-mdc-row')!;
     expect(row.classList).toContain('inativo');
     expect(row.textContent).toContain('Inativo');
-    expect(row.textContent).toContain('Ativar');
+    (row.querySelector('button.more') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    const items = Array.from(document.querySelectorAll('.mat-mdc-menu-panel [mat-menu-item]')).map((b) =>
+      b.textContent?.trim(),
+    );
+    expect(items).toEqual(['Editar', 'Ativar', 'Excluir']);
   });
 
   it('ativar não pede confirmação e chama PUT active=true', async () => {
