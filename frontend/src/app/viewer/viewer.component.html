@@ -5,6 +5,7 @@
 
 <app-server-rail [servers]="servers()" [selectedId]="serverId()" [open]="serverSheetOpen()"
                  [emptyMessage]="isAdmin() ? 'Nenhum servidor cadastrado.' : 'Nenhum servidor disponível.'"
+                 [loading]="serversLoading()" (reload)="loadServers()"
                  (picked)="selectServer($event)" />
 
 <section class="work">

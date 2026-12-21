@@ -71,6 +71,7 @@ export class ViewerComponent {
   protected readonly servers = signal<ServerSummary[]>([]);
   /** Vira true quando /api/servers responde; evita mostrar o estado sem acesso durante o carregamento. */
   protected readonly serversLoaded = signal(false);
+  protected readonly serversLoading = signal(false);
   protected readonly serverId = signal<number | null>(null);
   protected readonly files = signal<LogFileInfo[]>([]);
   protected readonly file = signal<string | null>(null);
@@ -145,15 +146,20 @@ export class ViewerComponent {
   }
 
   protected loadServers(): void {
+    this.serversLoading.set(true);
     this.api.listServers().subscribe({
       next: (list) => {
+        this.serversLoading.set(false);
         // servidor desativado só chega para o admin, que o gerencia na administração; aqui ele não aparece
         this.servers.set(list.filter((s) => s.active !== false));
         this.serversLoaded.set(true);
         // as ações podem ter mudado: se o modo atual deixou de valer, volta para "Últimas linhas"
         if (this.server() && !this.modeAllowed(this.mode())) this.setMode('tail');
       },
-      error: () => this.error.set('Não foi possível carregar a lista de servidores.'),
+      error: () => {
+        this.serversLoading.set(false);
+        this.error.set('Não foi possível carregar a lista de servidores.');
+      },
     });
   }
 

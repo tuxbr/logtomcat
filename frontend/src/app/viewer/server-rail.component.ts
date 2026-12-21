@@ -21,7 +21,11 @@ export class ServerRailComponent {
   readonly open = input(false);
   /** Texto exibido quando não há nenhum servidor. */
   readonly emptyMessage = input('Nenhum servidor disponível.');
+  /** Enquanto true, o botão de atualizar gira e fica desabilitado. */
+  readonly loading = input(false);
   readonly picked = output<number>();
+  /** Pedido para recarregar a lista de servidores. */
+  readonly reload = output<void>();
 
   protected readonly query = signal('');
   protected readonly showSearch = computed(() => this.servers().length >= SEARCH_FROM);

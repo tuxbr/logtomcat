@@ -75,6 +75,19 @@ describe('ServerRailComponent', () => {
     expect(picked).toEqual([7]);
   });
 
+  it('botão de atualizar emite reload e fica desabilitado enquanto carrega', async () => {
+    const { fixture, el } = await setup([srv(1, 'a')]);
+    let reloads = 0;
+    fixture.componentInstance.reload.subscribe(() => reloads++);
+    const btn = el.querySelector('.rail-reload') as HTMLButtonElement;
+    btn.click();
+    expect(reloads).toBe(1);
+    fixture.componentRef.setInput('loading', true);
+    await fixture.whenStable();
+    expect(btn.disabled).toBe(true);
+    expect(btn.classList).toContain('spinning');
+  });
+
   it('classe open acompanha a entrada', async () => {
     const { fixture, el } = await setup([srv(1, 'a')]);
     expect(el.classList.contains('open')).toBe(false);

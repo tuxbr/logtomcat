@@ -51,6 +51,16 @@ describe('ViewerComponent', () => {
 
   afterEach(() => http.verify());
 
+  it('botão de atualizar da lista recarrega os servidores', async () => {
+    const { fixture, c, el } = await setup();
+    (el.querySelector('.rail-reload') as HTMLButtonElement).click();
+    expect(c['serversLoading']()).toBe(true);
+    http.expectOne('/api/servers').flush([...SERVERS, { ...SERVERS[0], id: 99, name: 'novo' }]);
+    await fixture.whenStable();
+    expect(c['serversLoading']()).toBe(false);
+    expect(c['servers']().map((s: ServerSummary) => s.id)).toContain(99);
+  });
+
   it('não mostra servidor desativado (só o admin o recebe)', async () => {
     const { fixture, c } = await setup();
     c['loadServers']();
