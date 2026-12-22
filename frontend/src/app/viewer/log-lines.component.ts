@@ -115,6 +115,12 @@ export class LogLinesComponent {
     this.stickToEnd();
   }
 
+  /** A altura da área mudou: a lista virtual só percebe sozinha quando a janela é redimensionada. */
+  resized(): void {
+    this.viewport().checkViewportSize();
+    if (this.autoScroll()) this.stickToEnd();
+  }
+
   /**
    * Rola até o fim e confere nos quadros seguintes: o viewport virtual pode ajustar a altura do conteúdo depois da
    * primeira rolagem (ex.: troca de arquivo), deixando a tela parada no meio.

@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { Observable, Subscription } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
@@ -60,7 +60,11 @@ const RAIL_KEY = 'lt.railCollapsed';
     NgTemplateOutlet,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(document:keydown.escape)': 'closeSheets()', '[class.rail-collapsed]': 'railCollapsed()' },
+  host: {
+    '(document:keydown.escape)': 'onEscape()',
+    '[class.rail-collapsed]': 'railCollapsed()',
+    '[class.log-expanded]': 'logExpanded()',
+  },
   templateUrl: './viewer.component.html',
   styleUrl: './viewer.component.scss',
 })
@@ -68,6 +72,7 @@ export class ViewerComponent {
   private readonly api = inject(ApiService);
   private readonly live = inject(LiveStreamService);
   protected readonly isAdmin = inject(AuthService).isAdmin;
+  private readonly injector = inject(Injector);
   private readonly logLines = viewChild(LogLinesComponent);
 
   protected readonly servers = signal<ServerSummary[]>([]);
@@ -133,6 +138,20 @@ export class ViewerComponent {
   protected setRailCollapsed(v: boolean): void {
     this.railCollapsed.set(v);
     localStorage.setItem(RAIL_KEY, v ? '1' : '0');
+  }
+
+  /** Área do log ocupando toda a altura da janela, sem o menu superior e a barra de ferramentas. */
+  protected readonly logExpanded = signal(false);
+
+  protected setLogExpanded(v: boolean): void {
+    if (v === this.logExpanded()) return;
+    this.logExpanded.set(v);
+    afterNextRender(() => this.logLines()?.resized(), { injector: this.injector });
+  }
+
+  protected onEscape(): void {
+    this.closeSheets();
+    this.setLogExpanded(false);
   }
 
   /** Quantos campos do filtro estão preenchidos (contador do botão "Filtros" no celular). */

@@ -192,6 +192,11 @@
         }
         <span class="file-name" [title]="file()">{{ file() }}</span>
       }
+      <button type="button" class="expand" (click)="setLogExpanded(!logExpanded())"
+              [attr.aria-label]="logExpanded() ? 'Restaurar área do log' : 'Expandir área do log'"
+              [title]="logExpanded() ? 'Restaurar área do log (Esc)' : 'Expandir área do log'">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path [attr.d]="logExpanded() ? 'M12 3v6M9 6.5l3 3 3-3M12 21v-6M9 17.5l3-3 3 3' : 'M12 10V3M9 6l3-3 3 3M12 14v7M9 18l3 3 3-3'" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+      </button>
     </footer>
   </div>
 </section>

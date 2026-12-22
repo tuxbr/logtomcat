@@ -14,6 +14,18 @@
   }
 }
 
+/* log expandido: cobre o menu superior e deixa só a lateral, os avisos e as mensagens */
+:host(.log-expanded) {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  height: auto;
+  background: var(--lt-concrete);
+
+  .head, .toolbar, .picker { display: none; }
+  .work { padding: 8px; }
+}
+
 .rail-expand {
   flex: none;
   display: inline-grid;
@@ -269,6 +281,26 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+.expand {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 24px;
+  margin-left: auto;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+
+  &:hover { color: var(--lt-screen-text); background: var(--lt-petrol-2); }
+  &:focus-visible { outline: 2px solid #3cc4cf; outline-offset: -2px; }
+}
+
+.file-name + .expand { margin-left: 0; }
 
 .live {
   display: inline-flex;
