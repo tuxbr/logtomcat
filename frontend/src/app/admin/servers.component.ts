@@ -40,15 +40,15 @@ import { adminErrorMessage } from './admin-errors';
           <mat-card-title>{{ editingId() === null ? 'Novo servidor' : 'Editar servidor' }}</mat-card-title>
         </mat-card-header>
         <mat-card-content>
-          <mat-form-field appearance="outline">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>Nome</mat-label>
             <input matInput [value]="name()" (input)="name.set(val($event))" />
           </mat-form-field>
-          <mat-form-field appearance="outline" class="url">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="url">
             <mat-label>URL do agente</mat-label>
             <input matInput placeholder="http://servidor:8080/logagent" [value]="baseUrl()" (input)="baseUrl.set(val($event))" />
           </mat-form-field>
-          <mat-form-field appearance="outline" class="small">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="small">
             <mat-label>Tipo</mat-label>
             <mat-select [value]="type()" (selectionChange)="setType($event.value)">
               <mat-option value="TOMCAT">Tomcat</mat-option>
@@ -56,19 +56,19 @@ import { adminErrorMessage } from './admin-errors';
             </mat-select>
           </mat-form-field>
           @if (type() === 'TOMCAT') {
-            <mat-form-field appearance="outline" class="small">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic" class="small">
               <mat-label>Versão do Tomcat</mat-label>
               <input matInput [value]="tomcatVersion()" (input)="tomcatVersion.set(val($event))" />
             </mat-form-field>
           }
-          <mat-form-field appearance="outline">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="token">
             <mat-label>Token do agente</mat-label>
             <input matInput type="password" autocomplete="new-password" [value]="token()" (input)="token.set(val($event))" />
             @if (editingId() !== null) {
               <mat-hint>Deixe vazio para manter o token atual</mat-hint>
             }
           </mat-form-field>
-          <mat-form-field appearance="outline" class="wide">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="wide">
             <mat-label>Grupos</mat-label>
             <mat-select multiple [value]="groupIds()" (selectionChange)="groupIds.set($event.value)">
               @for (g of allGroups(); track g.id) {
@@ -157,9 +157,11 @@ import { adminErrorMessage } from './admin-errors';
   styles: `
     header { display: flex; align-items: center; justify-content: space-between; }
     .form { margin-bottom: 16px; }
-    mat-card-content { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; }
+    mat-card-content { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px 12px; padding-top: 12px; }
+    mat-card-actions { padding: 16px; }
     .url { width: 360px; }
     .small { width: 190px; }
+    .token { width: 320px; }
     .wide { width: 100%; }
     .msg { background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); padding: 6px 10px; border-radius: 4px; }
     .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: #9e9e9e; }

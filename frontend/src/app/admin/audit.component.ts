@@ -60,10 +60,11 @@ const ADMIN_ACTION_LABEL: Record<string, string> = {
       </div>
     </header>
 
-    <mat-tab-group animationDuration="0ms" (selectedIndexChange)="onTab($event)">
+    <mat-tab-group mat-stretch-tabs="false" animationDuration="0ms" (selectedIndexChange)="onTab($event)">
       <mat-tab label="Visualizações">
         <ng-template matTabContent>
-    <section class="filters">
+    <div class="surface">
+    <section class="filters lt-compact" aria-label="Filtros">
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Usuário</mat-label>
         <input matInput [value]="username()" (input)="username.set(val($event))" (keyup.enter)="applyFilter()" />
@@ -85,7 +86,6 @@ const ADMIN_ACTION_LABEL: Record<string, string> = {
       <p class="msg" role="alert">{{ msg }}</p>
     }
 
-    <div class="surface">
     <table mat-table [dataSource]="events()">
       <ng-container matColumnDef="at">
         <th mat-header-cell *matHeaderCellDef>Quando</th>
@@ -118,7 +118,8 @@ const ADMIN_ACTION_LABEL: Record<string, string> = {
       </mat-tab>
       <mat-tab label="Administração">
         <ng-template matTabContent>
-    <section class="filters">
+    <div class="surface">
+    <section class="filters lt-compact" aria-label="Filtros">
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Quem fez</mat-label>
         <input matInput [value]="actor()" (input)="actor.set(val($event))" (keyup.enter)="applyAdminFilter()" />
@@ -131,7 +132,6 @@ const ADMIN_ACTION_LABEL: Record<string, string> = {
       <p class="msg" role="alert">{{ msg }}</p>
     }
 
-    <div class="surface">
     <table mat-table [dataSource]="adminEvents()">
       <ng-container matColumnDef="at">
         <th mat-header-cell *matHeaderCellDef>Quando</th>
@@ -165,9 +165,11 @@ const ADMIN_ACTION_LABEL: Record<string, string> = {
     </mat-tab-group>
   `,
   styles: `
-    .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+    /* O corpo da aba corta o que passa da borda: o respiro acima preserva rótulos e contornos. */
+    .surface { margin-top: 20px; }
+    .filters { --ctl-h: 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px; border-bottom: 1px solid var(--lt-line); }
     .server { width: 220px; }
-    .msg { padding: 6px 10px; border-radius: 4px; background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); }
+    .msg { margin: 12px 16px; padding: 6px 10px; border-radius: 4px; background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); }
   `,
 })
 export class AuditComponent {
