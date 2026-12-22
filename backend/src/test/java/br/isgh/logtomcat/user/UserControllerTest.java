@@ -49,6 +49,7 @@ class UserControllerTest {
 
     @BeforeEach
     void seed() throws Exception {
+        adminAudit.deleteAll();
         users.deleteAll();
         profiles.findAll().stream().filter(p -> !p.isSystemProfile()).forEach(profiles::delete);
         adminId = Users.admin(users, profiles, "admin", "senha123", encoder).getId();
