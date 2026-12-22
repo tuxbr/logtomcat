@@ -9,19 +9,24 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Stream SSE com o mesmo formato do agente Tomcat (event: lines / event: reset / : ping). Cada stream ocupa a
  * thread da requisicao (virtual) e escreve direto na resposta; falha de escrita = cliente saiu, entao
- * fecha a assinatura do Docker e devolve a vaga.
+ * fecha a assinatura do Docker e devolve a vaga. Quando o contexto comeca a fechar, todos terminam na hora: senao o
+ * desligamento gracioso esperaria por eles e estouraria o prazo do SIGTERM do Docker.
  */
 @Component
 public class SseFollow {
@@ -32,16 +37,28 @@ public class SseFollow {
     private static final long BATCH_WINDOW_MILLIS = 20;
     private static final int MAX_PENDING = 100_000;
     private static final Object RESET = new Object();
+    /** So acorda o loop, que confere closing. */
+    private static final Object WAKE = new Object();
     private static final Logger LOG = LoggerFactory.getLogger(SseFollow.class);
 
     private final LogService logs;
     private final AgentProperties props;
     private final JsonMapper json = JsonMapper.builder().build();
     private final AtomicInteger active = new AtomicInteger();
+    /** Filas dos streams abertos (comparadas por identidade). */
+    private final Set<LinkedBlockingQueue<Object>> open = ConcurrentHashMap.newKeySet();
+    private volatile boolean closing;
 
     public SseFollow(LogService logs, AgentProperties props) {
         this.logs = logs;
         this.props = props;
+    }
+
+    /** Publicado antes de o Tomcat comecar a esperar as requisicoes ativas. */
+    @EventListener(ContextClosedEvent.class)
+    void closeAll() {
+        closing = true;
+        open.forEach(queue -> queue.offer(WAKE)); // fila cheia: o loop nao esta esperando e ve closing sozinho
     }
 
     public void stream(String name, HttpServletResponse resp) throws IOException {
@@ -55,6 +72,7 @@ public class SseFollow {
         LinkedBlockingQueue<Object> queue = new LinkedBlockingQueue<>(MAX_PENDING);
         AtomicBoolean overflow = new AtomicBoolean();
         LogSubscription sub = null;
+        open.add(queue); // antes do loop conferir closing: ou ele ve closing, ou closeAll ve a fila
         try {
             sub = logs.follow(name, lines -> {
                 for (String line : lines) {
@@ -79,6 +97,7 @@ public class SseFollow {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } finally {
+            open.remove(queue);
             if (sub != null) {
                 sub.close();
             }
@@ -88,10 +107,17 @@ public class SseFollow {
 
     private void loop(OutputStream out, LinkedBlockingQueue<Object> queue, AtomicBoolean overflow)
             throws IOException, InterruptedException {
-        while (!overflow.get()) {
+        while (!closing) {
+            if (overflow.get()) {
+                LOG.warn("logagent: cliente lento demais; stream encerrado");
+                return;
+            }
             Object first = queue.poll(pingIntervalMillis, TimeUnit.MILLISECONDS);
             if (first == null) {
                 write(out, ": ping\n\n");
+                continue;
+            }
+            if (first == WAKE) {
                 continue;
             }
             Thread.sleep(BATCH_WINDOW_MILLIS);
@@ -104,14 +130,13 @@ public class SseFollow {
                 if (item == RESET) {
                     flushLines(sb, pending);
                     sb.append("event: reset\ndata: {}\n\n");
-                } else {
+                } else if (item != WAKE) {
                     pending.add((String) item);
                 }
             }
             flushLines(sb, pending);
             write(out, sb.toString());
         }
-        LOG.warn("logagent: cliente lento demais; stream encerrado");
     }
 
     private void flushLines(StringBuilder sb, List<String> pending) {

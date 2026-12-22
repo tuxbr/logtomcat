@@ -1,4 +1,7 @@
 spring:
+  lifecycle:
+    # abaixo dos 10 s do docker stop; streams terminam na hora, isto limita downloads e buscas em andamento
+    timeout-per-shutdown-phase: 5s
   threads:
     virtual:
       enabled: true
