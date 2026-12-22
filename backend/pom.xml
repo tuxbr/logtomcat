@@ -45,18 +45,21 @@
         </configuration>
         <executions>
           <execution>
+            <?m2e ignore?>
             <id>install-node-and-npm</id>
             <goals><goal>install-node-and-npm</goal></goals>
             <phase>generate-resources</phase>
             <configuration><nodeVersion>v22.21.0</nodeVersion><npmVersion>11.6.1</npmVersion></configuration>
           </execution>
           <execution>
+            <?m2e ignore?>
             <id>npm-ci</id>
             <goals><goal>npm</goal></goals>
             <phase>generate-resources</phase>
             <configuration><arguments>ci</arguments></configuration>
           </execution>
           <execution>
+            <?m2e ignore?>
             <id>ng-build</id>
             <goals><goal>npm</goal></goals>
             <phase>generate-resources</phase>
