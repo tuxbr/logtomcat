@@ -4,11 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
-import java.io.RandomAccessFile;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -85,10 +87,10 @@ class TailReaderTest {
 
     @Test void naoLeArquivoInteiro() throws IOException {
         Path f = tmp.resolve("grande.out");
-        try (RandomAccessFile raf = new RandomAccessFile(f.toFile(), "rw")) {
-            raf.setLength(2L * 1024 * 1024 * 1024);
-            raf.seek(raf.length());
-            raf.write("\nx\ny\n".getBytes(StandardCharsets.UTF_8));
+        // esparso: sem isso o NTFS grava 2 GB de zeros em disco (mais de 1 min)
+        try (FileChannel ch = FileChannel.open(f, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE,
+                StandardOpenOption.SPARSE)) {
+            ch.write(ByteBuffer.wrap("\nx\ny\n".getBytes(StandardCharsets.UTF_8)), 2L * 1024 * 1024 * 1024);
         }
         long ini = System.nanoTime();
         List<String> r = utf8().tail(f, 2);
