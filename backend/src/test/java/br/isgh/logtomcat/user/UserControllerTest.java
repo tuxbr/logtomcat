@@ -2,6 +2,7 @@ package br.isgh.logtomcat.user;
 
 import static br.isgh.logtomcat.support.Http.csrf;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -165,6 +166,42 @@ class UserControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.admin").value(true))
                 .andExpect(jsonPath("$.active").value(false));
+    }
+
+    @Test
+    void adminExcluiOutroUsuario() throws Exception {
+        Long id = users.findByUsername("leitor").get().getId();
+        mvc.perform(csrf(delete("/api/users/" + id)).session(admin)).andExpect(status().isNoContent());
+        assertThat(users.findById(id)).isEmpty();
+        assertThat(adminAudit.findAll().stream().filter(e -> e.getAction().equals("USER_DELETED"))
+                .map(AdminAuditEvent::getTargetName)).containsExactly("leitor");
+    }
+
+    @Test
+    void adminNaoPodeExcluirASiMesmo() throws Exception {
+        mvc.perform(csrf(delete("/api/users/" + adminId)).session(admin))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("CANNOT_CHANGE_SELF"));
+        assertThat(users.findById(adminId)).isPresent();
+    }
+
+    @Test
+    void exclusaoRecusadaParaAdminInicial() throws Exception {
+        Long ini = Users.initialAdmin(users, profiles, "inicial", "senha123", encoder).getId();
+        mvc.perform(csrf(delete("/api/users/" + ini)).session(admin))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("INITIAL_ADMIN"));
+    }
+
+    @Test
+    void exclusaoDeIdInexistente404() throws Exception {
+        mvc.perform(csrf(delete("/api/users/99999")).session(admin)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void usuarioExcluidoPerdeASessao() throws Exception {
+        Long id = users.findByUsername("leitor").get().getId();
+        MockHttpSession leitor = Http.login(mvc, "leitor", "senha123");
+        mvc.perform(csrf(delete("/api/users/" + id)).session(admin)).andExpect(status().isNoContent());
+        mvc.perform(get("/api/auth/me").session(leitor)).andExpect(status().isUnauthorized());
     }
 
     @Test

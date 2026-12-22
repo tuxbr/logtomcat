@@ -12,7 +12,7 @@ export function adminErrorMessage(err: unknown): string {
     case 'INVALID_URL':
       return 'URL inválida: use http:// ou https://, sem parâmetros nem usuário/senha.';
     case 'CANNOT_CHANGE_SELF':
-      return 'Você não pode desativar nem rebaixar a si mesmo.';
+      return 'Você não pode desativar, excluir nem rebaixar a si mesmo.';
     case 'GROUP_NAME_TAKEN':
       return 'Já existe um grupo com esse nome.';
     case 'INVALID_ACTION':
@@ -28,7 +28,7 @@ export function adminErrorMessage(err: unknown): string {
     case 'LAST_ADMIN':
       return 'É preciso manter pelo menos um administrador ativo.';
     case 'INITIAL_ADMIN':
-      return 'O administrador inicial não pode perder o perfil Administrador nem ser desativado.';
+      return 'O administrador inicial não pode perder o perfil Administrador, ser desativado nem excluído.';
     case 'INACTIVE_PROFILE':
       return 'Perfil desativado não pode receber novos usuários.';
     case 'UNKNOWN_PROFILE':

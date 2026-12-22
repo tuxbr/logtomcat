@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
+import { MatDividerModule } from '@angular/material/divider';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatMenuModule } from '@angular/material/menu';
@@ -9,6 +10,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
+import { CONFIRM } from '../core/dialogs';
 import { AppUserRow, Profile } from '../core/models';
 import { adminErrorMessage } from './admin-errors';
 import { ResetPasswordDialogComponent, ResetPasswordResult } from './reset-password-dialog.component';
@@ -17,7 +19,7 @@ const MIN_PASSWORD = 8;
 
 @Component({
   selector: 'app-users',
-  imports: [MatTableModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatMenuModule],
+  imports: [MatTableModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatMenuModule, MatDividerModule],
   host: { class: 'page' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -117,7 +119,10 @@ const MIN_PASSWORD = 8;
     <mat-menu #actionsMenu="matMenu" xPosition="before">
       <ng-template matMenuContent let-u="u">
         <button mat-menu-item type="button" (click)="resetPassword(u)">Redefinir senha</button>
+        <mat-divider />
         <button mat-menu-item type="button" [disabled]="u.initialAdmin && u.active" (click)="toggleActive(u)">{{ u.active ? 'Desativar' : 'Ativar' }}</button>
+        <mat-divider />
+        <button mat-menu-item type="button" class="danger" [disabled]="u.initialAdmin || u.username === me()" (click)="remove(u)">Excluir</button>
       </ng-template>
     </mat-menu>
   `,
@@ -133,6 +138,7 @@ const MIN_PASSWORD = 8;
     .row-name:focus { border-color: var(--lt-signal); background: #fff; outline: none; }
     .row-select { max-width: 220px; }
     .actions { white-space: nowrap; text-align: right; width: 56px; }
+    .danger { color: var(--mat-sys-error); }
     .more svg { fill: currentColor; }
     .tag { margin-left: 6px; padding: 1px 6px; border-radius: 8px; font-size: 12px; background: var(--mat-sys-secondary-container); color: var(--mat-sys-on-secondary-container); }
   `,
@@ -141,6 +147,7 @@ export class UsersComponent {
   private readonly api = inject(ApiService);
   private readonly dialog = inject(MatDialog);
   private readonly auth = inject(AuthService);
+  private readonly confirm = inject(CONFIRM);
   protected readonly me = computed(() => this.auth.user()?.username ?? null);
 
   protected readonly columns = ['username', 'fullName', 'profiles', 'active', 'actions'];
@@ -271,6 +278,22 @@ export class UsersComponent {
 
   protected toggleActive(u: AppUserRow): void {
     this.update(u, { active: !u.active });
+  }
+
+  /** Exclusão é definitiva (grupos e permissões do usuário saem junto), então pede confirmação. */
+  protected remove(u: AppUserRow): void {
+    if (!this.confirm(`Excluir o usuário ${u.username}? Isso não pode ser desfeito; para só bloquear o acesso, use Desativar.`)) return;
+    this.message.set(null);
+    this.api.deleteUser(u.id).subscribe({
+      next: () => {
+        this.message.set({ text: `Usuário ${u.username} excluído.`, ok: true });
+        this.load();
+      },
+      error: (err: unknown) => {
+        this.fail(err);
+        this.load();
+      },
+    });
   }
 
   protected resetPassword(u: AppUserRow): void {

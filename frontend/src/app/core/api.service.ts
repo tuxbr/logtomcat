@@ -82,6 +82,9 @@ export class ApiService {
   updateUser(id: number, body: { profileIds?: number[]; active?: boolean; fullName?: string }): Observable<AppUserRow> {
     return this.http.put<AppUserRow>(`/api/users/${id}`, body);
   }
+  deleteUser(id: number): Observable<void> {
+    return this.http.delete<void>(`/api/users/${id}`);
+  }
   resetPassword(id: number, password: string, mustChangePassword: boolean): Observable<void> {
     return this.http.post<void>(`/api/users/${id}/password`, { password, mustChangePassword });
   }

@@ -118,6 +118,33 @@ public class UserService {
         return view(users.save(u));
     }
 
+    /**
+     * Exclui o usuario de vez (grupos, perfis e permissoes saem junto, por cascata no banco). Segue as mesmas protecoes
+     * de desativar: nao exclui a si mesmo, o administrador inicial nem o ultimo administrador ativo. O historico guarda
+     * o login so como texto e permanece.
+     */
+    public void delete(Long id, String actor) {
+        profiles.lockSystemProfile();
+        AppUser u = users.findWithProfilesById(id).orElseThrow(() -> new UserException("NOT_FOUND", HttpStatus.NOT_FOUND));
+        if (u.getUsername().equals(actor)) {
+            throw new UserException("CANNOT_CHANGE_SELF", HttpStatus.BAD_REQUEST);
+        }
+        if (u.isInitialAdmin()) {
+            throw new UserException("INITIAL_ADMIN", HttpStatus.CONFLICT);
+        }
+        if (u.isActive() && u.isAdmin() && users.countActiveAdmins() <= 1) {
+            throw new UserException("LAST_ADMIN", HttpStatus.CONFLICT);
+        }
+        boolean hadGroupAccess = u.getProfiles().stream().anyMatch(p -> !p.isSystemProfile());
+        users.delete(u);
+        users.flush();
+        audit.record(actor, AdminAuditService.USER_DELETED, AdminAuditService.USER, u.getUsername(), null);
+        events.publishEvent(new UserAccessChangedEvent(u.getUsername()));
+        if (hadGroupAccess) {
+            events.publishEvent(new GroupAccessChangedEvent(Set.of(u.getUsername())));
+        }
+    }
+
     /** Perfis pelos ids; UNKNOWN_PROFILE se algum id nao existir. */
     private Set<Profile> resolve(Set<Long> ids) {
         Set<Profile> found = new HashSet<>(profiles.findAllById(ids));

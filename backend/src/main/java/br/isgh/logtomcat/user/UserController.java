@@ -59,6 +59,12 @@ public class UserController {
         return service.update(id, body, auth.getName());
     }
 
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable Long id, Authentication auth) {
+        service.delete(id, auth.getName());
+        return ResponseEntity.noContent().build();
+    }
+
     @ExceptionHandler(UserException.class)
     ResponseEntity<Map<String, String>> error(UserException e) {
         return ResponseEntity.status(e.status()).body(Map.of("error", e.code()));

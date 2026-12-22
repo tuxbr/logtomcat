@@ -41,6 +41,7 @@ const ADMIN_ACTION_LABEL: Record<string, string> = {
   USER_PROFILE_ADDED: 'Perfil concedido',
   USER_PROFILE_REMOVED: 'Perfil retirado',
   USER_RENAMED: 'Nome alterado',
+  USER_DELETED: 'Usuário excluído',
   GROUP_PROFILE_ADDED: 'Perfil incluído',
   GROUP_PROFILE_REMOVED: 'Perfil retirado do grupo',
 };

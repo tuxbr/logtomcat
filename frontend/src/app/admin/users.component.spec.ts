@@ -3,6 +3,7 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { MatDialog } from '@angular/material/dialog';
+import { CONFIRM } from '../core/dialogs';
 import { of } from 'rxjs';
 import { AppUserRow, Profile } from '../core/models';
 import { UsersComponent } from './users.component';
@@ -21,16 +22,21 @@ const PROFILES: Profile[] = [
 
 describe('UsersComponent', () => {
   let http: HttpTestingController;
+  let confirmMsg: string[] = [];
+  let confirmAnswer = true;
   let dialogResult: { password: string; mustChangePassword: boolean } | undefined;
 
   async function setup(users: AppUserRow[] = LIST, profiles: Profile[] = PROFILES) {
     dialogResult = undefined;
+    confirmMsg = [];
+    confirmAnswer = true;
     TestBed.configureTestingModule({
       imports: [UsersComponent],
       providers: [
         provideZonelessChangeDetection(),
         provideHttpClient(),
         provideHttpClientTesting(),
+        { provide: CONFIRM, useValue: (m: string) => (confirmMsg.push(m), confirmAnswer) },
         { provide: MatDialog, useValue: { open: () => ({ afterClosed: () => of(dialogResult) }) } },
       ],
     });
@@ -248,7 +254,7 @@ describe('UsersComponent', () => {
       .flush({ error: 'CANNOT_CHANGE_SELF' }, { status: 400, statusText: 'Bad Request' });
     http.expectOne('/api/users').flush(LIST); // recarrega para desfazer a mudança visual
     await fixture.whenStable();
-    expect(el.textContent).toContain('Você não pode desativar nem rebaixar a si mesmo');
+    expect(el.textContent).toContain('Você não pode desativar, excluir nem rebaixar a si mesmo');
   });
 
   it('usuário inicial tem Administrador e desativar travados', async () => {
@@ -286,7 +292,7 @@ describe('UsersComponent', () => {
     http.expectOne('/api/users/1').flush({ error: 'INITIAL_ADMIN' }, { status: 409, statusText: 'Conflict' });
     http.expectOne('/api/users').flush(LIST);
     await fixture.whenStable();
-    expect(el.textContent).toContain('O administrador inicial não pode perder o perfil Administrador nem ser desativado.');
+    expect(el.textContent).toContain('O administrador inicial não pode perder o perfil Administrador, ser desativado nem excluído.');
   });
 
   it('perfil desativado não é oferecido a quem não o tem', async () => {
@@ -321,5 +327,23 @@ describe('UsersComponent', () => {
     http.expectOne('/api/users').flush(LIST);
     await fixture.whenStable();
     expect(el.textContent).toContain('Perfil desativado não pode receber novos usuários.');
+  });
+
+  it('excluir pede confirmação e chama DELETE', async () => {
+    const { fixture, c } = await setup();
+    confirmAnswer = false;
+    c['remove'](LIST[1]);
+    expect(confirmMsg[0]).toContain('Excluir o usuário ana?');
+    http.expectNone('/api/users/2');
+
+    confirmAnswer = true;
+    c['remove'](LIST[1]);
+    const req = http.expectOne('/api/users/2');
+    expect(req.request.method).toBe('DELETE');
+    req.flush(null, { status: 204, statusText: 'No Content' });
+    http.expectOne('/api/users').flush([LIST[0]]);
+    await fixture.whenStable();
+    expect(c['users']().length).toBe(1);
+    expect(c['message']()?.text).toBe('Usuário ana excluído.');
   });
 });
