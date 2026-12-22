@@ -65,8 +65,11 @@ class StreamTest {
     }
 
     @AfterEach
-    void tearDown() {
+    void tearDown() throws Exception {
         opened.forEach(Stream::close);
+        // com o ping ainda curto: so ao escrever o servidor percebe que o cliente saiu
+        await(() -> java.util.stream.Stream.of("c1", "c2", "c3", "s1").allMatch(id -> gateway.activeFollows(id) == 0),
+                "streams encerrados no servidor");
         SseFollow.pingIntervalMillis = 15000;
         logs.setReconnectDelays(Duration.ofSeconds(1), Duration.ofSeconds(2));
     }

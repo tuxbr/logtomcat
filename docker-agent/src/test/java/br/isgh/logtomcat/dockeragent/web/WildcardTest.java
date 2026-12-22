@@ -96,11 +96,22 @@ class WildcardTest {
 
     @Test
     void streamDeContainerDoCuringa() throws Exception {
-        HttpClient client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
-        HttpResponse<InputStream> response = client.send(HttpRequest.newBuilder(URI.create(
-                "http://localhost:" + port + "/api/files/portal/stream"))
-                .header("Authorization", "Bearer segredo").build(), HttpResponse.BodyHandlers.ofInputStream());
-        response.body().close();
-        assertThat(response.statusCode()).isEqualTo(200);
+        // ping curto: so ao escrever o servidor percebe que o cliente saiu; stream aberto trava o fim da suite
+        SseFollow.pingIntervalMillis = 200;
+        try {
+            HttpClient client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
+            HttpResponse<InputStream> response = client.send(HttpRequest.newBuilder(URI.create(
+                    "http://localhost:" + port + "/api/files/portal/stream"))
+                    .header("Authorization", "Bearer segredo").build(), HttpResponse.BodyHandlers.ofInputStream());
+            response.body().close();
+            assertThat(response.statusCode()).isEqualTo(200);
+            long end = System.currentTimeMillis() + 5000;
+            while (gateway.activeFollows("c1") > 0 && System.currentTimeMillis() < end) {
+                Thread.sleep(20);
+            }
+            assertThat(gateway.activeFollows("c1")).isZero();
+        } finally {
+            SseFollow.pingIntervalMillis = 15000;
+        }
     }
 }
