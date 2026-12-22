@@ -23,108 +23,111 @@
     <svg class="chev" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" /></svg>
   </button>
 
-  <header class="head">
-    @if (railCollapsed()) {
-      <button type="button" class="rail-expand" (click)="setRailCollapsed(false)"
-              aria-label="Mostrar lista de servidores" title="Mostrar lista de servidores">
-        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 5v14M10 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-      </button>
-    }
-    @if (server(); as s) {
-      <h1 class="srv-title">{{ s.name }}</h1>
-      <p class="srv-meta">
-        <span class="chip state" [class.online]="s.status === 'ONLINE'">{{ s.status === 'ONLINE' ? 'Online' : 'Offline' }}</span>
-        @if (s.type === 'DOCKER') { <span class="chip">Docker</span> } @else if (s.tomcatVersion) { <span class="chip">Tomcat {{ s.tomcatVersion }}</span> }
-      </p>
-    } @else {
-      <h1 class="srv-title muted">Nenhum servidor escolhido</h1>
-    }
-  </header>
-
-  @if (server()) {
-    <div class="toolbar lt-compact">
-      <div class="source">
-        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="file">
-          <mat-label>{{ server()?.type === 'DOCKER' ? 'Container' : 'Arquivo' }}</mat-label>
-          <mat-select [value]="file()" (selectionChange)="selectFile($event.value)" [disabled]="controlsDisabled()">
-            @for (f of files(); track f.name) {
-              <mat-option [value]="f.name">{{ f.name }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-        <button mat-stroked-button type="button" class="icon-btn" (click)="reloadFiles()"
-                [disabled]="controlsDisabled() || reloadingFiles()" aria-label="Recarregar lista"
-                [title]="server()?.type === 'DOCKER' ? 'Recarregar a lista de containers' : 'Recarregar a lista de arquivos'">
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+  <!-- servidor e controles dividem a mesma linha -->
+  <div class="bar">
+    <header class="head">
+      @if (railCollapsed()) {
+        <button type="button" class="rail-expand" (click)="setRailCollapsed(false)"
+                aria-label="Mostrar lista de servidores" title="Mostrar lista de servidores">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 5v14M10 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
         </button>
-      </div>
-
-      <mat-button-toggle-group class="modes" [value]="mode()" (change)="setMode($event.value)"
-                               [disabled]="controlsDisabled()" [hideSingleSelectionIndicator]="true" aria-label="Modo">
-        @if (can().has('STREAM')) {
-          <mat-button-toggle value="live">Ao vivo</mat-button-toggle>
-        }
-        <mat-button-toggle value="tail">Últimas<span class="wide"> linhas</span></mat-button-toggle>
-        @if (can().has('SEARCH')) {
-          <mat-button-toggle value="filter">Filtro</mat-button-toggle>
-        }
-      </mat-button-toggle-group>
-
-      <div class="mode-tools">
-        @if (mode() === 'tail') {
-          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="count">
-            <mat-label>Linhas</mat-label>
-            <input matInput type="number" min="1" max="10000" [value]="lineCount()"
-                   (change)="setLineCount(inputValue($event))" [disabled]="controlsDisabled()" />
-          </mat-form-field>
-          <button mat-flat-button type="button" (click)="refresh()" [disabled]="controlsDisabled() || !file()">
-            Atualizar
-          </button>
-        }
-        @if (mode() === 'live') {
-          <button mat-flat-button type="button" class="pause" (click)="togglePause()" [disabled]="controlsDisabled() || !file()"
-                  [attr.aria-label]="paused() ? 'Continuar' : 'Pausar'">
-            @if (paused()) {
-              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 5l12 7-12 7z" fill="currentColor" /></svg>
-            } @else {
-              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 5h3v14H7zM14 5h3v14h-3z" fill="currentColor" /></svg>
-            }
-            <span class="lbl">{{ paused() ? 'Continuar' : 'Pausar' }}</span>@if (paused() && pending().length > 0) { <span class="pending">{{ pending().length.toLocaleString('pt-BR') }}</span> }
-          </button>
-          <ng-container [ngTemplateOutlet]="searchField" />
-        }
-        @if (mode() === 'filter') {
-          <button mat-stroked-button type="button" class="filters-btn" (click)="filtersOpen.set(true)" aria-haspopup="dialog">
-            Filtros @if (activeFilters() > 0) { <span class="pending">{{ activeFilters() }}</span> }
-          </button>
-          <div class="filters" [class.open]="filtersOpen()" role="group" aria-label="Filtros">
-            <p class="filters-title">Filtros</p>
-            <ng-container [ngTemplateOutlet]="searchField" />
-            <mat-form-field appearance="outline" subscriptSizing="dynamic" class="when">
-              <mat-label>De</mat-label>
-              <input matInput type="datetime-local" [value]="from()" (change)="from.set(inputValue($event))"
-                     [disabled]="controlsDisabled()" />
-            </mat-form-field>
-            <mat-form-field appearance="outline" subscriptSizing="dynamic" class="when">
-              <mat-label>Até</mat-label>
-              <input matInput type="datetime-local" [value]="to()" (change)="to.set(inputValue($event))"
-                     [disabled]="controlsDisabled()" />
-            </mat-form-field>
-            <button mat-flat-button type="button" (click)="applyFilter()" [disabled]="controlsDisabled() || !file()">
-              Filtrar
-            </button>
-          </div>
-        }
-      </div>
-
-      @if (can().has('DOWNLOAD') && downloadHref(); as href) {
-        <a mat-stroked-button class="download" [href]="href" download title="Baixar o arquivo inteiro" aria-label="Baixar arquivo">
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-          <span class="lbl">Baixar</span>
-        </a>
       }
-    </div>
-  }
+      @if (server(); as s) {
+        <h1 class="srv-title" [title]="s.name">{{ s.name }}</h1>
+        <p class="srv-meta">
+          <span class="chip state" [class.online]="s.status === 'ONLINE'">{{ s.status === 'ONLINE' ? 'Online' : 'Offline' }}</span>
+          @if (s.type === 'DOCKER') { <span class="chip">Docker</span> } @else if (s.tomcatVersion) { <span class="chip">Tomcat {{ s.tomcatVersion }}</span> }
+        </p>
+      } @else {
+        <h1 class="srv-title muted">Nenhum servidor escolhido</h1>
+      }
+    </header>
+
+    @if (server()) {
+      <div class="toolbar lt-compact">
+        <div class="source">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="file">
+            <mat-label>{{ server()?.type === 'DOCKER' ? 'Container' : 'Arquivo' }}</mat-label>
+            <mat-select [value]="file()" (selectionChange)="selectFile($event.value)" [disabled]="controlsDisabled()">
+              @for (f of files(); track f.name) {
+                <mat-option [value]="f.name">{{ f.name }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <button mat-stroked-button type="button" class="icon-btn" (click)="reloadFiles()"
+                  [disabled]="controlsDisabled() || reloadingFiles()" aria-label="Recarregar lista"
+                  [title]="server()?.type === 'DOCKER' ? 'Recarregar a lista de containers' : 'Recarregar a lista de arquivos'">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          </button>
+        </div>
+
+        <mat-button-toggle-group class="modes" [value]="mode()" (change)="setMode($event.value)"
+                                 [disabled]="controlsDisabled()" [hideSingleSelectionIndicator]="true" aria-label="Modo">
+          @if (can().has('STREAM')) {
+            <mat-button-toggle value="live">Ao vivo</mat-button-toggle>
+          }
+          <mat-button-toggle value="tail">Últimas<span class="wide"> linhas</span></mat-button-toggle>
+          @if (can().has('SEARCH')) {
+            <mat-button-toggle value="filter">Filtro</mat-button-toggle>
+          }
+        </mat-button-toggle-group>
+
+        <div class="mode-tools">
+          @if (mode() === 'tail') {
+            <mat-form-field appearance="outline" subscriptSizing="dynamic" class="count">
+              <mat-label>Linhas</mat-label>
+              <input matInput type="number" min="1" max="10000" [value]="lineCount()"
+                     (change)="setLineCount(inputValue($event))" [disabled]="controlsDisabled()" />
+            </mat-form-field>
+            <button mat-flat-button type="button" (click)="refresh()" [disabled]="controlsDisabled() || !file()">
+              Atualizar
+            </button>
+          }
+          @if (mode() === 'live') {
+            <button mat-flat-button type="button" class="pause" (click)="togglePause()" [disabled]="controlsDisabled() || !file()"
+                    [attr.aria-label]="paused() ? 'Continuar' : 'Pausar'">
+              @if (paused()) {
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 5l12 7-12 7z" fill="currentColor" /></svg>
+              } @else {
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 5h3v14H7zM14 5h3v14h-3z" fill="currentColor" /></svg>
+              }
+              <span class="lbl">{{ paused() ? 'Continuar' : 'Pausar' }}</span>@if (paused() && pending().length > 0) { <span class="pending">{{ pending().length.toLocaleString('pt-BR') }}</span> }
+            </button>
+            <ng-container [ngTemplateOutlet]="searchField" />
+          }
+          @if (mode() === 'filter') {
+            <button mat-stroked-button type="button" class="filters-btn" (click)="filtersOpen.set(true)" aria-haspopup="dialog">
+              Filtros @if (activeFilters() > 0) { <span class="pending">{{ activeFilters() }}</span> }
+            </button>
+            <div class="filters" [class.open]="filtersOpen()" role="group" aria-label="Filtros">
+              <p class="filters-title">Filtros</p>
+              <ng-container [ngTemplateOutlet]="searchField" />
+              <mat-form-field appearance="outline" subscriptSizing="dynamic" class="when">
+                <mat-label>De</mat-label>
+                <input matInput type="datetime-local" [value]="from()" (change)="from.set(inputValue($event))"
+                       [disabled]="controlsDisabled()" />
+              </mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic" class="when">
+                <mat-label>Até</mat-label>
+                <input matInput type="datetime-local" [value]="to()" (change)="to.set(inputValue($event))"
+                       [disabled]="controlsDisabled()" />
+              </mat-form-field>
+              <button mat-flat-button type="button" (click)="applyFilter()" [disabled]="controlsDisabled() || !file()">
+                Filtrar
+              </button>
+            </div>
+          }
+        </div>
+
+        @if (can().has('DOWNLOAD') && downloadHref(); as href) {
+          <a mat-stroked-button class="download" [href]="href" download title="Baixar o arquivo inteiro" aria-label="Baixar arquivo">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            <span class="lbl">Baixar</span>
+          </a>
+        }
+      </div>
+    }
+  </div>
 
   <ng-template #searchField>
     <mat-form-field appearance="outline" subscriptSizing="dynamic" class="text">

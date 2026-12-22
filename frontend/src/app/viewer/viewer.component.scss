@@ -22,7 +22,7 @@
   height: auto;
   background: var(--lt-concrete);
 
-  .head, .toolbar, .picker { display: none; }
+  .bar, .picker { display: none; }
   .work { padding: 8px; }
 }
 
@@ -72,12 +72,14 @@
 .head {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
+  margin-right: 4px;
 }
 
 .srv-title {
   margin: 0;
+  max-width: 260px;
   font-size: 1.2rem;
   font-weight: 650;
   letter-spacing: -0.01em;
@@ -91,6 +93,7 @@
 
 .srv-meta {
   display: flex;
+  flex: none;
   gap: 6px;
   margin: 0;
 }
@@ -108,32 +111,35 @@
 }
 
 /* ---------- barra de ferramentas ---------- */
-.toolbar {
+.bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
+  gap: 8px;
   padding: 8px;
   background: var(--lt-paper);
   border: 1px solid var(--lt-line);
   border-radius: 8px;
 }
 
-.source, .mode-tools, .filters {
+// Os grupos não geram caixa: todos os controles são itens da mesma linha flexível.
+.toolbar, .mode-tools, .filters { display: contents; }
+
+.source {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
 }
 
-.mode-tools { flex: 1 1 auto; }
-.filters { display: contents; }
 .filters-title, .filters-btn { display: none; }
 
-.file { width: 300px; }
+// Base pequena que cresce até o máximo: os campos encolhem antes de a linha quebrar.
+.source { flex: 1 1 170px; max-width: 344px; }
+.file { flex: 1; width: auto; min-width: 0; }
 .count { width: 96px; }
-.text { width: 280px; }
-.when { width: 200px; }
+.text { flex: 1 1 130px; width: auto; min-width: 0; max-width: 280px; }
+.when { flex: 1 1 180px; width: auto; min-width: 0; max-width: 200px; }
 
 .icon-btn {
   min-width: var(--ctl-h);
@@ -329,11 +335,23 @@
 
 .scrim { display: none; }
 
+/* ---------- até telas médias: rótulos curtos para manter a linha única ---------- */
+@media (max-width: 1799px) {
+  .wide, .lbl { display: none; }
+  .pause, .download {
+    min-width: var(--ctl-h);
+    padding: 0 10px;
+
+    svg { margin: 0; }
+  }
+}
+
 /* ---------- telas estreitas: seletor no topo e folhas inferiores ---------- */
 @media (max-width: 900px) {
   :host { --ctl-h: 40px; grid-template-columns: minmax(0, 1fr); }
 
   .work { padding: 10px; gap: 8px; }
+  .bar { display: contents; }
   .head { display: none; }
 
   .picker {
@@ -391,20 +409,14 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px;
-    padding: 0;
-    background: transparent;
-    border: 0;
   }
 
-  .source { grid-column: 1; }
-  .download { grid-column: 2; grid-row: 1; margin: 0; min-width: var(--ctl-h); padding: 0; }
+  .source { grid-column: 1; max-width: none; }
+  .download { grid-column: 2; grid-row: 1; margin: 0; padding: 0; }
   .modes { grid-column: 1 / -1; display: flex; }
   .modes mat-button-toggle { flex: 1; }
-  .mode-tools { grid-column: 1 / -1; }
-  .file, .text { flex: 1; width: auto; min-width: 0; }
-  .wide, .lbl { display: none; }
-  .pause, .download { svg { margin: 0; } }
-  .pause { min-width: var(--ctl-h); padding: 0 10px; }
+  .mode-tools { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .text { flex: 1; max-width: none; }
 
   .filters-btn { display: inline-flex; flex: 1; }
   .filters { display: none; }
@@ -415,7 +427,7 @@
     gap: 12px;
   }
   .filters-title { display: block; margin: 0; font-size: 1rem; font-weight: 650; }
-  .filters .text, .filters .when { width: 100%; }
+  .filters .text, .filters .when { flex: none; width: 100%; max-width: none; }
 
   .jump { right: 12px; }
   .hint { display: none; }
