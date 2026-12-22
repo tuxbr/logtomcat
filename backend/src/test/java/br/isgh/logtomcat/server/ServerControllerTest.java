@@ -10,7 +10,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import br.isgh.logtomcat.audit.AdminAuditEvent;
 import br.isgh.logtomcat.audit.AdminAuditRepository;
 import br.isgh.logtomcat.group.AccessGroupRepository;
 import br.isgh.logtomcat.group.ServerAction;
@@ -128,7 +127,7 @@ class ServerControllerTest {
         String body = mvc.perform(get("/api/servers").session(admin)).andReturn().getResponse().getContentAsString();
         tools.jackson.databind.JsonNode arr = new tools.jackson.databind.ObjectMapper().readTree(body);
         for (var n : arr) {
-            assertThat(n.get("status").asText()).isEqualTo(n.get("name").asText().equals("on") ? "ONLINE" : "OFFLINE");
+            assertThat(n.get("status").asString()).isEqualTo(n.get("name").asString().equals("on") ? "ONLINE" : "OFFLINE");
         }
         assertThat(fake.lastAuthorization()).isEqualTo("Bearer tok-on");
     }

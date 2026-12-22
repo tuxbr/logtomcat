@@ -6,7 +6,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.assertj.core.api.Assertions.assertThat;
 
 import br.isgh.logtomcat.dockeragent.docker.ContainerRef;
-import br.isgh.logtomcat.dockeragent.docker.DockerGateway;
 import br.isgh.logtomcat.dockeragent.docker.LogDriverUnsupportedException;
 import br.isgh.logtomcat.dockeragent.docker.ServiceRef;
 import br.isgh.logtomcat.dockeragent.support.FakeGateway;

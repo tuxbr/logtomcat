@@ -1,0 +1,58 @@
+{
+  "properties": [
+    {
+      "name": "logagent.auth-token",
+      "type": "java.lang.String",
+      "description": "Token exigido nas chamadas ao agente."
+    },
+    {
+      "name": "logagent.containers",
+      "type": "java.util.List<java.lang.String>",
+      "description": "Containers expostos; \"*\" sozinho expõe todos."
+    },
+    {
+      "name": "logagent.services",
+      "type": "java.util.List<java.lang.String>",
+      "description": "Services do Swarm expostos; \"*\" sozinho expõe todos."
+    },
+    {
+      "name": "logagent.exclude",
+      "type": "java.util.List<java.lang.String>",
+      "description": "Nomes ou máscaras (* e ?) escondidos do curinga."
+    },
+    {
+      "name": "logagent.timezone",
+      "type": "java.time.ZoneId",
+      "description": "Fuso horário dos logs; padrão: o do sistema."
+    },
+    {
+      "name": "logagent.max-lines",
+      "type": "java.lang.Integer",
+      "description": "Máximo de linhas por consulta.",
+      "defaultValue": 10000
+    },
+    {
+      "name": "logagent.max-scan-lines",
+      "type": "java.lang.Integer",
+      "description": "Máximo de linhas varridas por busca.",
+      "defaultValue": 200000
+    },
+    {
+      "name": "logagent.max-streams",
+      "type": "java.lang.Integer",
+      "description": "Máximo de streams simultâneos.",
+      "defaultValue": 10
+    },
+    {
+      "name": "logagent.docker-host",
+      "type": "java.lang.String",
+      "description": "Endereço do daemon Docker.",
+      "defaultValue": "unix:///var/run/docker.sock"
+    },
+    {
+      "name": "logagent.allowed-ips",
+      "type": "java.util.List<java.lang.String>",
+      "description": "IPs ou redes CIDR autorizados."
+    }
+  ]
+}

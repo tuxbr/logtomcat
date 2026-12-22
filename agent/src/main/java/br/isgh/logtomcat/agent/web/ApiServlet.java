@@ -38,6 +38,8 @@ import javax.servlet.http.HttpServletResponse;
 /** API do agente: /api/info, /api/files e /api/files/{name}/(tail|search|stream|download). */
 public class ApiServlet extends HttpServlet {
 
+    private static final long serialVersionUID = 1L;
+
     static final String AGENT_VERSION = "1.0.0";
     private static final int DEFAULT_LINES = 500;
     private static final int DEFAULT_LIMIT = 1000;

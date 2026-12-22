@@ -1,0 +1,37 @@
+{
+  "properties": [
+    {
+      "name": "logsmonitor.stream.max-concurrent",
+      "type": "java.lang.Integer",
+      "description": "Máximo de streams e downloads simultâneos.",
+      "defaultValue": 200
+    },
+    {
+      "name": "logsmonitor.stream.idle-timeout",
+      "type": "java.time.Duration",
+      "description": "Tempo sem bytes do agente até encerrar o stream ou download.",
+      "defaultValue": "45s"
+    },
+    {
+      "name": "logsmonitor.secret.key",
+      "type": "java.lang.String",
+      "description": "Chave em Base64 usada para cifrar os tokens dos agentes."
+    },
+    {
+      "name": "logsmonitor.admin.user",
+      "type": "java.lang.String",
+      "description": "Usuário administrador criado na instalação."
+    },
+    {
+      "name": "logsmonitor.admin.password",
+      "type": "java.lang.String",
+      "description": "Senha do administrador criado na instalação."
+    },
+    {
+      "name": "logsmonitor.security.bcrypt-strength",
+      "type": "java.lang.Integer",
+      "description": "Custo do BCrypt usado nas senhas.",
+      "defaultValue": 10
+    }
+  ]
+}

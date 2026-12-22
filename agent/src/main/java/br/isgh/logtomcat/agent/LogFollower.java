@@ -32,7 +32,6 @@ public final class LogFollower {
 
     private final LogFiles files;
     private final String fileName;
-    private final Charset charset;
     private final Supplier<LocalDate> today;
     private static final Logger LOG = Logger.getLogger(LogFollower.class.getName());
 
@@ -49,7 +48,6 @@ public final class LogFollower {
     public LogFollower(LogFiles files, String fileName, Charset charset, Supplier<LocalDate> today) {
         this.files = files;
         this.fileName = fileName;
-        this.charset = charset;
         this.decoder = charset.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPLACE)
                 .onUnmappableCharacter(CodingErrorAction.REPLACE);

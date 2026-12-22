@@ -57,14 +57,13 @@ public class ServerController {
     private final ServerStatusService statusService;
     private final AgentClient agent;
     private final ServerAccessService access;
-    private final tools.jackson.databind.ObjectMapper mapper;
     private final ApplicationEventPublisher events;
     private final ServerAccessAdminService accessAdmin;
     private final TransactionTemplate tx;
     private final AdminAuditService audit;
 
     public ServerController(ServerRepository servers, TokenCipher cipher, ServerStatusService statusService,
-                            AgentClient agent, ServerAccessService access, tools.jackson.databind.ObjectMapper mapper,
+                            AgentClient agent, ServerAccessService access,
                             ApplicationEventPublisher events, ServerAccessAdminService accessAdmin,
                             TransactionTemplate tx, AdminAuditService audit) {
         this.audit = audit;
@@ -72,7 +71,6 @@ public class ServerController {
         this.tx = tx;
         this.events = events;
         this.access = access;
-        this.mapper = mapper;
         this.servers = servers;
         this.cipher = cipher;
         this.statusService = statusService;

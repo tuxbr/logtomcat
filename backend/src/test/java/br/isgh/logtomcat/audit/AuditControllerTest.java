@@ -5,7 +5,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import br.isgh.logtomcat.support.Http;
-import br.isgh.logtomcat.user.AppUser;
 import br.isgh.logtomcat.support.Users;
 import br.isgh.logtomcat.profile.ProfileRepository;
 import br.isgh.logtomcat.user.UserRepository;

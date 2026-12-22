@@ -23,6 +23,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 /**
@@ -37,6 +38,7 @@ class LogProxyHandoffTest {
     @Autowired AccessGroupRepository groups;
     @Autowired UserRepository users;
     @Autowired TokenCipher cipher;
+    @Autowired PasswordEncoder encoder;
 
     FakeAgent fake = new FakeAgent();
 
@@ -47,7 +49,7 @@ class LogProxyHandoffTest {
         groups.deleteAll();
         servers.deleteAll();
         users.deleteAll();
-        AppUser joao = Users.leitor(users, "joao", "x", org.springframework.security.crypto.password.NoOpPasswordEncoder.getInstance());
+        AppUser joao = Users.leitor(users, "joao", "x", encoder);
         Server s = servers.save(new Server("a", baseUrl, "9", cipher.encrypt("tok")));
         Grants.grant(groups, "todos", ServerAction.GRANTABLE, List.of(s), List.of(joao));
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/servers/" + s.getId() + "/files/" + name + "/" + op);
