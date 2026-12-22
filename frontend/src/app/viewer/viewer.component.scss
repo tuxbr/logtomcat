@@ -135,6 +135,9 @@
   background: #ffffff;
 }
 
+// O Material centraliza os filhos do rótulo; aqui "linhas" segue a linha de base de "Últimas".
+.modes .wide { vertical-align: baseline; }
+
 .pause, .download {
   svg { margin-right: 6px; }
 }
