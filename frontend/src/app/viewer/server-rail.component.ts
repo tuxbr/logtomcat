@@ -4,6 +4,9 @@ import { ServerSummary } from '../core/models';
 /** A partir de quantos servidores a barra mostra o campo de busca. */
 const SEARCH_FROM = 6;
 
+/** Grupos fechados pelo usuário, separados por vírgula. */
+const CLOSED_KEY = 'lt.closedGroups';
+
 /**
  * Barra de servidores do visualizador: lista agrupada por tipo, com busca quando a lista é longa.
  * Em telas estreitas vira uma folha inferior, visível enquanto `open` for true.
@@ -33,15 +36,35 @@ export class ServerRailComponent {
   protected readonly showSearch = computed(() => this.servers().length >= SEARCH_FROM);
   protected readonly onlineCount = computed(() => this.servers().filter((s) => s.status === 'ONLINE').length);
 
-  /** Servidores que casam com a busca, agrupados por tipo (grupos vazios ficam de fora). */
+  /** Texto da busca normalizado; vazio quando não há busca em andamento. */
+  private readonly term = computed(() => (this.showSearch() ? this.query().trim().toLocaleLowerCase('pt-BR') : ''));
+  protected readonly searching = computed(() => this.term() !== '');
+
+  private readonly closedGroups = signal<ReadonlySet<string>>(
+    new Set((localStorage.getItem(CLOSED_KEY) ?? '').split(',').filter(Boolean)),
+  );
+
+  /**
+   * Servidores que casam com a busca, agrupados por tipo (grupos vazios ficam de fora).
+   * Durante a busca, ou quando há um único grupo (sem título para reabrir), tudo aparece aberto.
+   */
   protected readonly groups = computed(() => {
-    const q = this.showSearch() ? this.query().trim().toLocaleLowerCase('pt-BR') : '';
+    const q = this.term();
     const list = q ? this.servers().filter((s) => s.name.toLocaleLowerCase('pt-BR').includes(q)) : this.servers();
-    return [
+    const closed = this.closedGroups();
+    const groups = [
       { label: 'Tomcat', servers: list.filter((s) => s.type !== 'DOCKER') },
       { label: 'Docker', servers: list.filter((s) => s.type === 'DOCKER') },
     ].filter((g) => g.servers.length > 0);
+    return groups.map((g) => ({ ...g, open: q !== '' || groups.length === 1 || !closed.has(g.label) }));
   });
+
+  protected toggleGroup(label: string): void {
+    const closed = new Set(this.closedGroups());
+    if (!closed.delete(label)) closed.add(label);
+    this.closedGroups.set(closed);
+    localStorage.setItem(CLOSED_KEY, [...closed].join(','));
+  }
 
   protected onQuery(e: Event): void {
     this.query.set((e.target as HTMLInputElement).value);

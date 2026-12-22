@@ -15,6 +15,8 @@ const srv = (id: number, name: string, extra: Partial<ServerSummary> = {}): Serv
 });
 
 describe('ServerRailComponent', () => {
+  beforeEach(() => localStorage.clear());
+
   async function setup(servers: ServerSummary[], selectedId: number | null = null) {
     TestBed.configureTestingModule({ imports: [ServerRailComponent], providers: [provideZonelessChangeDetection()] });
     const fixture = TestBed.createComponent(ServerRailComponent);
@@ -37,7 +39,7 @@ describe('ServerRailComponent', () => {
     expect(el.querySelectorAll('.rail-group').length).toBe(0);
     fixture.componentRef.setInput('servers', [srv(1, 'a'), srv(2, 'dk', { type: 'DOCKER', tomcatVersion: undefined })]);
     await fixture.whenStable();
-    expect(Array.from(el.querySelectorAll('.rail-group')).map((g) => g.textContent?.trim())).toEqual(['Tomcat', 'Docker']);
+    expect(Array.from(el.querySelectorAll('.rail-group-name')).map((g) => g.textContent?.trim())).toEqual(['Tomcat', 'Docker']);
   });
 
   it('busca aparece a partir de 6 servidores e filtra pelo nome', async () => {
@@ -58,6 +60,46 @@ describe('ServerRailComponent', () => {
     input.dispatchEvent(new Event('input'));
     await fixture.whenStable();
     expect(el.querySelector('.rail-none')?.textContent).toContain('Nenhum servidor encontrado.');
+  });
+
+  const mixed = [srv(1, 'a'), srv(2, 'b'), srv(3, 'dk', { type: 'DOCKER' })];
+  const toggles = (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLButtonElement>('.rail-group-toggle'));
+
+  it('clique no título fecha e abre o grupo, e a escolha é lembrada', async () => {
+    const first = await setup(mixed);
+    expect(toggles(first.el).map((b) => b.querySelector('.rail-group-count')?.textContent)).toEqual(['2', '1']);
+    toggles(first.el)[0].click();
+    await first.fixture.whenStable();
+    expect(first.names()).toEqual(['dk']);
+    expect(toggles(first.el)[0].getAttribute('aria-expanded')).toBe('false');
+    TestBed.resetTestingModule();
+
+    const again = await setup(mixed);
+    expect(again.names()).toEqual(['dk']);
+    toggles(again.el)[0].click();
+    await again.fixture.whenStable();
+    expect(again.names()).toEqual(['a', 'b', 'dk']);
+  });
+
+  it('grupo fechado não esconde servidores quando há um único tipo', async () => {
+    localStorage.setItem('lt.closedGroups', 'Tomcat');
+    const { names } = await setup([srv(1, 'a')]);
+    expect(names()).toEqual(['a']);
+  });
+
+  it('busca mostra os resultados de grupos fechados', async () => {
+    localStorage.setItem('lt.closedGroups', 'Tomcat,Docker');
+    const { fixture, el, names } = await setup([
+      ...['app1', 'app2', 'app3', 'web'].map((n, i) => srv(i + 10, n)),
+      srv(20, 'app-dk', { type: 'DOCKER' }),
+      srv(21, 'db', { type: 'DOCKER' }),
+    ]);
+    expect(names()).toEqual([]);
+    const input = el.querySelector('.rail-search') as HTMLInputElement;
+    input.value = 'app';
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(names()).toEqual(['app1', 'app2', 'app3', 'app-dk']);
   });
 
   it('lista vazia mostra a mensagem recebida', async () => {

@@ -17,9 +17,16 @@
 <ul class="rail-list">
   @for (g of groups(); track g.label) {
     @if (groups().length > 1) {
-      <li class="rail-group" aria-hidden="true">{{ g.label }}</li>
+      <li class="rail-group">
+        <button type="button" class="rail-group-toggle" [attr.aria-expanded]="g.open" [disabled]="searching()"
+                (click)="toggleGroup(g.label)">
+          <svg class="rail-group-chev" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          <span class="rail-group-name">{{ g.label }}</span>
+          <span class="rail-group-count">{{ g.servers.length }}</span>
+        </button>
+      </li>
     }
-    @for (s of g.servers; track s.id) {
+    @for (s of g.open ? g.servers : []; track s.id) {
       <li>
         <button type="button" class="srv" [class.selected]="s.id === selectedId()" [attr.aria-pressed]="s.id === selectedId()"
                 (click)="picked.emit(s.id)">
