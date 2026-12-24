@@ -237,6 +237,18 @@ describe('ServersComponent', () => {
     await fixture.whenStable();
     expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(2);
   });
+  
+  it('a tabela mostra a tag só de quem tem categoria e placeholder para colunas vazias', async () => {
+    const { fixture, c, el } = await setup();
+    c['servers'].set([{ ...LIST[0], category: 'HOMOLOGACAO' }, LIST[1]]);
+    await fixture.whenStable();
+    const rows = el.querySelectorAll('tr.mat-mdc-row');
+    expect(rows[0].querySelector('.cat-tag')?.textContent?.trim()).toBe('Homologação');
+    expect(rows[1].querySelector('.cat-tag')).toBeNull();
+    const cells = Array.from(rows[1].querySelectorAll('td')).map((td) => td.textContent?.trim());
+    expect(cells[2]).toBe('—');
+    expect(cells[5]).toBe('—');
+  });
 
   it('mostra aviso quando a busca não encontra servidores ou a lista está vazia', async () => {
     const { fixture, c, el } = await setup();

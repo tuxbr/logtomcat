@@ -1,18 +1,29 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { MatCardModule } from '@angular/material/card';
+import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatMenuModule } from '@angular/material/menu';
+import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { ApiService } from '../core/api.service';
 import { CONFIRM } from '../core/dialogs';
-import { Profile, ProfileInput } from '../core/models';
+import { Profile } from '../core/models';
 import { adminErrorMessage } from './admin-errors';
+import { ProfileDialogComponent, ProfileDialogData } from './profile-dialog.component';
+
+type StatusFilter = 'ALL' | 'ACTIVE' | 'INACTIVE';
+
+function normalize(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('pt-BR');
+}
 
 @Component({
   selector: 'app-profiles',
-  imports: [MatTableModule, MatButtonModule, MatCardModule, MatFormFieldModule, MatInputModule, MatMenuModule],
+  imports: [MatTableModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatMenuModule],
   host: { class: 'page' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -24,34 +35,30 @@ import { adminErrorMessage } from './admin-errors';
       <button mat-flat-button type="button" (click)="startNew()">Novo perfil</button>
     </header>
 
-    @if (editing()) {
-      <mat-card class="form">
-        <mat-card-header>
-          <mat-card-title>{{ editingId() === null ? 'Novo perfil' : 'Editar perfil' }}</mat-card-title>
-        </mat-card-header>
-        <mat-card-content>
-          <mat-form-field appearance="outline">
-            <mat-label>Nome</mat-label>
-            <input matInput [value]="name()" [disabled]="nameLocked()" (input)="name.set(val($event))" />
-          </mat-form-field>
-          <mat-form-field appearance="outline" class="wide">
-            <mat-label>Descrição</mat-label>
-            <input matInput [value]="description()" (input)="description.set(val($event))" />
-          </mat-form-field>
-        </mat-card-content>
-        <mat-card-actions>
-          <button mat-flat-button type="button" (click)="save()" [disabled]="!canSave()">Salvar</button>
-          <button mat-button type="button" (click)="cancel()">Cancelar</button>
-        </mat-card-actions>
-      </mat-card>
-    }
-
     @if (message(); as msg) {
       <p class="msg" role="alert">{{ msg }}</p>
     }
 
     <div class="surface">
-      <table mat-table [dataSource]="profiles()">
+      <section class="filters lt-compact" aria-label="Filtros">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search">
+          <mat-label>Nome</mat-label>
+          <input matInput type="search" [value]="search()" (input)="search.set(val($event))" />
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="status">
+          <mat-label>Situação</mat-label>
+          <mat-select [value]="statusFilter()" (selectionChange)="statusFilter.set($event.value)">
+            <mat-option value="ALL">Todas</mat-option>
+            <mat-option value="ACTIVE">Ativo</mat-option>
+            <mat-option value="INACTIVE">Inativo</mat-option>
+          </mat-select>
+        </mat-form-field>
+        @if (hasFilter()) {
+          <button mat-button type="button" (click)="clearFilters()">Limpar</button>
+        }
+      </section>
+
+      <table mat-table [dataSource]="filteredProfiles()">
         <ng-container matColumnDef="name">
           <th mat-header-cell *matHeaderCellDef>Nome</th>
           <td mat-cell *matCellDef="let p">
@@ -63,7 +70,13 @@ import { adminErrorMessage } from './admin-errors';
         </ng-container>
         <ng-container matColumnDef="description">
           <th mat-header-cell *matHeaderCellDef>Descrição</th>
-          <td mat-cell *matCellDef="let p">{{ p.description }}</td>
+          <td mat-cell *matCellDef="let p">
+            @if (p.description?.trim()) {
+              {{ p.description }}
+            } @else {
+              <span class="muted">—</span>
+            }
+          </td>
         </ng-container>
         <ng-container matColumnDef="users">
           <th mat-header-cell *matHeaderCellDef>Usuários</th>
@@ -91,6 +104,9 @@ import { adminErrorMessage } from './admin-errors';
         <tr mat-header-row *matHeaderRowDef="columns"></tr>
         <tr mat-row *matRowDef="let row; columns: columns" [class.inativo]="!row.active"></tr>
       </table>
+      @if (hasFilter() && filteredProfiles().length === 0) {
+        <p class="empty" role="status">Nenhum perfil encontrado.</p>
+      }
     </div>
 
     <mat-menu #actionsMenu="matMenu" xPosition="before">
@@ -104,10 +120,11 @@ import { adminErrorMessage } from './admin-errors';
     </mat-menu>
   `,
   styles: `
-    header { display: flex; align-items: center; justify-content: space-between; }
-    .form { margin-bottom: 16px; }
-    mat-card-content { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; }
-    .wide { width: 360px; }
+    .filters { --ctl-h: 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px; border-bottom: 1px solid var(--lt-line); }
+    .search { flex: 1 1 240px; max-width: 340px; }
+    .status { width: 160px; }
+    .empty { margin: 0; padding: 20px 16px; color: var(--lt-ink-soft); text-align: center; }
+    .muted { color: var(--lt-ink-soft); }
     .tag { margin-left: 6px; padding: 1px 8px; border-radius: 10px; font-size: 0.75rem; background: var(--mat-sys-secondary-container); color: var(--mat-sys-on-secondary-container); }
     .msg { background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); padding: 6px 10px; border-radius: 4px; }
     .buttons { white-space: nowrap; text-align: right; width: 56px; }
@@ -118,22 +135,25 @@ import { adminErrorMessage } from './admin-errors';
 })
 export class ProfilesComponent {
   private readonly api = inject(ApiService);
+  private readonly dialog = inject(MatDialog);
   private readonly confirm = inject(CONFIRM);
 
   protected readonly columns = ['name', 'description', 'users', 'active', 'buttons'];
   protected readonly profiles = signal<Profile[]>([]);
+  protected readonly search = signal('');
+  protected readonly statusFilter = signal<StatusFilter>('ALL');
+  protected readonly hasFilter = computed(() => this.search().trim() !== '' || this.statusFilter() !== 'ALL');
+  protected readonly filteredProfiles = computed(() => {
+    const term = normalize(this.search().trim());
+    const status = this.statusFilter();
+    return this.profiles().filter((p) => {
+      if (status === 'ACTIVE' && !p.active) return false;
+      if (status === 'INACTIVE' && p.active) return false;
+      if (!term) return true;
+      return normalize(p.name).includes(term);
+    });
+  });
   protected readonly message = signal<string | null>(null);
-
-  protected readonly editing = signal(false);
-  /** null = novo perfil. */
-  protected readonly editingId = signal<number | null>(null);
-  /** O perfil de sistema só aceita edição da descrição. */
-  protected readonly nameLocked = signal(false);
-  protected readonly name = signal('');
-  protected readonly description = signal('');
-  protected readonly saving = signal(false);
-
-  protected readonly canSave = computed(() => !this.saving() && this.name().trim() !== '');
 
   constructor() {
     this.load();
@@ -143,39 +163,30 @@ export class ProfilesComponent {
     return (e.target as HTMLInputElement).value;
   }
 
+  protected clearFilters(): void {
+    this.search.set('');
+    this.statusFilter.set('ALL');
+  }
+
   protected startNew(): void {
-    this.fill(null, '', '', false);
+    this.openDialog(null);
   }
 
   protected startEdit(p: Profile): void {
-    this.fill(p.id, p.name, p.description ?? '', p.system);
+    this.openDialog(p);
   }
 
-  protected cancel(): void {
-    this.editing.set(false);
-    this.message.set(null);
-  }
-
-  protected save(): void {
-    if (!this.canSave()) return;
-    const body: ProfileInput = { name: this.name().trim() };
-    const desc = this.description().trim();
-    if (desc) body.description = desc;
-    const id = this.editingId();
-    const call = id === null ? this.api.createProfile(body) : this.api.updateProfile(id, body);
-    this.saving.set(true);
-    this.message.set(null);
-    call.subscribe({
-      next: () => {
-        this.saving.set(false);
-        this.editing.set(false);
+  private openDialog(profile: Profile | null): void {
+    this.dialog
+      .open<ProfileDialogComponent, ProfileDialogData, Profile>(ProfileDialogComponent, {
+        data: { profile },
+      })
+      .afterClosed()
+      .subscribe((saved) => {
+        if (!saved) return;
+        this.message.set(null);
         this.load();
-      },
-      error: (err: unknown) => {
-        this.saving.set(false);
-        this.message.set(adminErrorMessage(err));
-      },
-    });
+      });
   }
 
   /** Desativar só impede novos usuários; quem já tem o perfil continua com ele, então não pede confirmação. */
@@ -193,15 +204,6 @@ export class ProfilesComponent {
       next: () => this.load(),
       error: (err: unknown) => this.message.set(adminErrorMessage(err)),
     });
-  }
-
-  private fill(id: number | null, name: string, description: string, nameLocked: boolean): void {
-    this.editingId.set(id);
-    this.name.set(name);
-    this.description.set(description);
-    this.nameLocked.set(nameLocked);
-    this.message.set(null);
-    this.editing.set(true);
   }
 
   private load(): void {
