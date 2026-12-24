@@ -288,12 +288,48 @@ describe('ServersComponent', () => {
 
     // Botão Limpar restaura todos os filtros
     c['query'].set('srv');
+    c['categoryFilter'].set('PRODUCAO');
     await fixture.whenStable();
     (el.querySelector('.filters button') as HTMLButtonElement).click();
     await fixture.whenStable();
     expect(c['query']()).toBe('');
     expect(c['statusFilter']()).toBeNull();
     expect(c['typeFilter']()).toBeNull();
+    expect(c['categoryFilter']()).toBeNull();
+    expect(el.querySelectorAll('tr.mat-mdc-row:not(.mat-mdc-no-data-row)').length).toBe(3);
+  });
+
+  it('filtra servidores por categoria e por sem categoria', async () => {
+    const { fixture, c, el } = await setup();
+    c['servers'].set([
+      { ...LIST[0], category: 'PRODUCAO' },
+      { ...LIST[1], category: null },
+      {
+        id: 3,
+        name: 'srv-hom',
+        baseUrl: 'http://c:8080/logagent',
+        type: 'TOMCAT',
+        status: 'ONLINE',
+        category: 'HOMOLOGACAO',
+        actions: ALL,
+      },
+    ]);
+    await fixture.whenStable();
+
+    c['categoryFilter'].set('HOMOLOGACAO');
+    await fixture.whenStable();
+    let rows = el.querySelectorAll('tr.mat-mdc-row:not(.mat-mdc-no-data-row)');
+    expect(rows.length).toBe(1);
+    expect(rows[0].textContent).toContain('srv-hom');
+
+    c['categoryFilter'].set('NONE');
+    await fixture.whenStable();
+    rows = el.querySelectorAll('tr.mat-mdc-row:not(.mat-mdc-no-data-row)');
+    expect(rows.length).toBe(1);
+    expect(rows[0].textContent).toContain('srv-app02');
+
+    c['categoryFilter'].set(null);
+    await fixture.whenStable();
     expect(el.querySelectorAll('tr.mat-mdc-row:not(.mat-mdc-no-data-row)').length).toBe(3);
   });
 

@@ -11,6 +11,7 @@ import { ApiService } from '../core/api.service';
 import { CONFIRM } from '../core/dialogs';
 import {
   AccessGroup,
+  CATEGORIES,
   CATEGORY_LABEL,
   ServerCategory,
   ServerGroupRef,
@@ -66,6 +67,16 @@ import { ServerDialogComponent, ServerDialogData } from './server-dialog.compone
           <mat-option [value]="null">Todos</mat-option>
           <mat-option value="TOMCAT">Tomcat</mat-option>
           <mat-option value="DOCKER">Docker</mat-option>
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="filter-select category-select">
+        <mat-label>Categoria</mat-label>
+        <mat-select [value]="categoryFilter()" (selectionChange)="categoryFilter.set($event.value)">
+          <mat-option [value]="null">Todas</mat-option>
+          @for (c of categories; track c) {
+            <mat-option [value]="c">{{ categoryLabel[c] }}</mat-option>
+          }
+          <mat-option value="NONE">Sem categoria</mat-option>
         </mat-select>
       </mat-form-field>
       @if (hasFilters()) {
@@ -158,8 +169,9 @@ import { ServerDialogComponent, ServerDialogData } from './server-dialog.compone
   styles: `
     header { display: flex; align-items: center; justify-content: space-between; }
     .filters { --ctl-h: 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px; border-bottom: 1px solid var(--lt-line); }
-    .search { width: 320px; max-width: 100%; }
-    .filter-select { width: 170px; }
+    .search { width: 300px; max-width: 100%; }
+    .filter-select { width: 160px; }
+    .category-select { width: 190px; }
     .empty-cell { padding: 20px 16px; color: var(--lt-ink-soft); }
     .muted { color: var(--lt-ink-soft); }
     .msg { background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); padding: 6px 10px; border-radius: 4px; }
@@ -179,20 +191,30 @@ export class ServersComponent {
   private readonly snack = inject(MatSnackBar);
 
   protected readonly columns = ['status', 'name', 'category', 'baseUrl', 'type', 'tomcatVersion', 'groups', 'actions'];
+  protected readonly categories = CATEGORIES;
+  protected readonly categoryLabel = CATEGORY_LABEL;
   protected readonly servers = signal<ServerSummary[]>([]);
   protected readonly query = signal('');
   protected readonly statusFilter = signal<ServerSummary['status'] | null>(null);
   protected readonly typeFilter = signal<ServerType | null>(null);
+  protected readonly categoryFilter = signal<ServerCategory | 'NONE' | null>(null);
   protected readonly hasFilters = computed(
-    () => this.query().trim() !== '' || this.statusFilter() !== null || this.typeFilter() !== null,
+    () =>
+      this.query().trim() !== '' ||
+      this.statusFilter() !== null ||
+      this.typeFilter() !== null ||
+      this.categoryFilter() !== null,
   );
   protected readonly filteredServers = computed(() => {
     const q = this.query().trim().toLocaleLowerCase('pt-BR');
     const status = this.statusFilter();
     const type = this.typeFilter();
+    const category = this.categoryFilter();
     return this.servers().filter((s) => {
       if (status !== null && s.status !== status) return false;
       if (type !== null && s.type !== type) return false;
+      if (category === 'NONE' && s.category != null) return false;
+      if (category !== null && category !== 'NONE' && s.category !== category) return false;
       if (!q) return true;
       return s.name.toLocaleLowerCase('pt-BR').includes(q) || s.baseUrl.toLocaleLowerCase('pt-BR').includes(q);
     });
@@ -216,6 +238,7 @@ export class ServersComponent {
     this.query.set('');
     this.statusFilter.set(null);
     this.typeFilter.set(null);
+    this.categoryFilter.set(null);
   }
 
   protected startNew(): void {
