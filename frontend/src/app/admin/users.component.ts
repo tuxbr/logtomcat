@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -12,13 +11,21 @@ import { AuthService } from '../core/auth.service';
 import { CONFIRM } from '../core/dialogs';
 import { AppUserRow, Profile } from '../core/models';
 import { adminErrorMessage } from './admin-errors';
+import { CreateUserDialogComponent, CreateUserDialogData } from './create-user-dialog.component';
 import { ResetPasswordDialogComponent, ResetPasswordResult } from './reset-password-dialog.component';
 
-const MIN_PASSWORD = 8;
+type StatusFilter = 'ALL' | 'ACTIVE' | 'INACTIVE';
+
+function normalize(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('pt-BR');
+}
 
 @Component({
   selector: 'app-users',
-  imports: [MatTableModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatMenuModule],
+  imports: [MatTableModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatMenuModule],
   host: { class: 'page' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -27,41 +34,33 @@ const MIN_PASSWORD = 8;
         <h1 class="page-title">Usuários</h1>
         <p class="page-lede">O acesso aos servidores vem dos grupos, diretamente ou pelos perfis.</p>
       </div>
+      <button mat-flat-button type="button" (click)="openCreate()">Novo usuário</button>
     </header>
-
-    <section class="new">
-      <mat-form-field appearance="outline" subscriptSizing="dynamic">
-        <mat-label>Login</mat-label>
-        <input matInput required autocomplete="off" [value]="newUsername()" (input)="newUsername.set(val($event))" />
-      </mat-form-field>
-      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="nome">
-        <mat-label>Nome</mat-label>
-        <input matInput required maxlength="150" autocomplete="off" [value]="newFullName()" (input)="newFullName.set(val($event))" />
-      </mat-form-field>
-      <mat-form-field appearance="outline" subscriptSizing="dynamic">
-        <mat-label>Senha (mín. 8)</mat-label>
-        <input matInput type="password" autocomplete="new-password" [value]="newPassword()" (input)="newPassword.set(val($event))" />
-      </mat-form-field>
-      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="perfis">
-        <mat-label>Perfis</mat-label>
-        <mat-select multiple [value]="newProfileIds()" (selectionChange)="newProfileIds.set($event.value)">
-          @for (p of activeProfiles(); track p.id) {
-            <mat-option [value]="p.id">{{ p.name }}</mat-option>
-          }
-        </mat-select>
-      </mat-form-field>
-      <mat-checkbox [checked]="newMustChange()" (change)="newMustChange.set($event.checked)">
-        Obrigar troca de senha no próximo login
-      </mat-checkbox>
-      <button mat-flat-button type="button" (click)="create()" [disabled]="!canCreate()">Criar usuário</button>
-    </section>
 
     @if (message(); as m) {
       <p class="msg" [class.ok]="m.ok" role="status">{{ m.text }}</p>
     }
 
     <div class="surface">
-    <table mat-table [dataSource]="users()">
+    <section class="filters lt-compact" aria-label="Filtros">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search">
+        <mat-label>Login ou nome</mat-label>
+        <input matInput type="search" [value]="search()" (input)="search.set(val($event))" />
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="status">
+        <mat-label>Situação</mat-label>
+        <mat-select [value]="statusFilter()" (selectionChange)="statusFilter.set($event.value)">
+          <mat-option value="ALL">Todas</mat-option>
+          <mat-option value="ACTIVE">Ativo</mat-option>
+          <mat-option value="INACTIVE">Inativo</mat-option>
+        </mat-select>
+      </mat-form-field>
+      @if (hasFilter()) {
+        <button mat-button type="button" (click)="clearFilters()">Limpar</button>
+      }
+    </section>
+
+    <table mat-table [dataSource]="filteredUsers()">
       <ng-container matColumnDef="fullName">
         <th mat-header-cell *matHeaderCellDef>Nome</th>
         <td mat-cell *matCellDef="let u">
@@ -113,6 +112,9 @@ const MIN_PASSWORD = 8;
       <tr mat-header-row *matHeaderRowDef="columns"></tr>
       <tr mat-row *matRowDef="let row; columns: columns"></tr>
     </table>
+    @if (hasFilter() && filteredUsers().length === 0) {
+      <p class="empty" role="status">Nenhum usuário encontrado.</p>
+    }
     </div>
 
     <mat-menu #actionsMenu="matMenu" xPosition="before">
@@ -124,11 +126,12 @@ const MIN_PASSWORD = 8;
     </mat-menu>
   `,
   styles: `
-    .new { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+    .filters { --ctl-h: 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px; border-bottom: 1px solid var(--lt-line); }
+    .search { flex: 1 1 240px; max-width: 340px; }
+    .status { width: 160px; }
+    .empty { margin: 0; padding: 20px 16px; color: var(--lt-ink-soft); text-align: center; }
     .msg { padding: 6px 10px; border-radius: 4px; background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); }
     .msg.ok { background: var(--mat-sys-secondary-container); color: var(--mat-sys-on-secondary-container); }
-    .perfis { min-width: 200px; }
-    .nome { min-width: 240px; }
     .row-name { width: 100%; max-width: 260px; box-sizing: border-box; font: inherit; color: inherit; background: transparent;
       border: 1px solid transparent; border-radius: 6px; padding: 4px 8px; margin-left: -8px; }
     .row-name:hover { border-color: var(--lt-line); }
@@ -149,13 +152,20 @@ export class UsersComponent {
 
   protected readonly columns = ['username', 'fullName', 'profiles', 'active', 'actions'];
   protected readonly users = signal<AppUserRow[]>([]);
+  protected readonly search = signal('');
+  protected readonly statusFilter = signal<StatusFilter>('ALL');
+  protected readonly hasFilter = computed(() => this.search().trim() !== '' || this.statusFilter() !== 'ALL');
+  protected readonly filteredUsers = computed(() => {
+    const term = normalize(this.search().trim());
+    const status = this.statusFilter();
+    return this.users().filter((u) => {
+      if (status === 'ACTIVE' && !u.active) return false;
+      if (status === 'INACTIVE' && u.active) return false;
+      if (!term) return true;
+      return normalize(u.username).includes(term) || normalize(u.fullName).includes(term);
+    });
+  });
   protected readonly message = signal<{ text: string; ok: boolean } | null>(null);
-
-  protected readonly newFullName = signal('');
-  protected readonly newUsername = signal('');
-  protected readonly newPassword = signal('');
-  protected readonly newProfileIds = signal<number[]>([]);
-  protected readonly newMustChange = signal(false);
   protected readonly profiles = signal<Profile[]>([]);
   /** Perfil desativado não recebe novos usuários. */
   protected readonly activeProfiles = computed(() => this.profiles().filter((p) => p.active));
@@ -171,14 +181,6 @@ export class UsersComponent {
   }
   /** Seleção pendente por usuário, enviada quando o painel fecha. */
   private readonly pending = signal<Record<number, number[]>>({});
-  private readonly creating = signal(false);
-  protected readonly canCreate = computed(
-    () =>
-      !this.creating() &&
-      this.newFullName().trim() !== '' &&
-      this.newUsername().trim() !== '' &&
-      this.newPassword().length >= MIN_PASSWORD,
-  );
 
   constructor() {
     this.load();
@@ -227,33 +229,21 @@ export class UsersComponent {
     return (e.target as HTMLInputElement).value;
   }
 
-  protected create(): void {
-    if (!this.canCreate()) return;
-    this.creating.set(true);
-    this.message.set(null);
-    this.api
-      .createUser({
-        username: this.newUsername().trim(),
-        fullName: this.newFullName().trim(),
-        password: this.newPassword(),
-        profileIds: this.newProfileIds(),
-        mustChangePassword: this.newMustChange(),
+  protected clearFilters(): void {
+    this.search.set('');
+    this.statusFilter.set('ALL');
+  }
+
+  protected openCreate(): void {
+    this.dialog
+      .open<CreateUserDialogComponent, CreateUserDialogData, AppUserRow>(CreateUserDialogComponent, {
+        data: { profiles: this.activeProfiles() },
       })
-      .subscribe({
-        next: (u) => {
-          this.creating.set(false);
-          this.newFullName.set('');
-          this.newUsername.set('');
-          this.newPassword.set('');
-          this.newProfileIds.set([]);
-          this.newMustChange.set(false);
-          this.message.set({ text: `Usuário ${u.username} criado.`, ok: true });
-          this.load();
-        },
-        error: (err: unknown) => {
-          this.creating.set(false);
-          this.fail(err);
-        },
+      .afterClosed()
+      .subscribe((u) => {
+        if (!u) return;
+        this.message.set({ text: `Usuário ${u.username} criado.`, ok: true });
+        this.load();
       });
   }
 
