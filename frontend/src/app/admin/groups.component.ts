@@ -1,7 +1,10 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
 import { MatMenuModule } from '@angular/material/menu';
+import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { ApiService } from '../core/api.service';
 import { CONFIRM } from '../core/dialogs';
@@ -17,9 +20,18 @@ import {
 import { adminErrorMessage } from './admin-errors';
 import { GroupDialogComponent, GroupDialogData } from './group-dialog.component';
 
+type StatusFilter = 'ALL' | 'ACTIVE' | 'INACTIVE';
+
+function normalize(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('pt-BR');
+}
+
 @Component({
   selector: 'app-groups',
-  imports: [MatTableModule, MatButtonModule, MatMenuModule],
+  imports: [MatTableModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatMenuModule],
   host: { class: 'page' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -36,7 +48,25 @@ import { GroupDialogComponent, GroupDialogData } from './group-dialog.component'
     }
 
     <div class="surface">
-      <table mat-table [dataSource]="groups()">
+      <section class="filters lt-compact" aria-label="Filtros">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search">
+          <mat-label>Nome</mat-label>
+          <input matInput type="search" [value]="search()" (input)="search.set(val($event))" />
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="status">
+          <mat-label>Situação</mat-label>
+          <mat-select [value]="statusFilter()" (selectionChange)="statusFilter.set($event.value)">
+            <mat-option value="ALL">Todas</mat-option>
+            <mat-option value="ACTIVE">Ativo</mat-option>
+            <mat-option value="INACTIVE">Inativo</mat-option>
+          </mat-select>
+        </mat-form-field>
+        @if (hasFilter()) {
+          <button mat-button type="button" (click)="clearFilters()">Limpar</button>
+        }
+      </section>
+
+      <table mat-table [dataSource]="filteredGroups()">
         <ng-container matColumnDef="name">
           <th mat-header-cell *matHeaderCellDef>Nome</th>
           <td mat-cell *matCellDef="let g">{{ g.name }}</td>
@@ -79,6 +109,9 @@ import { GroupDialogComponent, GroupDialogData } from './group-dialog.component'
         <tr mat-header-row *matHeaderRowDef="columns"></tr>
         <tr mat-row *matRowDef="let row; columns: columns" [class.inativo]="!row.active"></tr>
       </table>
+      @if (hasFilter() && filteredGroups().length === 0) {
+        <p class="empty" role="status">Nenhum grupo encontrado.</p>
+      }
     </div>
 
     <mat-menu #actionsMenu="matMenu" xPosition="before">
@@ -90,6 +123,10 @@ import { GroupDialogComponent, GroupDialogData } from './group-dialog.component'
     </mat-menu>
   `,
   styles: `
+    .filters { --ctl-h: 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px; border-bottom: 1px solid var(--lt-line); }
+    .search { flex: 1 1 240px; max-width: 340px; }
+    .status { width: 160px; }
+    .empty { margin: 0; padding: 20px 16px; color: var(--lt-ink-soft); text-align: center; }
     .msg { background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); padding: 8px 12px; border-radius: 6px; }
     .buttons { white-space: nowrap; text-align: right; width: 56px; }
     .more svg { fill: currentColor; }
@@ -104,6 +141,19 @@ export class GroupsComponent {
 
   protected readonly columns = ['name', 'actions', 'servers', 'users', 'profiles', 'active', 'buttons'];
   protected readonly groups = signal<AccessGroup[]>([]);
+  protected readonly search = signal('');
+  protected readonly statusFilter = signal<StatusFilter>('ALL');
+  protected readonly hasFilter = computed(() => this.search().trim() !== '' || this.statusFilter() !== 'ALL');
+  protected readonly filteredGroups = computed(() => {
+    const term = normalize(this.search().trim());
+    const status = this.statusFilter();
+    return this.groups().filter((g) => {
+      if (status === 'ACTIVE' && !g.active) return false;
+      if (status === 'INACTIVE' && g.active) return false;
+      if (!term) return true;
+      return normalize(g.name).includes(term);
+    });
+  });
   protected readonly allServers = signal<ServerSummary[]>([]);
   protected readonly allUsers = signal<AppUserRow[]>([]);
   protected readonly allProfiles = signal<Profile[]>([]);
@@ -123,6 +173,15 @@ export class GroupsComponent {
       next: (l) => this.allProfiles.set(l),
       error: () => this.message.set('Não foi possível carregar os perfis.'),
     });
+  }
+
+  protected val(e: Event): string {
+    return (e.target as HTMLInputElement).value;
+  }
+
+  protected clearFilters(): void {
+    this.search.set('');
+    this.statusFilter.set('ALL');
   }
 
   /** VIEW é implícita, então a coluna sempre começa com "Ver". */

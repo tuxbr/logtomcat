@@ -200,4 +200,70 @@ describe('GroupsComponent', () => {
     await fixture.whenStable();
     expect(c['groups']().length).toBe(0);
   });
+
+  describe('filtros', () => {
+    const MIXED: AccessGroup[] = [
+      GROUPS[0],
+      { ...GROUPS[0], id: 8, name: 'Produção', active: true },
+      { ...GROUPS[0], id: 9, name: 'Legado', active: false },
+    ];
+
+    it('filtra por nome ignorando maiúsculas e acentos', async () => {
+      const { fixture, el } = await setup(MIXED);
+      const input = el.querySelector('.filters input[type=search]') as HTMLInputElement;
+      const type = async (value: string) => {
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+      };
+
+      await type('producao');
+      expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(1);
+      expect(el.querySelector('tr.mat-mdc-row')?.textContent).toContain('Produção');
+
+      await type('INFRA');
+      expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(1);
+      expect(el.querySelector('tr.mat-mdc-row')?.textContent).toContain('Infra');
+    });
+
+    it('filtra por situação (Ativo / Inativo / Todas)', async () => {
+      const { fixture, c, el } = await setup(MIXED);
+      expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(3);
+
+      c['statusFilter'].set('ACTIVE');
+      await fixture.whenStable();
+      expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(2);
+      expect(el.textContent).not.toContain('Legado');
+
+      c['statusFilter'].set('INACTIVE');
+      await fixture.whenStable();
+      expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(1);
+      expect(el.querySelector('tr.mat-mdc-row')?.textContent).toContain('Legado');
+
+      c['statusFilter'].set('ALL');
+      await fixture.whenStable();
+      expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(3);
+    });
+
+    it('combina nome e situação, mostra vazio e limpa os filtros', async () => {
+      const { fixture, c, el } = await setup(MIXED);
+      expect(el.querySelector('.filters button')).toBeNull();
+
+      c['search'].set('legado');
+      c['statusFilter'].set('ACTIVE');
+      await fixture.whenStable();
+      expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(0);
+      expect(el.querySelector('.empty')?.textContent?.trim()).toBe('Nenhum grupo encontrado.');
+
+      const clearBtn = el.querySelector('.filters button') as HTMLButtonElement;
+      expect(clearBtn.textContent?.trim()).toBe('Limpar');
+      clearBtn.click();
+      await fixture.whenStable();
+      expect(c['search']()).toBe('');
+      expect(c['statusFilter']()).toBe('ALL');
+      expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(3);
+      expect(el.querySelector('.empty')).toBeNull();
+      expect(el.querySelector('.filters button')).toBeNull();
+    });
+  });
 });
