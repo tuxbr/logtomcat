@@ -66,11 +66,6 @@
               <span class="cat-tag" [attr.data-cat]="c">{{ categoryLabel[c] }}</span>
             }
           </span>
-          @if (s.type === 'DOCKER') {
-            <span class="srv-ver">Docker</span>
-          } @else if (s.tomcatVersion) {
-            <span class="srv-ver">Tomcat {{ s.tomcatVersion }}</span>
-          }
         </button>
       </li>
     }
