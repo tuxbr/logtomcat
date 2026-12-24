@@ -10,10 +10,11 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
-import { CATEGORY_LABEL, LogFileInfo, ServerAction, ServerSummary } from '../core/models';
+import { CATEGORY_LABEL, LogFileInfo, ServerAction, ServerCategory, ServerSummary } from '../core/models';
 import { LogLinesComponent } from './log-lines.component';
 import { LiveEvent, LiveStreamService } from './live-stream.service';
 import { isCurrentFile, matches, pickDefaultFile, todayLogName } from './log-format';
+import { ServerCategoryFilterComponent, filterServersByCategory } from './server-category-filter.component';
 
 export type ViewMode = 'live' | 'tail' | 'filter';
 
@@ -53,6 +54,7 @@ const MSG_CONNECTION_LOST = `Conexão perdida. ${MSG_UNAVAILABLE}`;
     MatButtonToggleModule,
     MatProgressBarModule,
     LogLinesComponent,
+    ServerCategoryFilterComponent,
     NgTemplateOutlet,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -103,9 +105,13 @@ export class ViewerComponent {
   protected readonly msgUnavailable = MSG_UNAVAILABLE;
   protected readonly categoryLabel = CATEGORY_LABEL;
 
+  protected readonly activeCategories = signal<ReadonlySet<ServerCategory>>(new Set());
+  protected readonly filteredServers = computed(() =>
+    filterServersByCategory(this.servers(), this.activeCategories()),
+  );
   protected readonly server = computed(() => this.servers().find((s) => s.id === this.serverId()) ?? null);
   protected readonly serverGroups = computed(() => {
-    const list = this.servers();
+    const list = this.filteredServers();
     return [
       { label: 'Tomcat', servers: list.filter((s) => s.type !== 'DOCKER') },
       { label: 'Docker', servers: list.filter((s) => s.type === 'DOCKER') },

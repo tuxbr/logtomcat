@@ -94,6 +94,36 @@ describe('ViewerComponent', () => {
     expectTail(3, 'app-container').flush({ lines: [] });
   });
 
+  it('botão de filtro por categoria aparece após o atualizar servidores e filtra o select mantendo o servidor aberto', async () => {
+    const { fixture, c, el } = await setup();
+    c['servers'].set([
+      { ...SERVERS[0], category: 'PRODUCAO' },
+      { ...SERVERS[1], category: 'TESTE' },
+      { ...DOCKER, category: 'PRODUCAO' },
+    ]);
+    c['selectServer'](2);
+    await fixture.whenStable();
+
+    const reloadBtn = el.querySelector('.server-reload')!;
+    const filterHost = reloadBtn.nextElementSibling!;
+    expect(filterHost.tagName.toLowerCase()).toBe('app-server-category-filter');
+
+    const filterBtn = filterHost.querySelector('.cat-filter') as HTMLButtonElement;
+    filterBtn.click();
+    await fixture.whenStable();
+
+    const prodOption = Array.from(document.querySelectorAll<HTMLButtonElement>('.mat-mdc-menu-panel [mat-menu-item]')).find(
+      (b) => b.textContent?.includes('Produção'),
+    )!;
+    prodOption.click();
+    await fixture.whenStable();
+
+    // servidor aberto permanece aberto mesmo oculto pelo filtro
+    expect(c['serverId']()).toBe(2);
+    expect(c['server']()?.id).toBe(2);
+    expect(c['filteredServers']().map((s: ServerSummary) => s.id)).toEqual([1, 3]);
+  });
+
   it('expande a área do log pelo botão e volta pelo botão ou Esc', async () => {
     const { fixture, el } = await setup();
     const btn = el.querySelector('.expand') as HTMLButtonElement;
