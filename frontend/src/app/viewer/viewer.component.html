@@ -193,7 +193,7 @@
         @if (mode() === 'live' && !autoScroll()) {
           <span class="hint">Rolagem parada: novas linhas chegam no fim</span>
         }
-        <span class="file-name" [title]="file()">{{ file() }}</span>
+        <span class="file-name" title="{{ server()?.name }} › {{ file() }}">{{ server()?.name }} › {{ file() }}</span>
       }
       @if (logExpanded()) {
         <span class="esc-hint">Pressione <kbd>Esc</kbd> para restaurar a tela</span>

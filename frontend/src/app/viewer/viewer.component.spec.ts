@@ -107,6 +107,18 @@ describe('ViewerComponent', () => {
     expectTail(1, 'catalina.out').flush({ lines: ['a'] });
   });
 
+  it('rodapé mostra o servidor junto do arquivo', async () => {
+    const { fixture, c, el } = await setup();
+    c['selectServer'](1);
+    http.expectOne('/api/servers/1/files').flush(files('catalina.out'));
+    await fixture.whenStable();
+    expectTail(1, 'catalina.out').flush({ lines: ['a'] });
+    await fixture.whenStable();
+    const origin = el.querySelector('.status .file-name') as HTMLElement;
+    expect(origin.textContent).toBe('srv-app01 › catalina.out');
+    expect(origin.title).toBe('srv-app01 › catalina.out');
+  });
+
   it('sem catalina.out seleciona o arquivo de hoje', async () => {
     const { fixture, c } = await setup();
     c['selectServer'](1);
