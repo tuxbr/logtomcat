@@ -1,18 +1,17 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { MatCardModule } from '@angular/material/card';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
+import { MatDialog } from '@angular/material/dialog';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatTableModule } from '@angular/material/table';
 import { ApiService } from '../core/api.service';
 import { CONFIRM } from '../core/dialogs';
-import { Profile, ProfileInput } from '../core/models';
+import { Profile } from '../core/models';
 import { adminErrorMessage } from './admin-errors';
+import { ProfileDialogComponent, ProfileDialogData } from './profile-dialog.component';
 
 @Component({
   selector: 'app-profiles',
-  imports: [MatTableModule, MatButtonModule, MatCardModule, MatFormFieldModule, MatInputModule, MatMenuModule],
+  imports: [MatTableModule, MatButtonModule, MatMenuModule],
   host: { class: 'page' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -23,28 +22,6 @@ import { adminErrorMessage } from './admin-errors';
       </div>
       <button mat-flat-button type="button" (click)="startNew()">Novo perfil</button>
     </header>
-
-    @if (editing()) {
-      <mat-card class="form">
-        <mat-card-header>
-          <mat-card-title>{{ editingId() === null ? 'Novo perfil' : 'Editar perfil' }}</mat-card-title>
-        </mat-card-header>
-        <mat-card-content>
-          <mat-form-field appearance="outline">
-            <mat-label>Nome</mat-label>
-            <input matInput [value]="name()" [disabled]="nameLocked()" (input)="name.set(val($event))" />
-          </mat-form-field>
-          <mat-form-field appearance="outline" class="wide">
-            <mat-label>Descrição</mat-label>
-            <input matInput [value]="description()" (input)="description.set(val($event))" />
-          </mat-form-field>
-        </mat-card-content>
-        <mat-card-actions>
-          <button mat-flat-button type="button" (click)="save()" [disabled]="!canSave()">Salvar</button>
-          <button mat-button type="button" (click)="cancel()">Cancelar</button>
-        </mat-card-actions>
-      </mat-card>
-    }
 
     @if (message(); as msg) {
       <p class="msg" role="alert">{{ msg }}</p>
@@ -104,10 +81,6 @@ import { adminErrorMessage } from './admin-errors';
     </mat-menu>
   `,
   styles: `
-    header { display: flex; align-items: center; justify-content: space-between; }
-    .form { margin-bottom: 16px; }
-    mat-card-content { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; }
-    .wide { width: 360px; }
     .tag { margin-left: 6px; padding: 1px 8px; border-radius: 10px; font-size: 0.75rem; background: var(--mat-sys-secondary-container); color: var(--mat-sys-on-secondary-container); }
     .msg { background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); padding: 6px 10px; border-radius: 4px; }
     .buttons { white-space: nowrap; text-align: right; width: 56px; }
@@ -118,64 +91,36 @@ import { adminErrorMessage } from './admin-errors';
 })
 export class ProfilesComponent {
   private readonly api = inject(ApiService);
+  private readonly dialog = inject(MatDialog);
   private readonly confirm = inject(CONFIRM);
 
   protected readonly columns = ['name', 'description', 'users', 'active', 'buttons'];
   protected readonly profiles = signal<Profile[]>([]);
   protected readonly message = signal<string | null>(null);
 
-  protected readonly editing = signal(false);
-  /** null = novo perfil. */
-  protected readonly editingId = signal<number | null>(null);
-  /** O perfil de sistema só aceita edição da descrição. */
-  protected readonly nameLocked = signal(false);
-  protected readonly name = signal('');
-  protected readonly description = signal('');
-  protected readonly saving = signal(false);
-
-  protected readonly canSave = computed(() => !this.saving() && this.name().trim() !== '');
-
   constructor() {
     this.load();
   }
 
-  protected val(e: Event): string {
-    return (e.target as HTMLInputElement).value;
-  }
-
   protected startNew(): void {
-    this.fill(null, '', '', false);
+    this.openDialog(null);
   }
 
   protected startEdit(p: Profile): void {
-    this.fill(p.id, p.name, p.description ?? '', p.system);
+    this.openDialog(p);
   }
 
-  protected cancel(): void {
-    this.editing.set(false);
-    this.message.set(null);
-  }
-
-  protected save(): void {
-    if (!this.canSave()) return;
-    const body: ProfileInput = { name: this.name().trim() };
-    const desc = this.description().trim();
-    if (desc) body.description = desc;
-    const id = this.editingId();
-    const call = id === null ? this.api.createProfile(body) : this.api.updateProfile(id, body);
-    this.saving.set(true);
-    this.message.set(null);
-    call.subscribe({
-      next: () => {
-        this.saving.set(false);
-        this.editing.set(false);
+  private openDialog(profile: Profile | null): void {
+    this.dialog
+      .open<ProfileDialogComponent, ProfileDialogData, Profile>(ProfileDialogComponent, {
+        data: { profile },
+      })
+      .afterClosed()
+      .subscribe((saved) => {
+        if (!saved) return;
+        this.message.set(null);
         this.load();
-      },
-      error: (err: unknown) => {
-        this.saving.set(false);
-        this.message.set(adminErrorMessage(err));
-      },
-    });
+      });
   }
 
   /** Desativar só impede novos usuários; quem já tem o perfil continua com ele, então não pede confirmação. */
@@ -193,15 +138,6 @@ export class ProfilesComponent {
       next: () => this.load(),
       error: (err: unknown) => this.message.set(adminErrorMessage(err)),
     });
-  }
-
-  private fill(id: number | null, name: string, description: string, nameLocked: boolean): void {
-    this.editingId.set(id);
-    this.name.set(name);
-    this.description.set(description);
-    this.nameLocked.set(nameLocked);
-    this.message.set(null);
-    this.editing.set(true);
   }
 
   private load(): void {

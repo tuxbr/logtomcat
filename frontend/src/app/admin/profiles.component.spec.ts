@@ -2,8 +2,11 @@ import { TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { MatDialog } from '@angular/material/dialog';
+import { of } from 'rxjs';
 import { CONFIRM } from '../core/dialogs';
 import { Profile } from '../core/models';
+import { ProfileDialogComponent } from './profile-dialog.component';
 import { ProfilesComponent } from './profiles.component';
 
 type C = ProfilesComponent & Record<string, any>;
@@ -17,10 +20,14 @@ describe('ProfilesComponent', () => {
   let http: HttpTestingController;
   let confirmAnswer: boolean;
   const confirmSpy = vi.fn((_: string) => confirmAnswer);
+  let dialogResult: Profile | undefined;
+  let dialogOpen: ReturnType<typeof vi.fn>;
 
   async function setup() {
     confirmAnswer = true;
     confirmSpy.mockClear();
+    dialogResult = undefined;
+    dialogOpen = vi.fn(() => ({ afterClosed: () => of(dialogResult) }));
     TestBed.configureTestingModule({
       imports: [ProfilesComponent],
       providers: [
@@ -28,6 +35,7 @@ describe('ProfilesComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: CONFIRM, useValue: confirmSpy },
+        { provide: MatDialog, useValue: { open: dialogOpen } },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -51,22 +59,31 @@ describe('ProfilesComponent', () => {
     expect(cells).toContain('3');
   });
 
-  it('cria perfil', async () => {
-    const { fixture, c } = await setup();
-    c['startNew']();
-    c['name'].set('Dev');
-    expect(c['canSave']()).toBe(true);
-    c['save']();
-    const req = http.expectOne('/api/profiles');
-    expect(req.request.method).toBe('POST');
-    expect(req.request.body).toEqual({ name: 'Dev' });
-    req.flush(PROFILES[1], { status: 201, statusText: 'Created' });
-    http.expectOne('/api/profiles').flush(PROFILES);
+  it('abre o modal de novo perfil ao clicar no botão e recarrega ao salvar', async () => {
+    const { fixture, el } = await setup();
+    const created: Profile = { id: 3, name: 'Dev', description: null, system: false, userCount: 0, active: true };
+    dialogResult = created;
+
+    (el.querySelector('header.page-head button') as HTMLButtonElement).click();
+    expect(dialogOpen).toHaveBeenCalledWith(ProfileDialogComponent, {
+      data: { profile: null },
+    });
+
+    http.expectOne('/api/profiles').flush([...PROFILES, created]);
     await fixture.whenStable();
-    expect(c['editing']()).toBe(false);
+    expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(3);
   });
 
-  it('Administrador não tem Excluir e nome fica desabilitado', async () => {
+  it('cancelar o modal não recarrega os perfis', async () => {
+    const { fixture, el } = await setup();
+    dialogResult = undefined;
+
+    (el.querySelector('header.page-head button') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    http.expectNone('/api/profiles');
+  });
+
+  it('Administrador não tem Excluir e Editar abre o modal com o perfil', async () => {
     const { fixture, c, el } = await setup();
     const rows = el.querySelectorAll('tr.mat-mdc-row');
     const labels = async (r: Element) => {
@@ -82,28 +99,13 @@ describe('ProfilesComponent', () => {
     expect(await labels(rows[0])).toEqual(['Editar']);
     expect(await labels(rows[1])).toEqual(['Editar', 'Desativar', 'Excluir']);
 
+    dialogResult = PROFILES[0];
     c['startEdit'](PROFILES[0]);
-    await fixture.whenStable();
-    const name = el.querySelector('mat-card input') as HTMLInputElement;
-    expect(name.disabled).toBe(true);
-
-    c['save']();
-    const req = http.expectOne('/api/profiles/1');
-    expect(req.request.method).toBe('PUT');
-    expect(req.request.body).toEqual({ name: 'Administrador', description: 'Acesso total' });
-    req.flush(PROFILES[0]);
+    expect(dialogOpen).toHaveBeenCalledWith(ProfileDialogComponent, {
+      data: { profile: PROFILES[0] },
+    });
     http.expectOne('/api/profiles').flush(PROFILES);
     await fixture.whenStable();
-  });
-
-  it('mostra erro de nome repetido', async () => {
-    const { fixture, c, el } = await setup();
-    c['startNew']();
-    c['name'].set('Suporte');
-    c['save']();
-    http.expectOne('/api/profiles').flush({ error: 'PROFILE_NAME_TAKEN' }, { status: 409, statusText: 'Conflict' });
-    await fixture.whenStable();
-    expect(el.textContent).toContain('Já existe um perfil com esse nome.');
   });
 
   it('excluir pede confirmação com contagem', async () => {
