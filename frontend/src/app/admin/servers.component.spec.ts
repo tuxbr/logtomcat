@@ -373,4 +373,88 @@ describe('ServersComponent', () => {
     await fixture.whenStable();
     expect(c['servers']().length).toBe(1);
   });
+
+  it('filtra servidores por nome e URL ignorando maiúsculas e espaços', async () => {
+    const { fixture, el } = await setup();
+    const input = el.querySelector('input[type="search"]') as HTMLInputElement;
+    expect(input).not.toBeNull();
+
+    input.value = '  APP02 ';
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    let rows = el.querySelectorAll('tr.mat-mdc-row');
+    expect(rows.length).toBe(1);
+    expect(rows[0].textContent).toContain('srv-app02');
+
+    input.value = 'http://a:8080';
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    rows = el.querySelectorAll('tr.mat-mdc-row');
+    expect(rows.length).toBe(1);
+    expect(rows[0].textContent).toContain('srv-app01');
+
+    input.value = '';
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(2);
+  });
+
+  it('mostra aviso quando a busca não encontra servidores ou a lista está vazia', async () => {
+    const { fixture, c, el } = await setup();
+    c['query'].set('inexistente');
+    await fixture.whenStable();
+    expect(el.querySelectorAll('tr.mat-mdc-row:not(.mat-mdc-no-data-row)').length).toBe(0);
+    expect(el.querySelector('tr.mat-mdc-no-data-row')?.textContent?.trim()).toBe('Nenhum servidor encontrado.');
+
+    c['query'].set('');
+    c['servers'].set([]);
+    await fixture.whenStable();
+    expect(el.querySelector('tr.mat-mdc-no-data-row')?.textContent?.trim()).toBe('Nenhum servidor cadastrado.');
+  });
+
+  it('filtra servidores por status, por tipo e combinando os filtros com Limpar', async () => {
+    const { fixture, c, el } = await setup();
+    const disabled: ServerSummary = {
+      id: 3,
+      name: 'srv-app03',
+      baseUrl: 'http://c:8080/logagent',
+      type: 'TOMCAT',
+      status: 'DISABLED',
+      active: false,
+      actions: ALL,
+    };
+    c['servers'].set([...LIST, disabled]);
+    await fixture.whenStable();
+    expect(el.querySelectorAll('tr.mat-mdc-row:not(.mat-mdc-no-data-row)').length).toBe(3);
+    expect(el.querySelector('.filters button')).toBeNull();
+
+    c['statusFilter'].set('DISABLED');
+    await fixture.whenStable();
+    let rows = el.querySelectorAll('tr.mat-mdc-row:not(.mat-mdc-no-data-row)');
+    expect(rows.length).toBe(1);
+    expect(rows[0].textContent).toContain('srv-app03');
+
+    c['statusFilter'].set(null);
+    c['typeFilter'].set('DOCKER');
+    await fixture.whenStable();
+    rows = el.querySelectorAll('tr.mat-mdc-row:not(.mat-mdc-no-data-row)');
+    expect(rows.length).toBe(1);
+    expect(rows[0].textContent).toContain('srv-app02');
+
+    // Combinação que não bate com nenhum servidor
+    c['statusFilter'].set('ONLINE');
+    await fixture.whenStable();
+    expect(el.querySelectorAll('tr.mat-mdc-row:not(.mat-mdc-no-data-row)').length).toBe(0);
+    expect(el.querySelector('tr.mat-mdc-no-data-row')?.textContent?.trim()).toBe('Nenhum servidor encontrado.');
+
+    // Botão Limpar restaura todos os filtros
+    c['query'].set('srv');
+    await fixture.whenStable();
+    (el.querySelector('.filters button') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    expect(c['query']()).toBe('');
+    expect(c['statusFilter']()).toBeNull();
+    expect(c['typeFilter']()).toBeNull();
+    expect(el.querySelectorAll('tr.mat-mdc-row:not(.mat-mdc-no-data-row)').length).toBe(3);
+  });
 });

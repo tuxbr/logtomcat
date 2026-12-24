@@ -111,7 +111,34 @@ import { adminErrorMessage } from './admin-errors';
     }
 
     <div class="surface">
-    <table mat-table [dataSource]="servers()">
+    <section class="filters lt-compact" aria-label="Filtros">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search">
+        <mat-label>Buscar</mat-label>
+        <input matInput type="search" placeholder="Nome ou URL" [value]="query()" (input)="query.set(val($event))" />
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="filter-select">
+        <mat-label>Status</mat-label>
+        <mat-select [value]="statusFilter()" (selectionChange)="statusFilter.set($event.value)">
+          <mat-option [value]="null">Todos</mat-option>
+          <mat-option value="ONLINE">Online</mat-option>
+          <mat-option value="OFFLINE">Offline</mat-option>
+          <mat-option value="DISABLED">Desativado</mat-option>
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="filter-select">
+        <mat-label>Tipo</mat-label>
+        <mat-select [value]="typeFilter()" (selectionChange)="typeFilter.set($event.value)">
+          <mat-option [value]="null">Todos</mat-option>
+          <mat-option value="TOMCAT">Tomcat</mat-option>
+          <mat-option value="DOCKER">Docker</mat-option>
+        </mat-select>
+      </mat-form-field>
+      @if (hasFilters()) {
+        <button mat-button type="button" (click)="clearFilters()">Limpar</button>
+      }
+    </section>
+
+    <table mat-table [dataSource]="filteredServers()">
       <ng-container matColumnDef="status">
         <th mat-header-cell *matHeaderCellDef>Status</th>
         <td mat-cell *matCellDef="let s">
@@ -168,6 +195,11 @@ import { adminErrorMessage } from './admin-errors';
       </ng-container>
       <tr mat-header-row *matHeaderRowDef="columns"></tr>
       <tr mat-row *matRowDef="let row; columns: columns" [class.inativo]="row.active === false"></tr>
+      <tr class="empty-row" *matNoDataRow>
+        <td class="empty-cell" [attr.colspan]="columns.length">
+          {{ servers().length === 0 ? 'Nenhum servidor cadastrado.' : 'Nenhum servidor encontrado.' }}
+        </td>
+      </tr>
     </table>
     </div>
 
@@ -189,6 +221,10 @@ import { adminErrorMessage } from './admin-errors';
     .small { width: 190px; }
     .token { width: 320px; }
     .wide { width: 100%; }
+    .filters { --ctl-h: 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px; border-bottom: 1px solid var(--lt-line); }
+    .search { width: 320px; max-width: 100%; }
+    .filter-select { width: 170px; }
+    .empty-cell { padding: 20px 16px; color: var(--lt-ink-soft); }
     .msg { background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); padding: 6px 10px; border-radius: 4px; }
     .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: #9e9e9e; }
     .dot.online { background: #2e7d32; }
@@ -208,6 +244,23 @@ export class ServersComponent {
 
   protected readonly columns = ['status', 'name', 'category', 'baseUrl', 'type', 'tomcatVersion', 'groups', 'actions'];
   protected readonly servers = signal<ServerSummary[]>([]);
+  protected readonly query = signal('');
+  protected readonly statusFilter = signal<ServerSummary['status'] | null>(null);
+  protected readonly typeFilter = signal<ServerType | null>(null);
+  protected readonly hasFilters = computed(
+    () => this.query().trim() !== '' || this.statusFilter() !== null || this.typeFilter() !== null,
+  );
+  protected readonly filteredServers = computed(() => {
+    const q = this.query().trim().toLocaleLowerCase('pt-BR');
+    const status = this.statusFilter();
+    const type = this.typeFilter();
+    return this.servers().filter((s) => {
+      if (status !== null && s.status !== status) return false;
+      if (type !== null && s.type !== type) return false;
+      if (!q) return true;
+      return s.name.toLocaleLowerCase('pt-BR').includes(q) || s.baseUrl.toLocaleLowerCase('pt-BR').includes(q);
+    });
+  });
   protected readonly message = signal<string | null>(null);
 
   protected readonly editing = signal(false);
@@ -253,6 +306,12 @@ export class ServersComponent {
 
   protected val(e: Event): string {
     return (e.target as HTMLInputElement).value;
+  }
+
+  protected clearFilters(): void {
+    this.query.set('');
+    this.statusFilter.set(null);
+    this.typeFilter.set(null);
   }
 
   protected startNew(): void {
