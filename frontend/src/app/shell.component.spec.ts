@@ -4,18 +4,31 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, provideRouter } from '@angular/router';
 import { AuthService } from './core/auth.service';
+import { Role } from './core/models';
 import { ShellComponent } from './shell.component';
 
 describe('ShellComponent', () => {
-  it('menu do usuário tem link "Trocar senha" para /trocar-senha levando a URL atual', async () => {
+  beforeEach(() => localStorage.clear());
+
+  async function setup(role: Role = 'LEITOR', extraRoutes: { path: string; component: any }[] = []) {
     TestBed.configureTestingModule({
       imports: [ShellComponent],
-      providers: [provideZonelessChangeDetection(), provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        provideZonelessChangeDetection(),
+        provideRouter(extraRoutes),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
     });
-    TestBed.inject(AuthService).user.set({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false });
+    TestBed.inject(AuthService).user.set({ username: 'ana', role, profiles: [], mustChangePassword: false });
     const fixture = TestBed.createComponent(ShellComponent);
     await fixture.whenStable();
-    ((fixture.nativeElement as HTMLElement).querySelector('button[aria-label="Menu do usuário"]') as HTMLButtonElement).click();
+    return { fixture, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it('menu do usuário tem link "Trocar senha" para /trocar-senha levando a URL atual', async () => {
+    const { fixture, el } = await setup('LEITOR');
+    (el.querySelector('button[aria-label="Menu do usuário"]') as HTMLButtonElement).click();
     await fixture.whenStable();
     const link = Array.from(document.querySelectorAll('.mat-mdc-menu-panel a')).find(
       (a) => a.textContent?.trim() === 'Trocar senha',
@@ -27,25 +40,80 @@ describe('ShellComponent', () => {
   it('link "Trocar senha" acompanha a navegação', async () => {
     @Component({ template: 'grupos' })
     class Dummy {}
-    TestBed.configureTestingModule({
-      imports: [ShellComponent],
-      providers: [
-        provideZonelessChangeDetection(),
-        provideRouter([{ path: 'admin/grupos', component: Dummy }]),
-        provideHttpClient(),
-        provideHttpClientTesting(),
-      ],
-    });
-    TestBed.inject(AuthService).user.set({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false });
-    const fixture = TestBed.createComponent(ShellComponent);
-    await fixture.whenStable();
+    const { fixture, el } = await setup('LEITOR', [{ path: 'admin/grupos', component: Dummy }]);
     await TestBed.inject(Router).navigateByUrl('/admin/grupos');
     await fixture.whenStable();
-    ((fixture.nativeElement as HTMLElement).querySelector('button[aria-label="Menu do usuário"]') as HTMLButtonElement).click();
+    (el.querySelector('button[aria-label="Menu do usuário"]') as HTMLButtonElement).click();
     await fixture.whenStable();
     const link = Array.from(document.querySelectorAll('.mat-mdc-menu-panel a')).find(
       (a) => a.textContent?.trim() === 'Trocar senha',
     );
     expect(link!.getAttribute('href')).toBe('/trocar-senha?voltar=%2Fadmin%2Fgrupos');
+  });
+
+  it('sidebar exibe opções agrupadas por tipo para administrador', async () => {
+    const { el } = await setup('ADMIN');
+    const groups = Array.from(el.querySelectorAll('.sidebar .nav-group')).map((g) => ({
+      title: g.querySelector('.nav-group-title')?.textContent?.trim(),
+      items: Array.from(g.querySelectorAll('.nav-item')).map((a) => ({
+        label: a.textContent?.trim(),
+        href: a.getAttribute('href'),
+      })),
+    }));
+    expect(groups).toEqual([
+      {
+        title: 'Monitoramento',
+        items: [{ label: 'Visualizador', href: '/' }],
+      },
+      {
+        title: 'Infraestrutura',
+        items: [{ label: 'Servidores', href: '/admin/servidores' }],
+      },
+      {
+        title: 'Controle de acesso',
+        items: [
+          { label: 'Usuários', href: '/admin/usuarios' },
+          { label: 'Perfis', href: '/admin/perfis' },
+          { label: 'Grupos', href: '/admin/grupos' },
+        ],
+      },
+      {
+        title: 'Governança',
+        items: [{ label: 'Auditoria', href: '/admin/auditoria' }],
+      },
+    ]);
+  });
+
+  it('sidebar exibe apenas o grupo de monitoramento para leitor', async () => {
+    const { el } = await setup('LEITOR');
+    const titles = Array.from(el.querySelectorAll('.sidebar .nav-group-title')).map((t) => t.textContent?.trim());
+    const labels = Array.from(el.querySelectorAll('.sidebar .nav-item')).map((a) => a.textContent?.trim());
+    expect(titles).toEqual(['Monitoramento']);
+    expect(labels).toEqual(['Visualizador']);
+  });
+
+  it('botão de toggle esconde e apresenta a sidebar lembrando a preferência', async () => {
+    const { fixture, el } = await setup('ADMIN');
+    const toggle = el.querySelector('.sidebar-toggle') as HTMLButtonElement;
+    expect(el.classList.contains('sidebar-collapsed')).toBe(false);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+
+    toggle.click();
+    await fixture.whenStable();
+    expect(el.classList.contains('sidebar-collapsed')).toBe(true);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(localStorage.getItem('lt.sidebarCollapsed')).toBe('1');
+
+    toggle.click();
+    await fixture.whenStable();
+    expect(el.classList.contains('sidebar-collapsed')).toBe(false);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(localStorage.getItem('lt.sidebarCollapsed')).toBe('0');
+  });
+
+  it('inicia com sidebar recolhida quando salvo no localStorage', async () => {
+    localStorage.setItem('lt.sidebarCollapsed', '1');
+    const { el } = await setup('ADMIN');
+    expect(el.classList.contains('sidebar-collapsed')).toBe(true);
   });
 });

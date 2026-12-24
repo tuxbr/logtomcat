@@ -1,50 +1,77 @@
-<!-- Em telas estreitas a barra de servidores e os filtros viram folhas inferiores sobre este fundo. -->
-@if (serverSheetOpen() || filtersOpen()) {
+<!-- Em telas estreitas os filtros viram folha inferior sobre este fundo. -->
+@if (filtersOpen()) {
   <div class="scrim" (click)="closeSheets()" aria-hidden="true"></div>
 }
 
-<app-server-rail [servers]="servers()" [selectedId]="serverId()" [open]="serverSheetOpen()"
-                 [emptyMessage]="isAdmin() ? 'Nenhum servidor cadastrado.' : 'Nenhum servidor disponível.'"
-                 [loading]="serversLoading()" (reload)="loadServers()"
-                 (picked)="selectServer($event)" (collapse)="setRailCollapsed(true)" />
-
 <section class="work">
-  <!-- seletor de servidor: só aparece em telas estreitas -->
-  <button type="button" class="picker" (click)="serverSheetOpen.set(true)" aria-haspopup="dialog">
-    @if (server(); as s) {
-      <span class="dot" [class.online]="s.status === 'ONLINE'"></span>
-      <span class="picker-text">
-        <span class="picker-name">{{ s.name }}</span>
-        <span class="picker-meta">{{ s.status === 'ONLINE' ? 'Online' : 'Offline' }} · {{ typeLabel(s) }}</span>
-      </span>
-    } @else {
-      <span class="picker-text"><span class="picker-name muted">Escolher servidor</span></span>
-    }
-    <svg class="chev" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" /></svg>
-  </button>
-
-  <!-- servidor e controles dividem a mesma linha -->
-  <div class="bar">
-    <header class="head">
-      @if (railCollapsed()) {
-        <button type="button" class="rail-expand" (click)="setRailCollapsed(false)"
-                aria-label="Mostrar lista de servidores" title="Mostrar lista de servidores">
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 5v14M10 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+  <!-- seleção de servidor e controles na barra principal -->
+  <div class="bar lt-compact">
+    <div class="server-bar">
+      <div class="server-source">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="server-select">
+          <mat-label>Servidor</mat-label>
+          <mat-select [value]="serverId()" (selectionChange)="selectServer($event.value)" placeholder="Escolher servidor">
+            @if (server(); as s) {
+              <mat-select-trigger>
+                <span class="srv-trigger">
+                  <span class="srv-dot" [class.online]="s.status === 'ONLINE'"></span>
+                  <span class="srv-trigger-name">{{ s.name }}</span>
+                </span>
+              </mat-select-trigger>
+            }
+            @if (servers().length === 0) {
+              <mat-option disabled class="server-empty">{{ serverEmptyMessage() }}</mat-option>
+            } @else if (serverGroups().length > 1) {
+              @for (g of serverGroups(); track g.label) {
+                <mat-optgroup [label]="g.label">
+                  @for (s of g.servers; track s.id) {
+                    <mat-option [value]="s.id">
+                      <span class="srv-opt">
+                        <span class="srv-dot" [class.online]="s.status === 'ONLINE'"></span>
+                        <span class="srv-opt-name">{{ s.name }}</span>
+                        @if (s.category; as c) {
+                          <span class="cat-tag" [attr.data-cat]="c">{{ categoryLabel[c] }}</span>
+                        }
+                      </span>
+                    </mat-option>
+                  }
+                </mat-optgroup>
+              }
+            } @else {
+              @for (s of filteredServers(); track s.id) {
+                <mat-option [value]="s.id">
+                  <span class="srv-opt">
+                    <span class="srv-dot" [class.online]="s.status === 'ONLINE'"></span>
+                    <span class="srv-opt-name">{{ s.name }}</span>
+                    @if (s.category; as c) {
+                      <span class="cat-tag" [attr.data-cat]="c">{{ categoryLabel[c] }}</span>
+                    }
+                  </span>
+                </mat-option>
+              }
+            }
+          </mat-select>
+        </mat-form-field>
+        <button mat-stroked-button type="button" class="icon-btn server-reload"
+                [class.spinning]="serversLoading()" [disabled]="serversLoading()"
+                (click)="loadServers()" aria-label="Atualizar lista de servidores"
+                title="Atualizar lista de servidores">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
         </button>
-      }
+        <app-server-category-filter [servers]="servers()" (activeChange)="activeCategories.set($event)" />
+      </div>
+
       @if (server(); as s) {
-        <h1 class="srv-title" [title]="s.name">{{ s.name }}</h1>
         <p class="srv-meta">
           <span class="chip state" [class.online]="s.status === 'ONLINE'">{{ s.status === 'ONLINE' ? 'Online' : 'Offline' }}</span>
           @if (s.type === 'DOCKER') { <span class="chip">Docker</span> } @else if (s.tomcatVersion) { <span class="chip">Tomcat {{ s.tomcatVersion }}</span> }
+          @if (s.category; as c) { <span class="cat-tag" [attr.data-cat]="c">{{ categoryLabel[c] }}</span> }
         </p>
-      } @else {
-        <h1 class="srv-title muted">Nenhum servidor escolhido</h1>
       }
-    </header>
+    </div>
 
     @if (server()) {
-      <div class="toolbar lt-compact">
+      <div class="toolbar">
         <div class="source">
           <mat-form-field appearance="outline" subscriptSizing="dynamic" class="file">
             <mat-label>{{ server()?.type === 'DOCKER' ? 'Container' : 'Arquivo' }}</mat-label>
@@ -86,11 +113,9 @@
           @if (mode() === 'live') {
             <button mat-flat-button type="button" class="pause" (click)="togglePause()" [disabled]="controlsDisabled() || !file()"
                     [attr.aria-label]="paused() ? 'Continuar' : 'Pausar'">
-              @if (paused()) {
-                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 5l12 7-12 7z" fill="currentColor" /></svg>
-              } @else {
-                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 5h3v14H7zM14 5h3v14h-3z" fill="currentColor" /></svg>
-              }
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                <path [attr.d]="paused() ? 'M3.5 2l10 6-10 6z' : 'M3 2h3.5v12H3zM9.5 2H13v12H9.5z'" fill="currentColor" />
+              </svg>
               <span class="lbl">{{ paused() ? 'Continuar' : 'Pausar' }}</span>@if (paused() && pending().length > 0) { <span class="pending">{{ pending().length.toLocaleString('pt-BR') }}</span> }
             </button>
             <ng-container [ngTemplateOutlet]="searchField" />
