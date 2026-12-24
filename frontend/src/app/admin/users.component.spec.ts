@@ -6,6 +6,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { CONFIRM } from '../core/dialogs';
 import { of } from 'rxjs';
 import { AppUserRow, Profile } from '../core/models';
+import { CreateUserDialogComponent } from './create-user-dialog.component';
 import { UsersComponent } from './users.component';
 
 type C = UsersComponent & Record<string, any>;
@@ -24,12 +25,14 @@ describe('UsersComponent', () => {
   let http: HttpTestingController;
   let confirmMsg: string[] = [];
   let confirmAnswer = true;
-  let dialogResult: { password: string; mustChangePassword: boolean } | undefined;
+  let dialogResult: unknown;
+  let dialogOpen: ReturnType<typeof vi.fn>;
 
   async function setup(users: AppUserRow[] = LIST, profiles: Profile[] = PROFILES) {
     dialogResult = undefined;
     confirmMsg = [];
     confirmAnswer = true;
+    dialogOpen = vi.fn(() => ({ afterClosed: () => of(dialogResult) }));
     TestBed.configureTestingModule({
       imports: [UsersComponent],
       providers: [
@@ -37,7 +40,7 @@ describe('UsersComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: CONFIRM, useValue: (m: string) => (confirmMsg.push(m), confirmAnswer) },
-        { provide: MatDialog, useValue: { open: () => ({ afterClosed: () => of(dialogResult) }) } },
+        { provide: MatDialog, useValue: { open: dialogOpen } },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -57,47 +60,53 @@ describe('UsersComponent', () => {
     expect(el.textContent).toContain('ana');
   });
 
-  it('mostra Login antes de Nome no formulário e na tabela', async () => {
+  it('mostra botão Novo usuário no cabeçalho e não exibe formulário inline', async () => {
     const { el } = await setup();
-    const labels = Array.from(el.querySelectorAll('.new mat-label')).map((l) => l.textContent?.trim());
-    expect(labels.slice(0, 2)).toEqual(['Login', 'Nome']);
+    const button = el.querySelector('header.page-head button') as HTMLButtonElement | null;
+    expect(button?.textContent?.trim()).toBe('Novo usuário');
+    expect(el.querySelector('section.new')).toBeNull();
+  });
+
+  it('mostra Login antes de Nome na tabela', async () => {
+    const { el } = await setup();
     const heads = Array.from(el.querySelectorAll('th')).map((h) => h.textContent?.trim());
     expect(heads.slice(0, 2)).toEqual(['Login', 'Nome']);
   });
 
-  it('login é obrigatório para criar', async () => {
-    const { c } = await setup();
-    c['newFullName'].set('João');
-    c['newPassword'].set('12345678');
-    expect(c['canCreate']()).toBe(false);
-    c['newUsername'].set('joao');
-    expect(c['canCreate']()).toBe(true);
-  });
+  it('abre o modal de criação com apenas os perfis ativos e recarrega ao criar', async () => {
+    const withInactive: Profile[] = [...PROFILES, { id: 3, name: 'Legado', description: null, system: false, userCount: 1, active: false }];
+    const created: AppUserRow = {
+      id: 3,
+      username: 'joao',
+      fullName: 'João Silva',
+      profiles: [{ id: 2, name: 'Dev' }],
+      admin: false,
+      active: true,
+      initialAdmin: false,
+      mustChangePassword: false,
+    };
+    const { fixture, el } = await setup(LIST, withInactive);
+    dialogResult = created;
 
-  it('cria usuário com perfis', async () => {
-    const { fixture, c } = await setup();
-    c['newFullName'].set(' João Silva ');
-    c['newUsername'].set('joao');
-    c['newPassword'].set('12345678');
-    c['newProfileIds'].set([1, 2]);
-    c['create']();
-    const req = http.expectOne('/api/users');
-    expect(req.request.method).toBe('POST');
-    expect(req.request.body).toEqual({ username: 'joao', fullName: 'João Silva', password: '12345678', profileIds: [1, 2], mustChangePassword: false });
-    req.flush({ id: 3, username: 'joao', fullName: 'Nome joao', profiles: [], admin: false, active: true, initialAdmin: false, mustChangePassword: false });
-    http.expectOne('/api/users').flush(LIST);
+    (el.querySelector('header.page-head button') as HTMLButtonElement).click();
+    expect(dialogOpen).toHaveBeenCalledWith(CreateUserDialogComponent, {
+      data: { profiles: PROFILES },
+    });
+
+    http.expectOne('/api/users').flush([...LIST, created]);
     await fixture.whenStable();
-    expect(c['newProfileIds']()).toEqual([]);
+    expect(el.textContent).toContain('Usuário joao criado.');
+    expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(3);
   });
 
-  it('nome é obrigatório para criar', async () => {
-    const { c } = await setup();
-    c['newUsername'].set('joao');
-    c['newPassword'].set('12345678');
-    c['newFullName'].set('  ');
-    expect(c['canCreate']()).toBe(false);
-    c['newFullName'].set('João');
-    expect(c['canCreate']()).toBe(true);
+  it('cancelar o modal de criação não recarrega nem mostra mensagem', async () => {
+    const { fixture, el } = await setup();
+    dialogResult = undefined;
+
+    (el.querySelector('header.page-head button') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    http.expectNone('/api/users');
+    expect(el.querySelector('.msg')).toBeNull();
   });
 
   it('mostra o nome e salva a troca de nome da linha', async () => {
@@ -161,37 +170,6 @@ describe('UsersComponent', () => {
     expect(el.textContent).toContain('É preciso manter pelo menos um administrador ativo.');
   });
 
-  it('cria usuário sem perfis e senha mínima de 8', async () => {
-    const { fixture, c } = await setup();
-    c['newFullName'].set(' João Silva ');
-    c['newUsername'].set('joao');
-    c['newPassword'].set('1234567');
-    expect(c['canCreate']()).toBe(false);
-    c['newPassword'].set('12345678');
-    expect(c['canCreate']()).toBe(true);
-
-    c['create']();
-    const req = http.expectOne('/api/users');
-    expect(req.request.method).toBe('POST');
-    expect(req.request.body).toEqual({ username: 'joao', fullName: 'João Silva', password: '12345678', profileIds: [], mustChangePassword: false });
-    req.flush({ id: 3, username: 'joao', fullName: 'Nome joao', profiles: [], admin: false, active: true, initialAdmin: false, mustChangePassword: false });
-    http.expectOne('/api/users').flush(LIST);
-    await fixture.whenStable();
-    expect(c['newUsername']()).toBe('');
-    expect(c['newPassword']()).toBe('');
-  });
-
-  it('mostra erro 409 como "Usuário já existe"', async () => {
-    const { fixture, c, el } = await setup();
-    c['newFullName'].set('Ana');
-    c['newUsername'].set('ana');
-    c['newPassword'].set('12345678');
-    c['create']();
-    http.expectOne('/api/users').flush({ error: 'USERNAME_TAKEN' }, { status: 409, statusText: 'Conflict' });
-    await fixture.whenStable();
-    expect(el.textContent).toContain('Usuário já existe');
-  });
-
   it('ativa/desativa', async () => {
     const { c } = await setup();
     c['toggleActive'](LIST[1]);
@@ -219,21 +197,6 @@ describe('UsersComponent', () => {
     dialogResult = undefined;
     c['resetPassword'](LIST[1]);
     http.expectNone('/api/users/2/password');
-  });
-
-  it('cria usuário com o checkbox marcado envia true', async () => {
-    const { fixture, c } = await setup();
-    c['newFullName'].set(' João Silva ');
-    c['newUsername'].set('joao');
-    c['newPassword'].set('12345678');
-    c['newMustChange'].set(true);
-    c['create']();
-    const req = http.expectOne('/api/users');
-    expect(req.request.body.mustChangePassword).toBe(true);
-    req.flush({ id: 3, username: 'joao', fullName: 'Nome joao', profiles: [], admin: false, active: true, initialAdmin: false, mustChangePassword: true });
-    http.expectOne('/api/users').flush(LIST);
-    await fixture.whenStable();
-    expect(c['newMustChange']()).toBe(false);
   });
 
   it('mostra "Troca pendente" para usuário marcado', async () => {
@@ -313,7 +276,6 @@ describe('UsersComponent', () => {
       await fixture.whenStable();
       return names;
     };
-    expect(await options(el.querySelector('section.new mat-select')!)).toEqual(['Administrador', 'Dev']);
     const rows = el.querySelectorAll('tr.mat-mdc-row');
     expect(await options(rows[0].querySelector('mat-select')!)).toEqual(['Administrador', 'Dev']);
     expect(await options(rows[1].querySelector('mat-select')!)).toEqual(['Administrador', 'Dev', 'Legado (inativo)']);
