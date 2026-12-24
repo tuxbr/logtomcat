@@ -32,17 +32,19 @@ Cada servidor tem no máximo uma categoria, opcional. Os servidores atuais ficam
   Nome longo é cortado com "…" e aparece inteiro no `title`; a tag nunca é cortada.
 - Servidor sem categoria não mostra tag. O agrupamento Tomcat/Docker continua.
 
-## Filtro (proposta)
+## Filtro
 
-- Uma linha de botões pequenos abaixo da busca, com as cores das tags, só com as categorias em uso na lista. Aparece
-  quando há ao menos uma categoria em uso, mesmo que a busca esteja oculta (menos de 6 servidores).
+- Botão de funil ao lado da busca (escolhido pelo usuário no lugar da fileira de botões da primeira versão). Abre um
+  menu com caixas de seleção, só com as categorias em uso e a quantidade de servidores de cada uma. Aparece quando há ao
+  menos uma categoria em uso, mesmo que a busca esteja oculta (menos de 6 servidores).
+- O botão fica colorido com filtro ligado, e o menu ganha "Limpar filtro". Marcar uma categoria não fecha o menu.
 - Clicar liga ou desliga. Mais de uma ligada mostra servidores de qualquer uma delas; nenhuma ligada mostra todos.
 - Combina com a busca por nome. Com filtro ligado, os grupos Tomcat/Docker aparecem abertos, como já ocorre na busca.
 - Sem resultado: "Nenhum servidor encontrado."
 - O servidor aberto continua aberto mesmo que o filtro o esconda da lista. A contagem "online" segue sendo do total.
 - O filtro não fica salvo: ao recarregar a página, todos voltam a aparecer.
 - Categoria ligada que deixa de existir na lista após atualizar é ignorada.
-- Botões com `aria-pressed`, acionáveis pelo teclado.
+- Itens `menuitemcheckbox` com `aria-checked`, acionáveis pelo teclado.
 
 ## Administração e API
 

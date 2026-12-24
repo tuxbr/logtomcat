@@ -53,6 +53,8 @@
 @keyframes rail-spin { to { transform: rotate(360deg); } }
 
 .rail-search {
+  flex: 1;
+  min-width: 0;
   height: 32px;
   padding: 0 10px;
   font: inherit;
@@ -65,27 +67,44 @@
   &:focus { outline: 2px solid var(--lt-signal); outline-offset: -1px; }
 }
 
-.rail-filter {
+.rail-tools {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  justify-content: flex-end;
+  gap: 6px;
+}
 
-  button {
-    padding: 2px 7px;
-    font: inherit;
-    font-size: 0.7rem;
-    font-weight: 560;
-    line-height: 16px;
-    color: var(--lt-ink-soft);
-    background: transparent;
-    border: 1px solid var(--lt-line);
-    border-radius: 6px;
-    cursor: pointer;
+.rail-filter {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: var(--lt-ink-soft);
+  background: #ffffff;
+  border: 1px solid var(--lt-line);
+  border-radius: 6px;
+  cursor: pointer;
 
-    &:hover { color: var(--lt-ink); background: var(--lt-concrete); }
-    &:focus-visible { outline: 2px solid var(--lt-signal); outline-offset: -1px; }
-    &[aria-pressed='true'] { color: var(--cat-ink); background: var(--cat-bg); border-color: var(--cat-ink); }
-  }
+  &:hover { color: var(--lt-ink); background: var(--lt-concrete); }
+  &:focus-visible { outline: 2px solid var(--lt-signal); outline-offset: 1px; }
+  &.on { color: #ffffff; background: var(--lt-signal); border-color: var(--lt-signal); }
+}
+
+.cat-option { display: flex; align-items: center; gap: 10px; }
+.cat-count { margin-left: auto; padding-left: 16px; font-size: 0.75rem; color: var(--lt-ink-soft); }
+
+.cat-check {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--lt-offline);
+  border-radius: 3px;
+
+  &.on { color: #ffffff; background: var(--lt-signal); border-color: var(--lt-signal); }
 }
 
 .rail-list {
@@ -219,6 +238,5 @@
   :host(.open) { display: flex; }
   .rail-title { font-size: 1rem; text-transform: none; letter-spacing: 0; color: var(--lt-ink); }
   .srv { padding: 10px 8px; }
-  .rail-filter button { padding: 6px 10px; }
   .rail-collapse { display: none; }
 }

@@ -102,8 +102,15 @@ describe('ServerRailComponent', () => {
     expect(names()).toEqual(['app1', 'app2', 'app3', 'app-dk']);
   });
 
-  const chips = (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLButtonElement>('.rail-filter button'));
-  const chipNames = (el: HTMLElement) => chips(el).map((b) => b.textContent?.trim());
+  const filterButton = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('.rail-filter');
+  /** Abre o menu do filtro e devolve os itens (as categorias e, com filtro ligado, "Limpar filtro"). */
+  async function openFilter(fixture: { whenStable(): Promise<unknown> }, el: HTMLElement) {
+    filterButton(el)!.click();
+    await fixture.whenStable();
+    return menuItems();
+  }
+  const menuItems = () => Array.from(document.querySelectorAll<HTMLButtonElement>('.mat-mdc-menu-panel [mat-menu-item]'));
+  const optionText = (b: HTMLElement) => [b.querySelector('.cat-tag')?.textContent?.trim(), b.querySelector('.cat-count')?.textContent?.trim()];
   const categorized = [
     srv(1, 'a', { category: 'TESTE' }),
     srv(2, 'b', { category: 'PRODUCAO' }),
@@ -120,17 +127,22 @@ describe('ServerRailComponent', () => {
 
   it('sem categoria em uso não há filtro', async () => {
     const { el } = await setup([srv(1, 'a')]);
-    expect(el.querySelector('.rail-filter')).toBeNull();
+    expect(filterButton(el)).toBeNull();
   });
 
   it('filtra por uma ou mais categorias e volta a mostrar todos', async () => {
     const { fixture, el, names } = await setup(categorized);
-    expect(chipNames(el)).toEqual(['Produção', 'Teste']);
-    const [prod, teste] = chips(el);
+    const [prod, teste, ...others] = await openFilter(fixture, el);
+    expect(others).toEqual([]);
+    expect([optionText(prod), optionText(teste)]).toEqual([['Produção', '2'], ['Teste', '1']]);
+    expect(prod.getAttribute('role')).toBe('menuitemcheckbox');
     prod.click();
     await fixture.whenStable();
     expect(names()).toEqual(['b', 'dk']);
-    expect(prod.getAttribute('aria-pressed')).toBe('true');
+    expect(prod.getAttribute('aria-checked')).toBe('true');
+    expect(filterButton(el)!.classList).toContain('on');
+    expect(filterButton(el)!.getAttribute('aria-label')).toBe('Filtrar por categoria: Produção');
+    // o menu continua aberto para marcar outra
     teste.click();
     await fixture.whenStable();
     expect(names()).toEqual(['a', 'b', 'dk']);
@@ -138,12 +150,24 @@ describe('ServerRailComponent', () => {
     teste.click();
     await fixture.whenStable();
     expect(names()).toEqual(['a', 'b', 'c', 'dk']);
+    expect(filterButton(el)!.classList).not.toContain('on');
+  });
+
+  it('Limpar filtro volta a mostrar todos', async () => {
+    const { fixture, el, names } = await setup(categorized);
+    (await openFilter(fixture, el))[0].click();
+    await fixture.whenStable();
+    const clear = menuItems().at(-1)!;
+    expect(clear.textContent?.trim()).toBe('Limpar filtro');
+    clear.click();
+    await fixture.whenStable();
+    expect(names()).toEqual(['a', 'b', 'c', 'dk']);
   });
 
   it('filtro abre grupos fechados e combina com a busca', async () => {
     localStorage.setItem('lt.closedGroups', 'Tomcat,Docker');
     const { fixture, el, names } = await setup([...categorized, srv(5, 'b2'), srv(6, 'e')]);
-    chips(el)[0].click();
+    (await openFilter(fixture, el))[0].click();
     await fixture.whenStable();
     expect(names()).toEqual(['b', 'dk']);
     const input = el.querySelector('.rail-search') as HTMLInputElement;
@@ -155,7 +179,7 @@ describe('ServerRailComponent', () => {
 
   it('categoria ligada que some da lista deixa de filtrar', async () => {
     const { fixture, el, names } = await setup(categorized);
-    chips(el)[1].click();
+    (await openFilter(fixture, el))[1].click();
     await fixture.whenStable();
     expect(names()).toEqual(['a']);
     fixture.componentRef.setInput('servers', [srv(2, 'b', { category: 'PRODUCAO' }), srv(3, 'c')]);

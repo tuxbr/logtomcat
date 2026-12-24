@@ -10,18 +10,39 @@
     <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M20 5v14M14 7l-5 5 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
   </button>
 </div>
-@if (showSearch()) {
-  <input class="rail-search" type="search" placeholder="Buscar servidor" aria-label="Buscar servidor"
-         [value]="query()" (input)="onQuery($event)" />
-}
-@if (categories().length > 0) {
-  <div class="rail-filter" role="group" aria-label="Filtrar por categoria">
-    @for (c of categories(); track c) {
-      <button type="button" [attr.data-cat]="c" [attr.aria-pressed]="activeCategories().has(c)"
-              (click)="toggleCategory(c)">{{ categoryLabel[c] }}</button>
+@if (showSearch() || categories().length > 0) {
+  <div class="rail-tools">
+    @if (showSearch()) {
+      <input class="rail-search" type="search" placeholder="Buscar servidor" aria-label="Buscar servidor"
+             [value]="query()" (input)="onQuery($event)" />
+    }
+    @if (categories().length > 0) {
+      <button type="button" class="rail-filter" [class.on]="activeCategories().size > 0" [matMenuTriggerFor]="filterMenu"
+              [attr.aria-label]="filterLabel()" [title]="filterLabel()">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 5h16l-6 8v6l-4-2v-4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /></svg>
+      </button>
     }
   </div>
 }
+<mat-menu #filterMenu="matMenu" xPosition="before">
+  @for (c of categories(); track c) {
+    <button mat-menu-item type="button" role="menuitemcheckbox" [attr.aria-checked]="activeCategories().has(c)"
+            (click)="toggleCategory(c); $event.stopPropagation()">
+      <span class="cat-option">
+        <span class="cat-check" [class.on]="activeCategories().has(c)" aria-hidden="true">
+          @if (activeCategories().has(c)) {
+            <svg viewBox="0 0 24 24" width="12" height="12"><path d="M5 12l5 5 9-10" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          }
+        </span>
+        <span class="cat-tag" [attr.data-cat]="c">{{ categoryLabel[c] }}</span>
+        <span class="cat-count">{{ categoryCount(c) }}</span>
+      </span>
+    </button>
+  }
+  @if (activeCategories().size > 0) {
+    <button mat-menu-item type="button" (click)="clearCategories()">Limpar filtro</button>
+  }
+</mat-menu>
 <ul class="rail-list">
   @for (g of groups(); track g.label) {
     @if (groups().length > 1) {

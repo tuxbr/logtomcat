@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { MatMenuModule } from '@angular/material/menu';
 import { CATEGORIES, CATEGORY_LABEL, ServerCategory, ServerSummary } from '../core/models';
 
 /** A partir de quantos servidores a barra mostra o campo de busca. */
@@ -13,6 +14,7 @@ const CLOSED_KEY = 'lt.closedGroups';
  */
 @Component({
   selector: 'app-server-rail',
+  imports: [MatMenuModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { role: 'complementary', 'aria-label': 'Servidores', '[class.open]': 'open()' },
   templateUrl: './server-rail.component.html',
@@ -40,13 +42,19 @@ export class ServerRailComponent {
   private readonly term = computed(() => (this.showSearch() ? this.query().trim().toLocaleLowerCase('pt-BR') : ''));
 
   protected readonly categoryLabel = CATEGORY_LABEL;
-  /** Categorias em uso na lista: só elas viram botão de filtro. */
+  /** Categorias em uso na lista: só elas aparecem no menu do filtro. */
   protected readonly categories = computed(() => CATEGORIES.filter((c) => this.servers().some((s) => s.category === c)));
   private readonly pickedCategories = signal<ReadonlySet<ServerCategory>>(new Set());
   /** Categorias ligadas no filtro, sem as que deixaram de existir na lista. */
   protected readonly activeCategories = computed(
     () => new Set(this.categories().filter((c) => this.pickedCategories().has(c))),
   );
+
+  /** Rótulo do botão de filtro, com as categorias ligadas. */
+  protected readonly filterLabel = computed(() => {
+    const on = [...this.activeCategories()].map((c) => CATEGORY_LABEL[c]).join(', ');
+    return on ? `Filtrar por categoria: ${on}` : 'Filtrar por categoria';
+  });
 
   /** Há busca ou filtro por categoria em andamento. */
   protected readonly filtering = computed(() => this.term() !== '' || this.activeCategories().size > 0);
@@ -87,6 +95,14 @@ export class ServerRailComponent {
     const picked = new Set(this.activeCategories());
     if (!picked.delete(c)) picked.add(c);
     this.pickedCategories.set(picked);
+  }
+
+  protected clearCategories(): void {
+    this.pickedCategories.set(new Set());
+  }
+
+  protected categoryCount(c: ServerCategory): number {
+    return this.servers().filter((s) => s.category === c).length;
   }
 
   protected onQuery(e: Event): void {
