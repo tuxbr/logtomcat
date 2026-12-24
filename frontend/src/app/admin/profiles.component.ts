@@ -70,7 +70,13 @@ function normalize(text: string): string {
         </ng-container>
         <ng-container matColumnDef="description">
           <th mat-header-cell *matHeaderCellDef>Descrição</th>
-          <td mat-cell *matCellDef="let p">{{ p.description }}</td>
+          <td mat-cell *matCellDef="let p">
+            @if (p.description?.trim()) {
+              {{ p.description }}
+            } @else {
+              <span class="muted">—</span>
+            }
+          </td>
         </ng-container>
         <ng-container matColumnDef="users">
           <th mat-header-cell *matHeaderCellDef>Usuários</th>
@@ -118,6 +124,7 @@ function normalize(text: string): string {
     .search { flex: 1 1 240px; max-width: 340px; }
     .status { width: 160px; }
     .empty { margin: 0; padding: 20px 16px; color: var(--lt-ink-soft); text-align: center; }
+    .muted { color: var(--lt-ink-soft); }
     .tag { margin-left: 6px; padding: 1px 8px; border-radius: 10px; font-size: 0.75rem; background: var(--mat-sys-secondary-container); color: var(--mat-sys-on-secondary-container); }
     .msg { background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); padding: 6px 10px; border-radius: 4px; }
     .buttons { white-space: nowrap; text-align: right; width: 56px; }

@@ -128,6 +128,8 @@ import { adminErrorMessage } from './admin-errors';
         <td mat-cell *matCellDef="let s">
           @if (s.category) {
             <span class="cat-tag" [attr.data-cat]="s.category">{{ label(s.category) }}</span>
+          } @else {
+            <span class="muted">—</span>
           }
         </td>
       </ng-container>
@@ -141,7 +143,13 @@ import { adminErrorMessage } from './admin-errors';
       </ng-container>
       <ng-container matColumnDef="tomcatVersion">
         <th mat-header-cell *matHeaderCellDef>Tomcat</th>
-        <td mat-cell *matCellDef="let s">{{ s.tomcatVersion }}</td>
+        <td mat-cell *matCellDef="let s">
+          @if (s.tomcatVersion?.trim()) {
+            {{ s.tomcatVersion }}
+          } @else {
+            <span class="muted">—</span>
+          }
+        </td>
       </ng-container>
       <ng-container matColumnDef="groups">
         <th mat-header-cell *matHeaderCellDef>Grupos</th>
@@ -193,6 +201,7 @@ import { adminErrorMessage } from './admin-errors';
     .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: #9e9e9e; }
     .dot.online { background: #2e7d32; }
     .parcial { font-size: 12px; color: var(--mat-sys-on-surface-variant); }
+    .muted { color: var(--lt-ink-soft); }
     .actions { white-space: nowrap; text-align: right; width: 56px; }
     .more svg { fill: currentColor; }
     .danger { color: var(--mat-sys-error); }

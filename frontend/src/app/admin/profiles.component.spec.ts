@@ -48,7 +48,7 @@ describe('ProfilesComponent', () => {
 
   afterEach(() => http.verify());
 
-  it('lista perfis com contagem e marca Sistema', async () => {
+  it('lista perfis com contagem, marca Sistema e placeholder para descrição vazia', async () => {
     const { el } = await setup();
     const rows = el.querySelectorAll('tr.mat-mdc-row');
     expect(rows.length).toBe(2);
@@ -56,6 +56,7 @@ describe('ProfilesComponent', () => {
     expect(rows[1].textContent).not.toContain('Sistema');
     const cells = Array.from(rows[1].querySelectorAll('td')).map((td) => td.textContent?.trim());
     expect(cells).toContain('Suporte');
+    expect(cells[1]).toBe('—');
     expect(cells).toContain('3');
   });
 
