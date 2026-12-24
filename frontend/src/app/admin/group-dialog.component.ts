@@ -222,13 +222,13 @@ export interface GroupDialogData {
     </form>
   `,
   styles: `
-    .body { padding: 0; max-height: 75vh; }
+    .mat-mdc-dialog-content.body { padding: 0; max-height: 75vh; }
 
     .block { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 24px; padding: 20px 24px; border-top: 1px solid var(--lt-line); }
     .block-label h3 { margin: 6px 0 4px; font-size: 0.95rem; font-weight: 600; color: var(--lt-ink); }
     .block-label p { margin: 0; color: var(--lt-ink-soft); font-size: 0.85rem; line-height: 1.4; }
     .block-body { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-    .block-body.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 14px; }
+    .block-body.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-self: start; align-items: start; gap: 14px; }
     .block-body.acoes { flex-direction: row; flex-wrap: wrap; gap: 4px 20px; align-items: center; }
 
     .dockers { display: flex; flex-direction: column; gap: 10px; }
