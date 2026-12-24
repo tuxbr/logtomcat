@@ -52,17 +52,32 @@
 /* ---------- barra de ferramentas ---------- */
 .bar {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
   gap: 8px;
-  padding: 8px;
+  padding: 8px 10px;
   background: var(--lt-paper);
   border: 1px solid var(--lt-line);
   border-radius: 8px;
 }
 
-// Os grupos não geram caixa: todos os controles são itens da mesma linha flexível.
-.server-bar, .toolbar, .mode-tools, .filters { display: contents; }
+.server-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--lt-line);
+}
+
+// Os grupos internos não geram caixa: os controles da segunda linha fluem na mesma linha flexível.
+.mode-tools, .filters { display: contents; }
 
 .server-source, .source {
   display: flex;
@@ -74,7 +89,7 @@
 .filters-title, .filters-btn { display: none; }
 
 // Base pequena que cresce até o máximo: os campos encolhem antes de a linha quebrar.
-.server-source { flex: 1 1 200px; max-width: 300px; }
+.server-source { flex: 1 1 240px; max-width: 360px; }
 .server-select { flex: 1; width: auto; min-width: 0; }
 .source { flex: 1 1 170px; max-width: 320px; }
 .file { flex: 1; width: auto; min-width: 0; }
@@ -349,6 +364,7 @@
   .server-bar {
     display: flex;
     flex-direction: column;
+    align-items: stretch;
     gap: 6px;
   }
 
