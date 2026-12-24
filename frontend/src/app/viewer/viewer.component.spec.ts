@@ -65,11 +65,14 @@ describe('ViewerComponent', () => {
     const { fixture, el } = await setup();
     const btn = el.querySelector('.expand') as HTMLButtonElement;
     const expanded = () => el.classList.contains('log-expanded');
+    const escHint = () => el.querySelector('.esc-hint')?.textContent?.replace(/\s+/g, ' ').trim();
     expect(expanded()).toBe(false);
+    expect(escHint()).toBeUndefined();
 
     btn.click();
     await fixture.whenStable();
     expect(expanded()).toBe(true);
+    expect(escHint()).toBe('Pressione Esc para restaurar a tela');
     expect(btn.getAttribute('aria-label')).toBe('Restaurar área do log');
 
     btn.click();
@@ -81,6 +84,7 @@ describe('ViewerComponent', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await fixture.whenStable();
     expect(expanded()).toBe(false);
+    expect(escHint()).toBeUndefined();
   });
 
   it('não mostra servidor desativado (só o admin o recebe)', async () => {

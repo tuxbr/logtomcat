@@ -195,6 +195,9 @@
         }
         <span class="file-name" [title]="file()">{{ file() }}</span>
       }
+      @if (logExpanded()) {
+        <span class="esc-hint">Pressione <kbd>Esc</kbd> para restaurar a tela</span>
+      }
       <button type="button" class="expand" (click)="setLogExpanded(!logExpanded())"
               [attr.aria-label]="logExpanded() ? 'Restaurar área do log' : 'Expandir área do log'"
               [title]="logExpanded() ? 'Restaurar área do log (Esc)' : 'Expandir área do log'">

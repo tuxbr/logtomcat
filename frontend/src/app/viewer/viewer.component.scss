@@ -306,7 +306,32 @@
   &:focus-visible { outline: 2px solid #3cc4cf; outline-offset: -2px; }
 }
 
-.file-name + .expand { margin-left: 0; }
+/* aviso do Esc, só com o log expandido; no celular não há a tecla */
+.esc-hint {
+  flex: none;
+  margin-left: auto;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  color: #fff;
+
+  kbd {
+    margin: 0 4px;
+    padding: 1px 7px;
+    font: 700 0.75rem var(--lt-mono);
+    color: #0b2029;
+    background: var(--lt-hit);
+    border-radius: 4px;
+  }
+
+  @media (max-width: 900px) { display: none; }
+}
+
+.file-name ~ .expand,
+.file-name + .esc-hint { margin-left: 0; }
+
+@media (min-width: 901px) {
+  .esc-hint + .expand { margin-left: 0; }
+}
 
 .live {
   display: inline-flex;
