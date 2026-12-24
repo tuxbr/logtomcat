@@ -146,7 +146,7 @@ body {
   overflow: hidden;
 }
 
-// Categoria do servidor: tag na barra lateral e na administração, e menu do filtro.
+// Categoria do servidor: tag no seletor de servidores e na administração.
 .cat-tag {
   flex: none;
   display: inline-block;
@@ -164,6 +164,37 @@ body {
 [data-cat='HOMOLOGACAO'] { --cat-bg: #fcebc4; --cat-ink: #775000; }
 [data-cat='DESENVOLVIMENTO'] { --cat-bg: #d9e6fa; --cat-ink: #24508f; }
 [data-cat='TESTE'] { --cat-bg: #e1e7eb; --cat-ink: #46555f; }
+
+// Opção do seletor de servidores (renderizada no overlay do mat-select).
+.srv-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.srv-opt-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.srv-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--lt-offline);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--lt-offline) 25%, transparent);
+
+  &.online {
+    background: var(--lt-online);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--lt-online) 28%, transparent);
+  }
+}
 
 .mat-mdc-table {
   background: transparent !important;

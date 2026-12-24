@@ -10,9 +10,8 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
-import { LogFileInfo, ServerAction, ServerSummary } from '../core/models';
+import { CATEGORY_LABEL, LogFileInfo, ServerAction, ServerSummary } from '../core/models';
 import { LogLinesComponent } from './log-lines.component';
-import { ServerRailComponent } from './server-rail.component';
 import { LiveEvent, LiveStreamService } from './live-stream.service';
 import { isCurrentFile, matches, pickDefaultFile, todayLogName } from './log-format';
 
@@ -44,8 +43,6 @@ const LIVE_ERRORS: Record<string, string> = {
 };
 const MSG_CONNECTION_LOST = `Conexão perdida. ${MSG_UNAVAILABLE}`;
 
-const RAIL_KEY = 'lt.railCollapsed';
-
 @Component({
   selector: 'app-viewer',
   imports: [
@@ -56,13 +53,11 @@ const RAIL_KEY = 'lt.railCollapsed';
     MatButtonToggleModule,
     MatProgressBarModule,
     LogLinesComponent,
-    ServerRailComponent,
     NgTemplateOutlet,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(document:keydown.escape)': 'onEscape()',
-    '[class.rail-collapsed]': 'railCollapsed()',
     '[class.log-expanded]': 'logExpanded()',
   },
   templateUrl: './viewer.component.html',
@@ -106,8 +101,19 @@ export class ViewerComponent {
   /** Texto do aviso exibido com o botão Reconectar quando o stream cai ou não pode começar. */
   protected readonly connectionMessage = signal(MSG_CONNECTION_LOST);
   protected readonly msgUnavailable = MSG_UNAVAILABLE;
+  protected readonly categoryLabel = CATEGORY_LABEL;
 
   protected readonly server = computed(() => this.servers().find((s) => s.id === this.serverId()) ?? null);
+  protected readonly serverGroups = computed(() => {
+    const list = this.servers();
+    return [
+      { label: 'Tomcat', servers: list.filter((s) => s.type !== 'DOCKER') },
+      { label: 'Docker', servers: list.filter((s) => s.type === 'DOCKER') },
+    ].filter((g) => g.servers.length > 0);
+  });
+  protected readonly serverEmptyMessage = computed(() =>
+    this.isAdmin() ? 'Nenhum servidor cadastrado.' : 'Nenhum servidor disponível.',
+  );
   protected readonly can = computed(() => new Set<ServerAction>(this.server()?.actions ?? []));
   protected readonly controlsDisabled = computed(
     () => this.server() === null || this.unavailable() || this.server()?.status === 'OFFLINE',
@@ -128,17 +134,8 @@ export class ViewerComponent {
     return all.filter((l) => matches(l, term, regex));
   });
 
-  /** Telas estreitas: lista de servidores e filtros abrem como folhas inferiores. */
-  protected readonly serverSheetOpen = signal(false);
+  /** Telas estreitas: filtros abrem como folha inferior. */
   protected readonly filtersOpen = signal(false);
-
-  /** Telas largas: barra de servidores recolhida para dar mais espaço às mensagens (lembrado no navegador). */
-  protected readonly railCollapsed = signal(localStorage.getItem(RAIL_KEY) === '1');
-
-  protected setRailCollapsed(v: boolean): void {
-    this.railCollapsed.set(v);
-    localStorage.setItem(RAIL_KEY, v ? '1' : '0');
-  }
 
   /** Área do log ocupando toda a altura da janela, sem o menu superior e a barra de ferramentas. */
   protected readonly logExpanded = signal(false);
@@ -192,12 +189,7 @@ export class ViewerComponent {
     });
   }
 
-  protected typeLabel(s: ServerSummary): string {
-    return s.type === 'DOCKER' ? 'Docker' : s.tomcatVersion ? `Tomcat ${s.tomcatVersion}` : 'Tomcat';
-  }
-
   protected closeSheets(): void {
-    this.serverSheetOpen.set(false);
     this.filtersOpen.set(false);
   }
 
@@ -208,7 +200,6 @@ export class ViewerComponent {
   }
 
   protected selectServer(id: number): void {
-    this.serverSheetOpen.set(false);
     this.cancel();
     this.closeStream();
     this.filesRequest?.unsubscribe();

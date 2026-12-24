@@ -51,14 +51,47 @@ describe('ViewerComponent', () => {
 
   afterEach(() => http.verify());
 
-  it('botão de atualizar da lista recarrega os servidores', async () => {
+  it('botão de atualizar recarrega os servidores e fica desabilitado enquanto carrega', async () => {
     const { fixture, c, el } = await setup();
-    (el.querySelector('.rail-reload') as HTMLButtonElement).click();
+    const btn = el.querySelector('.server-reload') as HTMLButtonElement;
+    btn.click();
+    await fixture.whenStable();
     expect(c['serversLoading']()).toBe(true);
+    expect(btn.disabled).toBe(true);
+    expect(btn.classList.contains('spinning')).toBe(true);
     http.expectOne('/api/servers').flush([...SERVERS, { ...SERVERS[0], id: 99, name: 'novo' }]);
     await fixture.whenStable();
     expect(c['serversLoading']()).toBe(false);
+    expect(btn.disabled).toBe(false);
     expect(c['servers']().map((s: ServerSummary) => s.id)).toContain(99);
+  });
+
+  it('select de servidor agrupa por tipo quando há Tomcat e Docker e exibe tag de categoria', async () => {
+    const { fixture, c, el } = await setup();
+    c['servers'].set([
+      { ...SERVERS[0], category: 'PRODUCAO' },
+      { ...DOCKER, category: 'TESTE' },
+    ]);
+    await fixture.whenStable();
+
+    const trigger = el.querySelector('.server-select .mat-mdc-select-trigger') as HTMLElement;
+    trigger.click();
+    await fixture.whenStable();
+
+    const groupLabels = Array.from(document.querySelectorAll('.mat-mdc-optgroup-label')).map((g) => g.textContent?.trim());
+    expect(groupLabels).toEqual(['Tomcat', 'Docker']);
+    const tags = Array.from(document.querySelectorAll('mat-option .cat-tag')).map((t) => t.textContent?.trim());
+    expect(tags).toEqual(['Produção', 'Teste']);
+
+    const dockerOpt = Array.from(document.querySelectorAll<HTMLElement>('mat-option')).find((o) =>
+      o.textContent?.includes('srv-dk'),
+    )!;
+    dockerOpt.click();
+    await fixture.whenStable();
+    expect(c['serverId']()).toBe(3);
+    http.expectOne('/api/servers/3/files').flush(files('app-container'));
+    await fixture.whenStable();
+    expectTail(3, 'app-container').flush({ lines: [] });
   });
 
   it('expande a área do log pelo botão e volta pelo botão ou Esc', async () => {
@@ -655,14 +688,16 @@ describe('ViewerComponent', () => {
       expect(el.textContent).toContain('Peça ao administrador para incluí-lo em um grupo.');
     });
 
-    it('LEITOR com lista vazia vê "Nenhum servidor disponível." e o estado sem acesso', async () => {
-      const { el } = await setupWith([]);
-      expect(el.querySelector('.rail-empty')?.textContent).toContain('Nenhum servidor disponível.');
-      expect(el.textContent).not.toContain('Nenhum servidor cadastrado.');
+    it('LEITOR com lista vazia vê "Nenhum servidor disponível." no select e o estado sem acesso', async () => {
+      const { fixture, el } = await setupWith([]);
+      (el.querySelector('.server-select .mat-mdc-select-trigger') as HTMLElement).click();
+      await fixture.whenStable();
+      expect(document.querySelector('.server-empty')?.textContent).toContain('Nenhum servidor disponível.');
+      expect(document.querySelector('.server-empty')?.textContent).not.toContain('Nenhum servidor cadastrado.');
       expect(el.textContent).toContain('Você ainda não tem acesso a nenhum servidor.');
     });
 
-    it('ADMIN com lista vazia vê "Nenhum servidor cadastrado." e não o estado sem acesso', async () => {
+    it('ADMIN com lista vazia vê "Nenhum servidor cadastrado." no select e não o estado sem acesso', async () => {
       FakeEventSource.instances = [];
       TestBed.configureTestingModule({
         imports: [ViewerComponent],
@@ -675,7 +710,9 @@ describe('ViewerComponent', () => {
       http.expectOne('/api/servers').flush([]);
       await fixture.whenStable();
       const el = fixture.nativeElement as HTMLElement;
-      expect(el.querySelector('.rail-empty')?.textContent).toContain('Nenhum servidor cadastrado.');
+      (el.querySelector('.server-select .mat-mdc-select-trigger') as HTMLElement).click();
+      await fixture.whenStable();
+      expect(document.querySelector('.server-empty')?.textContent).toContain('Nenhum servidor cadastrado.');
       expect(el.textContent).not.toContain('Você ainda não tem acesso');
       expect(el.textContent).toContain('Escolha um servidor');
     });
@@ -688,7 +725,7 @@ describe('ViewerComponent', () => {
       expect(el.textContent).toContain('Arquivo não encontrado');
       http.expectOne('/api/servers').flush([SERVERS[1]]);
       await fixture.whenStable();
-      expect(el.querySelectorAll('.srv').length).toBe(1);
+      expect(c['servers']().map((s: ServerSummary) => s.id)).toEqual([SERVERS[1].id]);
     });
 
     it('não mostra estado sem acesso enquanto carrega', () => {
