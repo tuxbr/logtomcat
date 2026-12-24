@@ -308,4 +308,74 @@ describe('UsersComponent', () => {
     expect(c['users']().length).toBe(1);
     expect(c['message']()?.text).toBe('Usuário ana excluído.');
   });
+
+  describe('filtros', () => {
+    const MIXED: AppUserRow[] = [
+      { id: 1, username: 'admin', fullName: 'Administrador', profiles: [{ id: 1, name: 'Administrador' }], admin: true, active: true, initialAdmin: true, mustChangePassword: false },
+      { id: 2, username: 'jcosta', fullName: 'João Costa', profiles: [], admin: false, active: true, initialAdmin: false, mustChangePassword: false },
+      { id: 3, username: 'maria', fullName: 'Maria Souza', profiles: [], admin: false, active: false, initialAdmin: false, mustChangePassword: false },
+    ];
+
+    it('filtra por login e por nome ignorando maiúsculas e acentos', async () => {
+      const { fixture, el } = await setup(MIXED);
+      const input = el.querySelector('.filters input[type=search]') as HTMLInputElement;
+      const type = async (value: string) => {
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+      };
+
+      await type('jcosta');
+      expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(1);
+      expect(el.querySelector('tr.mat-mdc-row')?.textContent).toContain('jcosta');
+
+      await type('joao');
+      expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(1);
+      expect(el.querySelector('tr.mat-mdc-row')?.textContent).toContain('jcosta');
+
+      await type('SOUZA');
+      expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(1);
+      expect(el.querySelector('tr.mat-mdc-row')?.textContent).toContain('maria');
+    });
+
+    it('filtra por situação (Ativo / Inativo / Todas)', async () => {
+      const { fixture, c, el } = await setup(MIXED);
+      expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(3);
+
+      c['statusFilter'].set('ACTIVE');
+      await fixture.whenStable();
+      expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(2);
+      expect(el.textContent).not.toContain('maria');
+
+      c['statusFilter'].set('INACTIVE');
+      await fixture.whenStable();
+      expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(1);
+      expect(el.querySelector('tr.mat-mdc-row')?.textContent).toContain('maria');
+
+      c['statusFilter'].set('ALL');
+      await fixture.whenStable();
+      expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(3);
+    });
+
+    it('combina texto e situação, mostra vazio e limpa os filtros', async () => {
+      const { fixture, c, el } = await setup(MIXED);
+      expect(el.querySelector('.filters button')).toBeNull();
+
+      c['search'].set('maria');
+      c['statusFilter'].set('ACTIVE');
+      await fixture.whenStable();
+      expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(0);
+      expect(el.querySelector('.empty')?.textContent?.trim()).toBe('Nenhum usuário encontrado.');
+
+      const clearBtn = el.querySelector('.filters button') as HTMLButtonElement;
+      expect(clearBtn.textContent?.trim()).toBe('Limpar');
+      clearBtn.click();
+      await fixture.whenStable();
+      expect(c['search']()).toBe('');
+      expect(c['statusFilter']()).toBe('ALL');
+      expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(3);
+      expect(el.querySelector('.empty')).toBeNull();
+      expect(el.querySelector('.filters button')).toBeNull();
+    });
+  });
 });

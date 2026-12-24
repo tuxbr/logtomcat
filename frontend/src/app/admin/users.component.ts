@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
@@ -12,9 +14,18 @@ import { adminErrorMessage } from './admin-errors';
 import { CreateUserDialogComponent, CreateUserDialogData } from './create-user-dialog.component';
 import { ResetPasswordDialogComponent, ResetPasswordResult } from './reset-password-dialog.component';
 
+type StatusFilter = 'ALL' | 'ACTIVE' | 'INACTIVE';
+
+function normalize(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('pt-BR');
+}
+
 @Component({
   selector: 'app-users',
-  imports: [MatTableModule, MatButtonModule, MatSelectModule, MatMenuModule],
+  imports: [MatTableModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatMenuModule],
   host: { class: 'page' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -31,7 +42,25 @@ import { ResetPasswordDialogComponent, ResetPasswordResult } from './reset-passw
     }
 
     <div class="surface">
-    <table mat-table [dataSource]="users()">
+    <section class="filters lt-compact" aria-label="Filtros">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search">
+        <mat-label>Login ou nome</mat-label>
+        <input matInput type="search" [value]="search()" (input)="search.set(val($event))" />
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="status">
+        <mat-label>Situação</mat-label>
+        <mat-select [value]="statusFilter()" (selectionChange)="statusFilter.set($event.value)">
+          <mat-option value="ALL">Todas</mat-option>
+          <mat-option value="ACTIVE">Ativo</mat-option>
+          <mat-option value="INACTIVE">Inativo</mat-option>
+        </mat-select>
+      </mat-form-field>
+      @if (hasFilter()) {
+        <button mat-button type="button" (click)="clearFilters()">Limpar</button>
+      }
+    </section>
+
+    <table mat-table [dataSource]="filteredUsers()">
       <ng-container matColumnDef="fullName">
         <th mat-header-cell *matHeaderCellDef>Nome</th>
         <td mat-cell *matCellDef="let u">
@@ -83,6 +112,9 @@ import { ResetPasswordDialogComponent, ResetPasswordResult } from './reset-passw
       <tr mat-header-row *matHeaderRowDef="columns"></tr>
       <tr mat-row *matRowDef="let row; columns: columns"></tr>
     </table>
+    @if (hasFilter() && filteredUsers().length === 0) {
+      <p class="empty" role="status">Nenhum usuário encontrado.</p>
+    }
     </div>
 
     <mat-menu #actionsMenu="matMenu" xPosition="before">
@@ -94,6 +126,10 @@ import { ResetPasswordDialogComponent, ResetPasswordResult } from './reset-passw
     </mat-menu>
   `,
   styles: `
+    .filters { --ctl-h: 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px; border-bottom: 1px solid var(--lt-line); }
+    .search { flex: 1 1 240px; max-width: 340px; }
+    .status { width: 160px; }
+    .empty { margin: 0; padding: 20px 16px; color: var(--lt-ink-soft); text-align: center; }
     .msg { padding: 6px 10px; border-radius: 4px; background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); }
     .msg.ok { background: var(--mat-sys-secondary-container); color: var(--mat-sys-on-secondary-container); }
     .row-name { width: 100%; max-width: 260px; box-sizing: border-box; font: inherit; color: inherit; background: transparent;
@@ -116,6 +152,19 @@ export class UsersComponent {
 
   protected readonly columns = ['username', 'fullName', 'profiles', 'active', 'actions'];
   protected readonly users = signal<AppUserRow[]>([]);
+  protected readonly search = signal('');
+  protected readonly statusFilter = signal<StatusFilter>('ALL');
+  protected readonly hasFilter = computed(() => this.search().trim() !== '' || this.statusFilter() !== 'ALL');
+  protected readonly filteredUsers = computed(() => {
+    const term = normalize(this.search().trim());
+    const status = this.statusFilter();
+    return this.users().filter((u) => {
+      if (status === 'ACTIVE' && !u.active) return false;
+      if (status === 'INACTIVE' && u.active) return false;
+      if (!term) return true;
+      return normalize(u.username).includes(term) || normalize(u.fullName).includes(term);
+    });
+  });
   protected readonly message = signal<{ text: string; ok: boolean } | null>(null);
   protected readonly profiles = signal<Profile[]>([]);
   /** Perfil desativado não recebe novos usuários. */
@@ -174,6 +223,15 @@ export class UsersComponent {
 
   private dropPending(id: number): void {
     this.pending.update(({ [id]: _, ...rest }) => rest);
+  }
+
+  protected val(e: Event): string {
+    return (e.target as HTMLInputElement).value;
+  }
+
+  protected clearFilters(): void {
+    this.search.set('');
+    this.statusFilter.set('ALL');
   }
 
   protected openCreate(): void {
