@@ -457,4 +457,20 @@ describe('ServersComponent', () => {
     expect(c['typeFilter']()).toBeNull();
     expect(el.querySelectorAll('tr.mat-mdc-row:not(.mat-mdc-no-data-row)').length).toBe(3);
   });
+
+  it('mostra travessão nas células vazias de categoria e versão do Tomcat', async () => {
+    const { fixture, c, el } = await setup();
+    c['servers'].set([
+      { ...LIST[0], category: 'PRODUCAO', tomcatVersion: '10' },
+      { ...LIST[1], category: null, tomcatVersion: '' },
+    ]);
+    await fixture.whenStable();
+    const rows = el.querySelectorAll('tr.mat-mdc-row:not(.mat-mdc-no-data-row)');
+    const firstCells = Array.from(rows[0].querySelectorAll('td')).map((td) => td.textContent?.trim());
+    const secondCells = Array.from(rows[1].querySelectorAll('td')).map((td) => td.textContent?.trim());
+    expect(firstCells[2]).toBe('Produção');
+    expect(firstCells[5]).toBe('10');
+    expect(secondCells[2]).toBe('—');
+    expect(secondCells[5]).toBe('—');
+  });
 });

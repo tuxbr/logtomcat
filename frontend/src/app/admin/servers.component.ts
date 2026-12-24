@@ -155,6 +155,8 @@ import { adminErrorMessage } from './admin-errors';
         <td mat-cell *matCellDef="let s">
           @if (s.category) {
             <span class="cat-tag" [attr.data-cat]="s.category">{{ label(s.category) }}</span>
+          } @else {
+            <span class="muted">—</span>
           }
         </td>
       </ng-container>
@@ -168,7 +170,13 @@ import { adminErrorMessage } from './admin-errors';
       </ng-container>
       <ng-container matColumnDef="tomcatVersion">
         <th mat-header-cell *matHeaderCellDef>Tomcat</th>
-        <td mat-cell *matCellDef="let s">{{ s.tomcatVersion }}</td>
+        <td mat-cell *matCellDef="let s">
+          @if (s.tomcatVersion) {
+            {{ s.tomcatVersion }}
+          } @else {
+            <span class="muted">—</span>
+          }
+        </td>
       </ng-container>
       <ng-container matColumnDef="groups">
         <th mat-header-cell *matHeaderCellDef>Grupos</th>
@@ -225,6 +233,7 @@ import { adminErrorMessage } from './admin-errors';
     .search { width: 320px; max-width: 100%; }
     .filter-select { width: 170px; }
     .empty-cell { padding: 20px 16px; color: var(--lt-ink-soft); }
+    .muted { color: var(--lt-ink-soft); }
     .msg { background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); padding: 6px 10px; border-radius: 4px; }
     .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: #9e9e9e; }
     .dot.online { background: #2e7d32; }
