@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { MatCardModule } from '@angular/material/card';
+import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatMenuModule } from '@angular/material/menu';
@@ -11,22 +11,20 @@ import { ApiService } from '../core/api.service';
 import { CONFIRM } from '../core/dialogs';
 import {
   AccessGroup,
-  CATEGORIES,
   CATEGORY_LABEL,
   ServerCategory,
   ServerGroupRef,
-  ServerInput,
   ServerSummary,
   ServerType,
 } from '../core/models';
 import { adminErrorMessage } from './admin-errors';
+import { ServerDialogComponent, ServerDialogData } from './server-dialog.component';
 
 @Component({
   selector: 'app-servers',
   imports: [
     MatTableModule,
     MatButtonModule,
-    MatCardModule,
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
@@ -42,69 +40,6 @@ import { adminErrorMessage } from './admin-errors';
       </div>
       <button mat-flat-button type="button" (click)="startNew()">Novo servidor</button>
     </header>
-
-    @if (editing()) {
-      <mat-card class="form">
-        <mat-card-header>
-          <mat-card-title>{{ editingId() === null ? 'Novo servidor' : 'Editar servidor' }}</mat-card-title>
-        </mat-card-header>
-        <mat-card-content>
-          <mat-form-field appearance="outline" subscriptSizing="dynamic">
-            <mat-label>Nome</mat-label>
-            <input matInput [value]="name()" (input)="name.set(val($event))" />
-          </mat-form-field>
-          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="url">
-            <mat-label>URL do agente</mat-label>
-            <input matInput placeholder="http://servidor:8080/logagent" [value]="baseUrl()" (input)="baseUrl.set(val($event))" />
-          </mat-form-field>
-          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="small">
-            <mat-label>Tipo</mat-label>
-            <mat-select [value]="type()" (selectionChange)="setType($event.value)">
-              <mat-option value="TOMCAT">Tomcat</mat-option>
-              <mat-option value="DOCKER">Docker</mat-option>
-            </mat-select>
-          </mat-form-field>
-          @if (type() === 'TOMCAT') {
-            <mat-form-field appearance="outline" subscriptSizing="dynamic" class="small">
-              <mat-label>Versão do Tomcat</mat-label>
-              <input matInput [value]="tomcatVersion()" (input)="tomcatVersion.set(val($event))" />
-            </mat-form-field>
-          }
-          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="small">
-            <mat-label>Categoria</mat-label>
-            <mat-select [value]="category()" (selectionChange)="category.set($event.value)">
-              <mat-option [value]="null">Sem categoria</mat-option>
-              @for (c of categories; track c) {
-                <mat-option [value]="c">{{ categoryLabel[c] }}</mat-option>
-              }
-            </mat-select>
-          </mat-form-field>
-          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="token">
-            <mat-label>Token do agente</mat-label>
-            <input matInput type="password" autocomplete="new-password" [value]="token()" (input)="token.set(val($event))" />
-            @if (editingId() !== null) {
-              <mat-hint>Deixe vazio para manter o token atual</mat-hint>
-            }
-          </mat-form-field>
-          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="wide">
-            <mat-label>Grupos</mat-label>
-            <mat-select multiple [value]="groupIds()" (selectionChange)="groupIds.set($event.value)">
-              @for (g of allGroups(); track g.id) {
-                <mat-option [value]="g.id">{{ g.name }}{{ g.active ? '' : ' (inativo)' }}</mat-option>
-              }
-            </mat-select>
-          </mat-form-field>
-        </mat-card-content>
-        <mat-card-actions>
-          <button mat-flat-button type="button" (click)="save()" [disabled]="!canSave()">Salvar</button>
-          <button mat-button type="button" (click)="cancel()">Cancelar</button>
-          <button mat-button type="button" (click)="testForm()" [disabled]="!canTestForm()">Testar conexão</button>
-          @if (formTestResult(); as r) {
-            <span class="form-test" role="status">{{ r }}</span>
-          }
-        </mat-card-actions>
-      </mat-card>
-    }
 
     @if (message(); as msg) {
       <p class="msg" role="alert">{{ msg }}</p>
@@ -222,13 +157,6 @@ import { adminErrorMessage } from './admin-errors';
   `,
   styles: `
     header { display: flex; align-items: center; justify-content: space-between; }
-    .form { margin-bottom: 16px; }
-    mat-card-content { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px 12px; padding-top: 12px; }
-    mat-card-actions { padding: 16px; }
-    .url { width: 360px; }
-    .small { width: 190px; }
-    .token { width: 320px; }
-    .wide { width: 100%; }
     .filters { --ctl-h: 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px; border-bottom: 1px solid var(--lt-line); }
     .search { width: 320px; max-width: 100%; }
     .filter-select { width: 170px; }
@@ -241,14 +169,13 @@ import { adminErrorMessage } from './admin-errors';
     .actions { white-space: nowrap; text-align: right; width: 56px; }
     .more svg { fill: currentColor; }
     .danger { color: var(--mat-sys-error); }
-    .form-test { margin-left: 8px; }
     tr.inativo td:not(.actions) { color: var(--mat-sys-on-surface-variant); }
   `,
 })
 export class ServersComponent {
   private readonly api = inject(ApiService);
+  private readonly dialog = inject(MatDialog);
   private readonly confirm = inject(CONFIRM);
-
   private readonly snack = inject(MatSnackBar);
 
   protected readonly columns = ['status', 'name', 'category', 'baseUrl', 'type', 'tomcatVersion', 'groups', 'actions'];
@@ -270,40 +197,8 @@ export class ServersComponent {
       return s.name.toLocaleLowerCase('pt-BR').includes(q) || s.baseUrl.toLocaleLowerCase('pt-BR').includes(q);
     });
   });
-  protected readonly message = signal<string | null>(null);
-
-  protected readonly editing = signal(false);
-  /** null = novo servidor. */
-  protected readonly editingId = signal<number | null>(null);
-  protected readonly name = signal('');
-  protected readonly baseUrl = signal('');
-  protected readonly type = signal<ServerType>('TOMCAT');
-  protected readonly tomcatVersion = signal('');
-  protected readonly category = signal<ServerCategory | null>(null);
-  protected readonly categories = CATEGORIES;
-  protected readonly categoryLabel = CATEGORY_LABEL;
-  protected readonly token = signal('');
-  protected readonly groupIds = signal<number[]>([]);
   protected readonly allGroups = signal<AccessGroup[]>([]);
-  protected readonly saving = signal(false);
-
-  protected readonly canSave = computed(
-    () =>
-      !this.saving() &&
-      this.name().trim() !== '' &&
-      this.baseUrl().trim() !== '' &&
-      (this.editingId() !== null || this.token().trim() !== ''),
-  );
-
-  protected readonly formTestResult = signal<string | null>(null);
-  protected readonly formTesting = signal(false);
-  /** Ao editar, token vazio usa o token guardado. */
-  protected readonly canTestForm = computed(
-    () =>
-      !this.formTesting() &&
-      this.baseUrl().trim() !== '' &&
-      (this.editingId() !== null || this.token().trim() !== ''),
-  );
+  protected readonly message = signal<string | null>(null);
 
   constructor() {
     this.load();
@@ -324,13 +219,11 @@ export class ServersComponent {
   }
 
   protected startNew(): void {
-    this.fill(null, '', '', 'TOMCAT', '');
+    this.openDialog(null);
   }
 
   protected startEdit(s: ServerSummary): void {
-    this.fill(s.id, s.name, s.baseUrl, s.type, s.tomcatVersion ?? '');
-    this.category.set(s.category ?? null);
-    this.groupIds.set((s.groups ?? []).map((g) => g.id));
+    this.openDialog(s);
   }
 
   protected label(c: ServerCategory): string {
@@ -362,45 +255,6 @@ export class ServersComponent {
     return (s.groups ?? []).filter((g) => g.partial);
   }
 
-  protected setType(t: ServerType): void {
-    this.type.set(t);
-    if (t === 'DOCKER') this.tomcatVersion.set('');
-  }
-
-  protected cancel(): void {
-    this.editing.set(false);
-    this.message.set(null);
-  }
-
-  protected save(): void {
-    if (!this.canSave()) return;
-    const body: ServerInput = {
-      name: this.name().trim(),
-      baseUrl: this.baseUrl().trim(),
-      type: this.type(),
-      tomcatVersion: this.type() === 'DOCKER' ? '' : this.tomcatVersion().trim(),
-      token: this.token().trim(),
-      category: this.category(),
-      groupIds: this.groupIds(),
-    };
-    const id = this.editingId();
-    const call = id === null ? this.api.createServer(body) : this.api.updateServer(id, body);
-    this.saving.set(true);
-    this.message.set(null);
-    call.subscribe({
-      next: () => {
-        this.saving.set(false);
-        this.editing.set(false);
-        this.token.set('');
-        this.load();
-      },
-      error: (err: unknown) => {
-        this.saving.set(false);
-        this.message.set(adminErrorMessage(err));
-      },
-    });
-  }
-
   /** O resultado aparece num aviso flutuante; falhas ficam até serem fechadas. */
   protected test(s: ServerSummary): void {
     this.snack.open(`${s.name}: testando conexão…`);
@@ -417,24 +271,6 @@ export class ServersComponent {
     this.snack.open(text, 'Fechar', ok ? { duration: 6000 } : {});
   }
 
-  protected testForm(): void {
-    if (!this.canTestForm()) return;
-    this.formTesting.set(true);
-    this.formTestResult.set('Testando…');
-    this.api
-      .testServerDraft({ id: this.editingId(), baseUrl: this.baseUrl().trim(), token: this.token().trim() })
-      .subscribe({
-        next: (r) => {
-          this.formTesting.set(false);
-          this.formTestResult.set(r.ok ? `OK: ${r.info?.serverInfo ?? 'agente respondeu'}` : `Falhou: ${r.error ?? 'erro'}`);
-        },
-        error: (err: unknown) => {
-          this.formTesting.set(false);
-          this.formTestResult.set(`Falhou: ${adminErrorMessage(err)}`);
-        },
-      });
-  }
-
   protected remove(s: ServerSummary): void {
     if (!this.confirm(`Excluir o servidor ${s.name}?`)) return;
     this.api.deleteServer(s.id).subscribe({
@@ -443,18 +279,18 @@ export class ServersComponent {
     });
   }
 
-  private fill(id: number | null, name: string, baseUrl: string, type: ServerType, version: string): void {
-    this.editingId.set(id);
-    this.name.set(name);
-    this.baseUrl.set(baseUrl);
-    this.type.set(type);
-    this.tomcatVersion.set(version);
-    this.token.set('');
-    this.category.set(null);
-    this.groupIds.set([]);
+  private openDialog(server: ServerSummary | null): void {
     this.message.set(null);
-    this.formTestResult.set(null);
-    this.editing.set(true);
+    this.dialog
+      .open<ServerDialogComponent, ServerDialogData, boolean>(ServerDialogComponent, {
+        data: { server, groups: this.allGroups() },
+        width: '560px',
+        maxWidth: '95vw',
+      })
+      .afterClosed()
+      .subscribe((saved) => {
+        if (saved) this.load();
+      });
   }
 
   private load(): void {
