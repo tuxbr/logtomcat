@@ -85,10 +85,25 @@ html {
   @include mat.button-overrides((
     filled-container-height: var(--ctl-h, 36px),
     outlined-container-height: var(--ctl-h, 36px),
+    filled-horizontal-padding: 14px,
+    outlined-horizontal-padding: 12px,
     filled-container-shape: 6px,
     outlined-container-shape: 6px,
     outlined-outline-color: var(--lt-line),
   ));
+
+  .mdc-button__label {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    line-height: 1;
+
+    svg {
+      display: block;
+      flex: none;
+    }
+  }
 }
 
 body {
