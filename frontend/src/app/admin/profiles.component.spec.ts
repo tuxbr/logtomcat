@@ -23,7 +23,7 @@ describe('ProfilesComponent', () => {
   let dialogResult: Profile | undefined;
   let dialogOpen: ReturnType<typeof vi.fn>;
 
-  async function setup() {
+  async function setup(profiles: Profile[] = PROFILES) {
     confirmAnswer = true;
     confirmSpy.mockClear();
     dialogResult = undefined;
@@ -41,7 +41,7 @@ describe('ProfilesComponent', () => {
     http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(ProfilesComponent);
     fixture.detectChanges();
-    http.expectOne('/api/profiles').flush(PROFILES);
+    http.expectOne('/api/profiles').flush(profiles);
     await fixture.whenStable();
     return { fixture, c: fixture.componentInstance as C, el: fixture.nativeElement as HTMLElement };
   }
@@ -147,5 +147,71 @@ describe('ProfilesComponent', () => {
     on.flush(PROFILES[1]);
     http.expectOne('/api/profiles').flush(PROFILES);
     await fixture.whenStable();
+  });
+
+  describe('filtros', () => {
+    const MIXED: Profile[] = [
+      { id: 1, name: 'Administrador', description: 'Acesso total', system: true, userCount: 1, active: true },
+      { id: 2, name: 'Operação', description: null, system: false, userCount: 3, active: true },
+      { id: 3, name: 'Legado', description: 'Antigo', system: false, userCount: 0, active: false },
+    ];
+
+    it('filtra por nome ignorando maiúsculas e acentos', async () => {
+      const { fixture, el } = await setup(MIXED);
+      const input = el.querySelector('.filters input[type=search]') as HTMLInputElement;
+      const type = async (value: string) => {
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+      };
+
+      await type('operacao');
+      expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(1);
+      expect(el.querySelector('tr.mat-mdc-row')?.textContent).toContain('Operação');
+
+      await type('LEGADO');
+      expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(1);
+      expect(el.querySelector('tr.mat-mdc-row')?.textContent).toContain('Legado');
+    });
+
+    it('filtra por situação (Ativo / Inativo / Todas)', async () => {
+      const { fixture, c, el } = await setup(MIXED);
+      expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(3);
+
+      c['statusFilter'].set('ACTIVE');
+      await fixture.whenStable();
+      expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(2);
+      expect(el.textContent).not.toContain('Legado');
+
+      c['statusFilter'].set('INACTIVE');
+      await fixture.whenStable();
+      expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(1);
+      expect(el.querySelector('tr.mat-mdc-row')?.textContent).toContain('Legado');
+
+      c['statusFilter'].set('ALL');
+      await fixture.whenStable();
+      expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(3);
+    });
+
+    it('combina nome e situação, mostra vazio e limpa os filtros', async () => {
+      const { fixture, c, el } = await setup(MIXED);
+      expect(el.querySelector('.filters button')).toBeNull();
+
+      c['search'].set('legado');
+      c['statusFilter'].set('ACTIVE');
+      await fixture.whenStable();
+      expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(0);
+      expect(el.querySelector('.empty')?.textContent?.trim()).toBe('Nenhum perfil encontrado.');
+
+      const clearBtn = el.querySelector('.filters button') as HTMLButtonElement;
+      expect(clearBtn.textContent?.trim()).toBe('Limpar');
+      clearBtn.click();
+      await fixture.whenStable();
+      expect(c['search']()).toBe('');
+      expect(c['statusFilter']()).toBe('ALL');
+      expect(el.querySelectorAll('tr.mat-mdc-row').length).toBe(3);
+      expect(el.querySelector('.empty')).toBeNull();
+      expect(el.querySelector('.filters button')).toBeNull();
+    });
   });
 });

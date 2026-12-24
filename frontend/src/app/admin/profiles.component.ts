@@ -1,7 +1,10 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
 import { MatMenuModule } from '@angular/material/menu';
+import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { ApiService } from '../core/api.service';
 import { CONFIRM } from '../core/dialogs';
@@ -9,9 +12,18 @@ import { Profile } from '../core/models';
 import { adminErrorMessage } from './admin-errors';
 import { ProfileDialogComponent, ProfileDialogData } from './profile-dialog.component';
 
+type StatusFilter = 'ALL' | 'ACTIVE' | 'INACTIVE';
+
+function normalize(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('pt-BR');
+}
+
 @Component({
   selector: 'app-profiles',
-  imports: [MatTableModule, MatButtonModule, MatMenuModule],
+  imports: [MatTableModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatMenuModule],
   host: { class: 'page' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -28,7 +40,25 @@ import { ProfileDialogComponent, ProfileDialogData } from './profile-dialog.comp
     }
 
     <div class="surface">
-      <table mat-table [dataSource]="profiles()">
+      <section class="filters lt-compact" aria-label="Filtros">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search">
+          <mat-label>Nome</mat-label>
+          <input matInput type="search" [value]="search()" (input)="search.set(val($event))" />
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="status">
+          <mat-label>Situação</mat-label>
+          <mat-select [value]="statusFilter()" (selectionChange)="statusFilter.set($event.value)">
+            <mat-option value="ALL">Todas</mat-option>
+            <mat-option value="ACTIVE">Ativo</mat-option>
+            <mat-option value="INACTIVE">Inativo</mat-option>
+          </mat-select>
+        </mat-form-field>
+        @if (hasFilter()) {
+          <button mat-button type="button" (click)="clearFilters()">Limpar</button>
+        }
+      </section>
+
+      <table mat-table [dataSource]="filteredProfiles()">
         <ng-container matColumnDef="name">
           <th mat-header-cell *matHeaderCellDef>Nome</th>
           <td mat-cell *matCellDef="let p">
@@ -68,6 +98,9 @@ import { ProfileDialogComponent, ProfileDialogData } from './profile-dialog.comp
         <tr mat-header-row *matHeaderRowDef="columns"></tr>
         <tr mat-row *matRowDef="let row; columns: columns" [class.inativo]="!row.active"></tr>
       </table>
+      @if (hasFilter() && filteredProfiles().length === 0) {
+        <p class="empty" role="status">Nenhum perfil encontrado.</p>
+      }
     </div>
 
     <mat-menu #actionsMenu="matMenu" xPosition="before">
@@ -81,6 +114,10 @@ import { ProfileDialogComponent, ProfileDialogData } from './profile-dialog.comp
     </mat-menu>
   `,
   styles: `
+    .filters { --ctl-h: 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px; border-bottom: 1px solid var(--lt-line); }
+    .search { flex: 1 1 240px; max-width: 340px; }
+    .status { width: 160px; }
+    .empty { margin: 0; padding: 20px 16px; color: var(--lt-ink-soft); text-align: center; }
     .tag { margin-left: 6px; padding: 1px 8px; border-radius: 10px; font-size: 0.75rem; background: var(--mat-sys-secondary-container); color: var(--mat-sys-on-secondary-container); }
     .msg { background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); padding: 6px 10px; border-radius: 4px; }
     .buttons { white-space: nowrap; text-align: right; width: 56px; }
@@ -96,10 +133,32 @@ export class ProfilesComponent {
 
   protected readonly columns = ['name', 'description', 'users', 'active', 'buttons'];
   protected readonly profiles = signal<Profile[]>([]);
+  protected readonly search = signal('');
+  protected readonly statusFilter = signal<StatusFilter>('ALL');
+  protected readonly hasFilter = computed(() => this.search().trim() !== '' || this.statusFilter() !== 'ALL');
+  protected readonly filteredProfiles = computed(() => {
+    const term = normalize(this.search().trim());
+    const status = this.statusFilter();
+    return this.profiles().filter((p) => {
+      if (status === 'ACTIVE' && !p.active) return false;
+      if (status === 'INACTIVE' && p.active) return false;
+      if (!term) return true;
+      return normalize(p.name).includes(term);
+    });
+  });
   protected readonly message = signal<string | null>(null);
 
   constructor() {
     this.load();
+  }
+
+  protected val(e: Event): string {
+    return (e.target as HTMLInputElement).value;
+  }
+
+  protected clearFilters(): void {
+    this.search.set('');
+    this.statusFilter.set('ALL');
   }
 
   protected startNew(): void {
