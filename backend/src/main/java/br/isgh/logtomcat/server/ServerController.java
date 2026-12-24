@@ -37,15 +37,18 @@ public class ServerController {
      * ou DISABLED (desativado: o agente nao e consultado).
      */
     public record ServerView(Long id, String name, String baseUrl, String tomcatVersion, ServerType type,
-                             String status, boolean active,
+                             ServerCategory category, String status, boolean active,
                              List<String> actions,
                              @JsonInclude(JsonInclude.Include.NON_NULL) List<GroupRef> groups) {}
     public record CreateRequest(@NotBlank @Size(max = 100) String name, @NotBlank @Size(max = 500) String baseUrl,
                                 @Size(max = 20) String tomcatVersion, ServerType type,
+                                ServerCategory category,
                                 @NotBlank String token,
                                 @NotNull Set<@NotNull Long> groupIds) {}
+    /** {@code category} nula ou ausente deixa o servidor sem categoria. */
     public record UpdateRequest(@NotBlank @Size(max = 100) String name, @NotBlank @Size(max = 500) String baseUrl,
                                 @Size(max = 20) String tomcatVersion, ServerType type,
+                                ServerCategory category,
                                 String token,
                                 @NotNull Set<@NotNull Long> groupIds) {}
     public record ActiveRequest(@NotNull Boolean active) {}
@@ -106,6 +109,7 @@ public class ServerController {
                 Server created = new Server(name, url, versionFor(type, body.tomcatVersion()),
                         cipher.encrypt(body.token()));
                 created.setType(type);
+                created.setCategory(body.category());
                 created = servers.saveAndFlush(created);
                 accessAdmin.apply(created, body.groupIds(), principal.getName());
                 return new Saved(created, accessAdmin.groupsOf(List.of(created.getId())).get(created.getId()));
@@ -146,6 +150,7 @@ public class ServerController {
                 s.setName(name);
                 s.setBaseUrl(url);
                 s.setType(newType);
+                s.setCategory(body.category());
                 s.setTomcatVersion(versionFor(s.getType(), body.tomcatVersion()));
                 if (body.token() != null && !body.token().isBlank()) {
                     s.setTokenEnc(cipher.encrypt(body.token()));
@@ -282,8 +287,8 @@ public class ServerController {
                                    List<GroupRef> groups) {
         List<String> actions = java.util.Arrays.stream(ServerAction.values())
                 .filter(allowed::contains).map(Enum::name).toList();
-        return new ServerView(s.getId(), s.getName(), s.getBaseUrl(), s.getTomcatVersion(), s.getType(), status,
-                s.isActive(), actions,
+        return new ServerView(s.getId(), s.getName(), s.getBaseUrl(), s.getTomcatVersion(), s.getType(),
+                s.getCategory(), status, s.isActive(), actions,
                 groups);
     }
 

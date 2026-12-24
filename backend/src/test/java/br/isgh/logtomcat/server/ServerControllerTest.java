@@ -224,6 +224,45 @@ class ServerControllerTest {
     }
 
     @Test
+    void criaEListaCategoria() throws Exception {
+        fake.respond("/api/info", 200, INFO);
+        assertThat(criar("\"category\":\"PRODUCAO\",")).contains("\"category\":\"PRODUCAO\"");
+        Server s = servers.findAll().get(0);
+        assertThat(s.getCategory()).isEqualTo(ServerCategory.PRODUCAO);
+        Grants.grant(groups, "g", Set.of(ServerAction.SEARCH), List.of(s), List.of(leitorUser));
+        mvc.perform(get("/api/servers").session(leitor)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].category").value("PRODUCAO"));
+    }
+
+    @Test
+    void categoriaEhOpcional() throws Exception {
+        fake.respond("/api/info", 200, INFO);
+        criar("");
+        assertThat(servers.findAll().get(0).getCategory()).isNull();
+    }
+
+    @Test
+    void putTrocaELimpaCategoria() throws Exception {
+        Server s = save("a", CLOSED);
+        String json = "{\"name\":\"a\",\"baseUrl\":\"" + CLOSED + "\",\"category\":%s,\"groupIds\":[]}";
+        mvc.perform(csrf(put("/api/servers/" + s.getId())).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content(json.formatted("\"TESTE\"")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.category").value("TESTE"));
+        mvc.perform(csrf(put("/api/servers/" + s.getId())).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content(json.formatted("null")))
+                .andExpect(status().isOk());
+        assertThat(servers.findById(s.getId()).orElseThrow().getCategory()).isNull();
+    }
+
+    @Test
+    void categoriaInvalidaDa400() throws Exception {
+        mvc.perform(csrf(post("/api/servers")).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"t1\",\"baseUrl\":\"http://h:1\",\"category\":\"XYZ\",\"token\":\"t\",\"groupIds\":[]}"))
+                .andExpect(status().isBadRequest());
+        assertThat(servers.count()).isZero();
+    }
+
+    @Test
     void tipoInvalidoDa400() throws Exception {
         mvc.perform(csrf(post("/api/servers")).session(admin).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"t1\",\"baseUrl\":\"http://h:1\",\"type\":\"XYZ\",\"token\":\"t\",\"groupIds\":[]}"))

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
-import { ServerSummary } from '../core/models';
+import { CATEGORIES, CATEGORY_LABEL, ServerCategory, ServerSummary } from '../core/models';
 
 /** A partir de quantos servidores a barra mostra o campo de busca. */
 const SEARCH_FROM = 6;
@@ -8,7 +8,7 @@ const SEARCH_FROM = 6;
 const CLOSED_KEY = 'lt.closedGroups';
 
 /**
- * Barra de servidores do visualizador: lista agrupada por tipo, com busca quando a lista é longa.
+ * Barra de servidores do visualizador: lista agrupada por tipo, com filtro por categoria e busca quando a lista é longa.
  * Em telas estreitas vira uma folha inferior, visível enquanto `open` for true.
  */
 @Component({
@@ -38,25 +38,41 @@ export class ServerRailComponent {
 
   /** Texto da busca normalizado; vazio quando não há busca em andamento. */
   private readonly term = computed(() => (this.showSearch() ? this.query().trim().toLocaleLowerCase('pt-BR') : ''));
-  protected readonly searching = computed(() => this.term() !== '');
+
+  protected readonly categoryLabel = CATEGORY_LABEL;
+  /** Categorias em uso na lista: só elas viram botão de filtro. */
+  protected readonly categories = computed(() => CATEGORIES.filter((c) => this.servers().some((s) => s.category === c)));
+  private readonly pickedCategories = signal<ReadonlySet<ServerCategory>>(new Set());
+  /** Categorias ligadas no filtro, sem as que deixaram de existir na lista. */
+  protected readonly activeCategories = computed(
+    () => new Set(this.categories().filter((c) => this.pickedCategories().has(c))),
+  );
+
+  /** Há busca ou filtro por categoria em andamento. */
+  protected readonly filtering = computed(() => this.term() !== '' || this.activeCategories().size > 0);
 
   private readonly closedGroups = signal<ReadonlySet<string>>(
     new Set((localStorage.getItem(CLOSED_KEY) ?? '').split(',').filter(Boolean)),
   );
 
   /**
-   * Servidores que casam com a busca, agrupados por tipo (grupos vazios ficam de fora).
-   * Durante a busca, ou quando há um único grupo (sem título para reabrir), tudo aparece aberto.
+   * Servidores que casam com a busca e o filtro, agrupados por tipo (grupos vazios ficam de fora).
+   * Durante a busca ou o filtro, ou quando há um único grupo (sem título para reabrir), tudo aparece aberto.
    */
   protected readonly groups = computed(() => {
     const q = this.term();
-    const list = q ? this.servers().filter((s) => s.name.toLocaleLowerCase('pt-BR').includes(q)) : this.servers();
+    const cats = this.activeCategories();
+    const list = this.servers().filter(
+      (s) =>
+        s.name.toLocaleLowerCase('pt-BR').includes(q) && (cats.size === 0 || (s.category != null && cats.has(s.category))),
+    );
+    const filtering = this.filtering();
     const closed = this.closedGroups();
     const groups = [
       { label: 'Tomcat', servers: list.filter((s) => s.type !== 'DOCKER') },
       { label: 'Docker', servers: list.filter((s) => s.type === 'DOCKER') },
     ].filter((g) => g.servers.length > 0);
-    return groups.map((g) => ({ ...g, open: q !== '' || groups.length === 1 || !closed.has(g.label) }));
+    return groups.map((g) => ({ ...g, open: filtering || groups.length === 1 || !closed.has(g.label) }));
   });
 
   protected toggleGroup(label: string): void {
@@ -64,6 +80,13 @@ export class ServerRailComponent {
     if (!closed.delete(label)) closed.add(label);
     this.closedGroups.set(closed);
     localStorage.setItem(CLOSED_KEY, [...closed].join(','));
+  }
+
+  /** Liga ou desliga a categoria; com várias ligadas, aparecem os servidores de qualquer uma delas. */
+  protected toggleCategory(c: ServerCategory): void {
+    const picked = new Set(this.activeCategories());
+    if (!picked.delete(c)) picked.add(c);
+    this.pickedCategories.set(picked);
   }
 
   protected onQuery(e: Event): void {

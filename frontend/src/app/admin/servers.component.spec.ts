@@ -156,6 +156,7 @@ describe('ServersComponent', () => {
       type: 'TOMCAT',
       tomcatVersion: '',
       token: 'segredo',
+      category: null,
       groupIds: [],
     });
     req.flush({ id: 3, name: 'srv-novo', baseUrl: 'http://c:8080/logagent', status: 'ONLINE', actions: ALL });
@@ -190,6 +191,30 @@ describe('ServersComponent', () => {
     await fixture.whenStable();
   });
 
+  it('edição carrega e envia a categoria, e novo servidor começa sem', async () => {
+    const { fixture, c } = await setup();
+    c['startEdit']({ ...LIST[0], category: 'PRODUCAO' });
+    expect(c['category']()).toBe('PRODUCAO');
+    c['category'].set('TESTE');
+    c['save']();
+    const req = http.expectOne('/api/servers/1');
+    expect(req.request.body.category).toBe('TESTE');
+    req.flush(LIST[0]);
+    http.expectOne('/api/servers').flush(LIST);
+    await fixture.whenStable();
+    c['startNew']();
+    expect(c['category']()).toBeNull();
+  });
+
+  it('a tabela mostra a tag só de quem tem categoria', async () => {
+    const { fixture, c, el } = await setup();
+    c['servers'].set([{ ...LIST[0], category: 'HOMOLOGACAO' }, LIST[1]]);
+    await fixture.whenStable();
+    const rows = el.querySelectorAll('tr.mat-mdc-row');
+    expect(rows[0].querySelector('.cat-tag')?.textContent?.trim()).toBe('Homologação');
+    expect(rows[1].querySelector('.cat-tag')).toBeNull();
+  });
+
   it('salva grupos', async () => {
     const { fixture, c } = await setup();
     c['startEdit'](LIST[0]);
@@ -203,6 +228,7 @@ describe('ServersComponent', () => {
       type: 'TOMCAT',
       tomcatVersion: '10',
       token: '',
+      category: null,
       groupIds: [1],
     });
     req.flush(LIST[0]);

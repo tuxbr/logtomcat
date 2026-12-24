@@ -65,6 +65,29 @@
   &:focus { outline: 2px solid var(--lt-signal); outline-offset: -1px; }
 }
 
+.rail-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+
+  button {
+    padding: 2px 7px;
+    font: inherit;
+    font-size: 0.7rem;
+    font-weight: 560;
+    line-height: 16px;
+    color: var(--lt-ink-soft);
+    background: transparent;
+    border: 1px solid var(--lt-line);
+    border-radius: 6px;
+    cursor: pointer;
+
+    &:hover { color: var(--lt-ink); background: var(--lt-concrete); }
+    &:focus-visible { outline: 2px solid var(--lt-signal); outline-offset: -1px; }
+    &[aria-pressed='true'] { color: var(--cat-ink); background: var(--cat-bg); border-color: var(--cat-ink); }
+  }
+}
+
 .rail-list {
   list-style: none;
   margin: 0;
@@ -139,7 +162,16 @@
   }
 }
 
+.srv-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
 .srv-name {
+  flex: 1;
+  min-width: 0;
   font-size: 0.9rem;
   font-weight: 560;
   overflow: hidden;
@@ -187,5 +219,6 @@
   :host(.open) { display: flex; }
   .rail-title { font-size: 1rem; text-transform: none; letter-spacing: 0; color: var(--lt-ink); }
   .srv { padding: 10px 8px; }
+  .rail-filter button { padding: 6px 10px; }
   .rail-collapse { display: none; }
 }

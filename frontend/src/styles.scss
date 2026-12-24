@@ -146,6 +146,25 @@ body {
   overflow: hidden;
 }
 
+// Categoria do servidor: tag na barra lateral e na administração, e botões do filtro.
+.cat-tag {
+  flex: none;
+  display: inline-block;
+  padding: 0 5px;
+  font-size: 10px;
+  line-height: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  border-radius: 4px;
+  color: var(--cat-ink);
+  background: var(--cat-bg);
+}
+
+[data-cat='PRODUCAO'] { --cat-bg: #fbdedb; --cat-ink: #9c2219; }
+[data-cat='HOMOLOGACAO'] { --cat-bg: #fcebc4; --cat-ink: #775000; }
+[data-cat='DESENVOLVIMENTO'] { --cat-bg: #d9e6fa; --cat-ink: #24508f; }
+[data-cat='TESTE'] { --cat-bg: #e1e7eb; --cat-ink: #46555f; }
+
 .mat-mdc-table {
   background: transparent !important;
 }

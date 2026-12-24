@@ -22,12 +22,26 @@ export const GRANTABLE_ACTIONS: ServerAction[] = ['SEARCH', 'STREAM', 'DOWNLOAD'
 
 export type ServerType = 'TOMCAT' | 'DOCKER';
 
+export type ServerCategory = 'PRODUCAO' | 'HOMOLOGACAO' | 'DESENVOLVIMENTO' | 'TESTE';
+
+export const CATEGORY_LABEL: Record<ServerCategory, string> = {
+  PRODUCAO: 'Produção',
+  HOMOLOGACAO: 'Homologação',
+  DESENVOLVIMENTO: 'Desenvolvimento',
+  TESTE: 'Teste',
+};
+
+/** Categorias na ordem de exibição. */
+export const CATEGORIES = Object.keys(CATEGORY_LABEL) as ServerCategory[];
+
 export interface ServerSummary {
   id: number;
   name: string;
   baseUrl: string;
   type: ServerType;
   tomcatVersion?: string;
+  /** Ausente ou nula = sem categoria. */
+  category?: ServerCategory | null;
   /** DISABLED = desativado: o agente não é consultado. */
   status: 'ONLINE' | 'OFFLINE' | 'DISABLED';
   /** O backend sempre envia; ausente vale ativo. Desativado só chega para administradores. */
@@ -47,6 +61,7 @@ export interface ServerInput {
   baseUrl: string;
   type: ServerType;
   tomcatVersion?: string;
+  category: ServerCategory | null;
   /** Vazio em uma edição mantém o token atual. */
   token?: string;
   groupIds: number[];

@@ -9,7 +9,16 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
 import { ApiService } from '../core/api.service';
 import { CONFIRM } from '../core/dialogs';
-import { AccessGroup, ServerGroupRef, ServerInput, ServerSummary, ServerType } from '../core/models';
+import {
+  AccessGroup,
+  CATEGORIES,
+  CATEGORY_LABEL,
+  ServerCategory,
+  ServerGroupRef,
+  ServerInput,
+  ServerSummary,
+  ServerType,
+} from '../core/models';
 import { adminErrorMessage } from './admin-errors';
 
 @Component({
@@ -61,6 +70,15 @@ import { adminErrorMessage } from './admin-errors';
               <input matInput [value]="tomcatVersion()" (input)="tomcatVersion.set(val($event))" />
             </mat-form-field>
           }
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="small">
+            <mat-label>Categoria</mat-label>
+            <mat-select [value]="category()" (selectionChange)="category.set($event.value)">
+              <mat-option [value]="null">Sem categoria</mat-option>
+              @for (c of categories; track c) {
+                <mat-option [value]="c">{{ categoryLabel[c] }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
           <mat-form-field appearance="outline" subscriptSizing="dynamic" class="token">
             <mat-label>Token do agente</mat-label>
             <input matInput type="password" autocomplete="new-password" [value]="token()" (input)="token.set(val($event))" />
@@ -104,6 +122,14 @@ import { adminErrorMessage } from './admin-errors';
       <ng-container matColumnDef="name">
         <th mat-header-cell *matHeaderCellDef>Nome</th>
         <td mat-cell *matCellDef="let s">{{ s.name }}</td>
+      </ng-container>
+      <ng-container matColumnDef="category">
+        <th mat-header-cell *matHeaderCellDef>Categoria</th>
+        <td mat-cell *matCellDef="let s">
+          @if (s.category) {
+            <span class="cat-tag" [attr.data-cat]="s.category">{{ label(s.category) }}</span>
+          }
+        </td>
       </ng-container>
       <ng-container matColumnDef="baseUrl">
         <th mat-header-cell *matHeaderCellDef>URL</th>
@@ -180,7 +206,7 @@ export class ServersComponent {
 
   private readonly snack = inject(MatSnackBar);
 
-  protected readonly columns = ['status', 'name', 'baseUrl', 'type', 'tomcatVersion', 'groups', 'actions'];
+  protected readonly columns = ['status', 'name', 'category', 'baseUrl', 'type', 'tomcatVersion', 'groups', 'actions'];
   protected readonly servers = signal<ServerSummary[]>([]);
   protected readonly message = signal<string | null>(null);
 
@@ -191,6 +217,9 @@ export class ServersComponent {
   protected readonly baseUrl = signal('');
   protected readonly type = signal<ServerType>('TOMCAT');
   protected readonly tomcatVersion = signal('');
+  protected readonly category = signal<ServerCategory | null>(null);
+  protected readonly categories = CATEGORIES;
+  protected readonly categoryLabel = CATEGORY_LABEL;
   protected readonly token = signal('');
   protected readonly groupIds = signal<number[]>([]);
   protected readonly allGroups = signal<AccessGroup[]>([]);
@@ -232,7 +261,12 @@ export class ServersComponent {
 
   protected startEdit(s: ServerSummary): void {
     this.fill(s.id, s.name, s.baseUrl, s.type, s.tomcatVersion ?? '');
+    this.category.set(s.category ?? null);
     this.groupIds.set((s.groups ?? []).map((g) => g.id));
+  }
+
+  protected label(c: ServerCategory): string {
+    return CATEGORY_LABEL[c];
   }
 
   protected statusLabel(s: ServerSummary): string {
@@ -278,6 +312,7 @@ export class ServersComponent {
       type: this.type(),
       tomcatVersion: this.type() === 'DOCKER' ? '' : this.tomcatVersion().trim(),
       token: this.token().trim(),
+      category: this.category(),
       groupIds: this.groupIds(),
     };
     const id = this.editingId();
@@ -347,6 +382,7 @@ export class ServersComponent {
     this.type.set(type);
     this.tomcatVersion.set(version);
     this.token.set('');
+    this.category.set(null);
     this.groupIds.set([]);
     this.message.set(null);
     this.formTestResult.set(null);

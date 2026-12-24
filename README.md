@@ -88,6 +88,8 @@ docker run -d --name logtomcat -p 8080:8080 \
 2. No painel, como admin, abra "Servidores" e cadastre a URL base do agente (ex.: `http://tomcat-a:8080/logagent`) e o token.
 3. Use "Testar conexão" para validar. O token é guardado cifrado com `LOGSMONITOR_SECRET_KEY`.
 
+Opcionalmente, escolha a **Categoria** do servidor (Produção, Homologação, Desenvolvimento ou Teste). Ela aparece como tag na lista de servidores e serve de filtro; não altera permissões.
+
 Restrinja o acesso ao agente por IP (somente o backend) conforme descrito em [agent/README.md](agent/README.md).
 
 ## Containers Docker

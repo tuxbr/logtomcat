@@ -102,6 +102,67 @@ describe('ServerRailComponent', () => {
     expect(names()).toEqual(['app1', 'app2', 'app3', 'app-dk']);
   });
 
+  const chips = (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLButtonElement>('.rail-filter button'));
+  const chipNames = (el: HTMLElement) => chips(el).map((b) => b.textContent?.trim());
+  const categorized = [
+    srv(1, 'a', { category: 'TESTE' }),
+    srv(2, 'b', { category: 'PRODUCAO' }),
+    srv(3, 'c'),
+    srv(4, 'dk', { type: 'DOCKER', category: 'PRODUCAO' }),
+  ];
+
+  it('mostra a tag só de quem tem categoria', async () => {
+    const { el } = await setup([srv(1, 'a', { category: 'HOMOLOGACAO' }), srv(2, 'b', { category: null })]);
+    const rows = el.querySelectorAll('.srv');
+    expect(rows[0].querySelector('.cat-tag')?.textContent?.trim()).toBe('Homologação');
+    expect(rows[1].querySelector('.cat-tag')).toBeNull();
+  });
+
+  it('sem categoria em uso não há filtro', async () => {
+    const { el } = await setup([srv(1, 'a')]);
+    expect(el.querySelector('.rail-filter')).toBeNull();
+  });
+
+  it('filtra por uma ou mais categorias e volta a mostrar todos', async () => {
+    const { fixture, el, names } = await setup(categorized);
+    expect(chipNames(el)).toEqual(['Produção', 'Teste']);
+    const [prod, teste] = chips(el);
+    prod.click();
+    await fixture.whenStable();
+    expect(names()).toEqual(['b', 'dk']);
+    expect(prod.getAttribute('aria-pressed')).toBe('true');
+    teste.click();
+    await fixture.whenStable();
+    expect(names()).toEqual(['a', 'b', 'dk']);
+    prod.click();
+    teste.click();
+    await fixture.whenStable();
+    expect(names()).toEqual(['a', 'b', 'c', 'dk']);
+  });
+
+  it('filtro abre grupos fechados e combina com a busca', async () => {
+    localStorage.setItem('lt.closedGroups', 'Tomcat,Docker');
+    const { fixture, el, names } = await setup([...categorized, srv(5, 'b2'), srv(6, 'e')]);
+    chips(el)[0].click();
+    await fixture.whenStable();
+    expect(names()).toEqual(['b', 'dk']);
+    const input = el.querySelector('.rail-search') as HTMLInputElement;
+    input.value = 'b';
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(names()).toEqual(['b']);
+  });
+
+  it('categoria ligada que some da lista deixa de filtrar', async () => {
+    const { fixture, el, names } = await setup(categorized);
+    chips(el)[1].click();
+    await fixture.whenStable();
+    expect(names()).toEqual(['a']);
+    fixture.componentRef.setInput('servers', [srv(2, 'b', { category: 'PRODUCAO' }), srv(3, 'c')]);
+    await fixture.whenStable();
+    expect(names()).toEqual(['b', 'c']);
+  });
+
   it('lista vazia mostra a mensagem recebida', async () => {
     const { fixture, el } = await setup([]);
     fixture.componentRef.setInput('emptyMessage', 'Nenhum servidor cadastrado.');

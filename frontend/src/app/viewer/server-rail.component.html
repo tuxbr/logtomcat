@@ -14,11 +14,19 @@
   <input class="rail-search" type="search" placeholder="Buscar servidor" aria-label="Buscar servidor"
          [value]="query()" (input)="onQuery($event)" />
 }
+@if (categories().length > 0) {
+  <div class="rail-filter" role="group" aria-label="Filtrar por categoria">
+    @for (c of categories(); track c) {
+      <button type="button" [attr.data-cat]="c" [attr.aria-pressed]="activeCategories().has(c)"
+              (click)="toggleCategory(c)">{{ categoryLabel[c] }}</button>
+    }
+  </div>
+}
 <ul class="rail-list">
   @for (g of groups(); track g.label) {
     @if (groups().length > 1) {
       <li class="rail-group">
-        <button type="button" class="rail-group-toggle" [attr.aria-expanded]="g.open" [disabled]="searching()"
+        <button type="button" class="rail-group-toggle" [attr.aria-expanded]="g.open" [disabled]="filtering()"
                 (click)="toggleGroup(g.label)">
           <svg class="rail-group-chev" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
           <span class="rail-group-name">{{ g.label }}</span>
@@ -31,7 +39,12 @@
         <button type="button" class="srv" [class.selected]="s.id === selectedId()" [attr.aria-pressed]="s.id === selectedId()"
                 (click)="picked.emit(s.id)">
           <span class="dot" [class.online]="s.status === 'ONLINE'" [attr.aria-label]="s.status === 'ONLINE' ? 'online' : 'offline'"></span>
-          <span class="srv-name">{{ s.name }}</span>
+          <span class="srv-line">
+            <span class="srv-name" [title]="s.name">{{ s.name }}</span>
+            @if (s.category; as c) {
+              <span class="cat-tag" [attr.data-cat]="c">{{ categoryLabel[c] }}</span>
+            }
+          </span>
           @if (s.type === 'DOCKER') {
             <span class="srv-ver">Docker</span>
           } @else if (s.tomcatVersion) {
