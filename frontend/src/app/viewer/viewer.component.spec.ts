@@ -315,6 +315,116 @@ describe('ViewerComponent', () => {
     expect(escHint()).toBeUndefined();
   });
 
+  describe('teclas de atalho', () => {
+    const optionCount = () => document.querySelectorAll('mat-option').length;
+    const dialogs = () => document.querySelectorAll('app-shortcuts-dialog').length;
+
+    async function open() {
+      const ctx = await setup();
+      const press = async (key: string, init: KeyboardEventInit = {}) => {
+        const ev = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+        (document.activeElement ?? document.body).dispatchEvent(ev);
+        await ctx.fixture.whenStable();
+        return ev;
+      };
+      const pickServer = async () => {
+        ctx.c['selectServer'](1);
+        http.expectOne('/api/servers/1/files').flush(files('a.log', 'b.log', 'c.log'));
+        ctx.c['setMode']('tail');
+        http.match((r) => r.url.endsWith('/tail'));
+        await ctx.fixture.whenStable();
+      };
+      const serverInput = () => ctx.el.querySelector('.server-select input');
+      const fileInput = () => ctx.el.querySelector('.file input');
+      const expanded = () => ctx.el.classList.contains('log-expanded');
+      document.body.appendChild(ctx.el);
+      return { ...ctx, press, pickServer, serverInput, fileInput, expanded };
+    }
+
+    it('Alt+S foca o servidor e abre a lista', async () => {
+      const { press, serverInput } = await open();
+      const ev = await press('s', { altKey: true });
+      expect(ev.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(serverInput());
+      expect(optionCount()).toBe(2);
+    });
+
+    it('Alt+A e Alt+C abrem a lista de arquivos e fecham a de servidores', async () => {
+      const { press, pickServer, fileInput } = await open();
+      await pickServer();
+      for (const key of ['a', 'C']) {
+        await press('s', { altKey: true });
+        expect(optionCount()).toBe(2);
+        await press(key, { altKey: true });
+        expect(document.activeElement).toBe(fileInput());
+        expect(optionCount()).toBe(3);
+      }
+    });
+
+    it('sem servidor escolhido Alt+A não faz nada, nem restaura o log', async () => {
+      const { press, expanded } = await open();
+      await press('m', { altKey: true });
+      await press('a', { altKey: true });
+      expect(expanded()).toBe(true);
+      expect(optionCount()).toBe(0);
+    });
+
+    it('AltGr, Ctrl e a letra sozinha não disparam', async () => {
+      const { press, expanded } = await open();
+      await press('m');
+      await press('m', { altKey: true, ctrlKey: true });
+      await press('m', { ctrlKey: true });
+      expect(expanded()).toBe(false);
+    });
+
+    it('Alt+M fecha a lista e alterna a área do log; segurar a tecla não fica alternando', async () => {
+      const { press, expanded } = await open();
+      await press('s', { altKey: true });
+      await press('m', { altKey: true });
+      expect(expanded()).toBe(true);
+      expect(optionCount()).toBe(0);
+      await press('m', { altKey: true, repeat: true });
+      expect(expanded()).toBe(true);
+      await press('m', { altKey: true });
+      expect(expanded()).toBe(false);
+    });
+
+    it('com o log expandido Alt+S restaura e abre a lista', async () => {
+      const { press, serverInput, expanded } = await open();
+      await press('m', { altKey: true });
+      await press('s', { altKey: true });
+      expect(expanded()).toBe(false);
+      expect(document.activeElement).toBe(serverInput());
+      expect(optionCount()).toBe(2);
+    });
+
+    it('botão "?" do rodapé abre o modal de atalhos', async () => {
+      const { fixture, el } = await open();
+      (el.querySelector('.status .help') as HTMLButtonElement).click();
+      await fixture.whenStable();
+      expect(dialogs()).toBe(1);
+    });
+
+    it('F1 abre um único modal com os atalhos, que bloqueia os demais; Esc fecha só o modal', async () => {
+      const { press, expanded } = await open();
+      await press('m', { altKey: true });
+      const ev = await press('F1');
+      expect(ev.defaultPrevented).toBe(true);
+      expect(dialogs()).toBe(1);
+      const text = document.querySelector('app-shortcuts-dialog')!.textContent!;
+      for (const k of ['Servidor', 'Container', 'Maximizar', 'Esc', 'F1']) expect(text).toContain(k);
+
+      await press('F1');
+      expect(dialogs()).toBe(1);
+      await press('m', { altKey: true });
+      expect(expanded()).toBe(true);
+
+      await press('Escape', { keyCode: 27 } as KeyboardEventInit);
+      await vi.waitFor(() => expect(dialogs()).toBe(0));
+      expect(expanded()).toBe(true);
+    });
+  });
+
   it('não mostra servidor desativado (só o admin o recebe)', async () => {
     const { fixture, c } = await setup();
     c['loadServers']();

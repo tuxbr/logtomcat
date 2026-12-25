@@ -275,13 +275,12 @@
   text-overflow: ellipsis;
 }
 
-.expand {
+.help, .expand {
   flex: none;
   display: inline-grid;
   place-items: center;
   width: 28px;
   height: 24px;
-  margin-left: auto;
   padding: 0;
   color: inherit;
   background: transparent;
@@ -292,6 +291,14 @@
   &:hover { color: var(--lt-screen-text); background: var(--lt-petrol-2); }
   &:focus-visible { outline: 2px solid #3cc4cf; outline-offset: -2px; }
 }
+
+.help {
+  margin-left: auto;
+  font: 700 0.875rem var(--lt-sans);
+}
+
+// os dois botões ficam juntos, sem o espaço dos demais itens do rodapé
+.help + .expand { margin-left: -12px; }
 
 /* aviso do Esc, só com o log expandido; no celular não há a tecla */
 .esc-hint {
@@ -313,11 +320,11 @@
   @media (max-width: 900px) { display: none; }
 }
 
-.file-name ~ .expand,
+.file-name ~ .help,
 .file-name + .esc-hint { margin-left: 0; }
 
 @media (min-width: 901px) {
-  .esc-hint + .expand { margin-left: 0; }
+  .esc-hint + .help { margin-left: 0; }
 }
 
 .live {

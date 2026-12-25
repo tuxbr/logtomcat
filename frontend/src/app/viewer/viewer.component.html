@@ -15,6 +15,7 @@
           }
           <input matInput #serverInput #serverTrigger="matAutocompleteTrigger" type="text" spellcheck="false"
                  placeholder="Digite para buscar" [matAutocomplete]="serverAuto"
+                 title="Buscar servidor (Alt+S)" aria-keyshortcuts="Alt+S"
                  [value]="serverQuery() ?? server()?.name ?? ''"
                  (input)="serverQuery.set(serverInput.value)"
                  (focus)="serverInput.select()"
@@ -87,7 +88,8 @@
             <mat-label>{{ server()?.type === 'DOCKER' ? 'Container' : 'Arquivo' }}</mat-label>
             <input matInput #fileInput #fileTrigger="matAutocompleteTrigger" type="text" spellcheck="false"
                    placeholder="Digite para buscar" [matAutocomplete]="fileAuto" [disabled]="controlsDisabled()"
-                   [value]="fileQuery() ?? file() ?? ''" [title]="file() ?? ''"
+                   [value]="fileQuery() ?? file() ?? ''" [title]="(file() ?? '') + ' (Alt+A ou Alt+C)'"
+                   aria-keyshortcuts="Alt+A Alt+C"
                    (input)="fileQuery.set(fileInput.value)"
                    (focus)="fileInput.select()"
                    (click)="fileQuery() === null && fileInput.select()"
@@ -251,9 +253,12 @@
       @if (logExpanded()) {
         <span class="esc-hint">Pressione <kbd>Esc</kbd> para restaurar a tela</span>
       }
+      <button type="button" class="help" (click)="openShortcuts()" aria-haspopup="dialog"
+              aria-label="Teclas de atalho" title="Teclas de atalho (F1)" aria-keyshortcuts="F1">?</button>
       <button type="button" class="expand" (click)="setLogExpanded(!logExpanded())"
               [attr.aria-label]="logExpanded() ? 'Restaurar área do log' : 'Expandir área do log'"
-              [title]="logExpanded() ? 'Restaurar área do log (Esc)' : 'Expandir área do log'">
+              [title]="logExpanded() ? 'Restaurar área do log (Alt+M ou Esc)' : 'Expandir área do log (Alt+M)'"
+              aria-keyshortcuts="Alt+M">
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path [attr.d]="logExpanded() ? 'M12 3v6M9 6.5l3 3 3-3M12 21v-6M9 17.5l3-3 3 3' : 'M12 10V3M9 6l3-3 3 3M12 14v7M9 18l3 3 3-3'" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
       </button>
     </footer>

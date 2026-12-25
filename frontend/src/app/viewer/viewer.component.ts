@@ -1,10 +1,11 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { Observable, Subscription } from 'rxjs';
-import { MatAutocompleteModule } from '@angular/material/autocomplete';
+import { MatAutocompleteModule, MatAutocompleteTrigger } from '@angular/material/autocomplete';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
+import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -13,6 +14,7 @@ import { AuthService } from '../core/auth.service';
 import { CATEGORY_LABEL, LogFileInfo, ServerAction, ServerCategory, ServerSummary } from '../core/models';
 import { LogLinesComponent } from './log-lines.component';
 import { LiveEvent, LiveStreamService } from './live-stream.service';
+import { ShortcutsDialogComponent } from './shortcuts-dialog.component';
 import { isCurrentFile, matches, pickDefaultFile, todayLogName } from './log-format';
 import { ServerCategoryFilterComponent, filterServersByCategory } from './server-category-filter.component';
 
@@ -59,7 +61,8 @@ const MSG_CONNECTION_LOST = `Conexão perdida. ${MSG_UNAVAILABLE}`;
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    '(document:keydown.escape)': 'onEscape()',
+    '(document:keydown)': 'onKeydown($event)',
+    '(document:keydown.escape)': 'onEscape($event)',
     '[class.log-expanded]': 'logExpanded()',
   },
   templateUrl: './viewer.component.html',
@@ -70,7 +73,12 @@ export class ViewerComponent {
   private readonly live = inject(LiveStreamService);
   protected readonly isAdmin = inject(AuthService).isAdmin;
   private readonly injector = inject(Injector);
+  private readonly dialog = inject(MatDialog);
   private readonly logLines = viewChild(LogLinesComponent);
+  private readonly serverInput = viewChild<ElementRef<HTMLInputElement>>('serverInput');
+  private readonly serverTrigger = viewChild('serverTrigger', { read: MatAutocompleteTrigger });
+  private readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('fileInput');
+  private readonly fileTrigger = viewChild('fileTrigger', { read: MatAutocompleteTrigger });
 
   protected readonly servers = signal<ServerSummary[]>([]);
   /** Vira true quando /api/servers responde; evita mostrar o estado sem acesso durante o carregamento. */
@@ -166,9 +174,70 @@ export class ViewerComponent {
     afterNextRender(() => this.logLines()?.resized(), { injector: this.injector });
   }
 
-  protected onEscape(): void {
+  protected onEscape(event: Event): void {
+    // o Esc que fechou um modal ou menu não restaura também o log
+    if (event.defaultPrevented) return;
     this.closeSheets();
     this.setLogExpanded(false);
+  }
+
+  /** Teclas de atalho; a lista mostrada ao usuário fica em ShortcutsDialogComponent. */
+  protected onKeydown(event: KeyboardEvent): void {
+    const action = this.shortcutFor(event);
+    if (!action) return;
+    // evita a ajuda e os menus do navegador, mesmo quando o atalho não se aplica no momento
+    event.preventDefault();
+    if (event.repeat || this.dialog.openDialogs.length > 0) return;
+    action();
+  }
+
+  private shortcutFor(event: KeyboardEvent): (() => void) | null {
+    // o preenchimento automático do navegador dispara keydown sem key; AltGr chega como Ctrl+Alt
+    if (!event.key || event.ctrlKey || event.metaKey || event.shiftKey) return null;
+    if (event.key === 'F1' && !event.altKey) return () => this.openShortcuts();
+    if (!event.altKey) return null;
+    switch (event.key.toLowerCase()) {
+      case 's':
+        return () => this.openCombo('server');
+      case 'a':
+      case 'c':
+        return () => this.openCombo('file');
+      case 'm':
+        return () => {
+          this.closeCombos();
+          this.setLogExpanded(!this.logExpanded());
+        };
+      default:
+        return null;
+    }
+  }
+
+  protected openShortcuts(): void {
+    this.closeCombos();
+    this.dialog.open(ShortcutsDialogComponent, { width: '480px', maxWidth: '95vw' });
+  }
+
+  private closeCombos(): void {
+    this.serverTrigger()?.closePanel();
+    this.fileTrigger()?.closePanel();
+  }
+
+  /** Foca o campo e abre a lista; com o log expandido, restaura a tela antes, pois os campos estão ocultos. */
+  private openCombo(combo: 'server' | 'file'): void {
+    if (combo === 'file' && this.controlsDisabled()) return;
+    this.closeCombos();
+    const open = () => {
+      const input = (combo === 'server' ? this.serverInput() : this.fileInput())?.nativeElement;
+      input?.focus();
+      input?.select();
+      (combo === 'server' ? this.serverTrigger() : this.fileTrigger())?.openPanel();
+    };
+    if (this.logExpanded()) {
+      this.setLogExpanded(false);
+      afterNextRender(open, { injector: this.injector });
+    } else {
+      open();
+    }
   }
 
   /** Quantos campos do filtro estão preenchidos (contador do botão "Filtros" no celular). */
