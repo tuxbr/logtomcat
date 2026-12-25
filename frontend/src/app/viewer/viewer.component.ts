@@ -240,6 +240,21 @@ export class ViewerComponent {
     }
   }
 
+  /** Tira o foco do campo após a escolha; adiado porque o autocomplete devolve o foco a ele logo depois de optionSelected. */
+  protected releaseFocus(input?: HTMLInputElement): void {
+    queueMicrotask(() => input?.blur());
+  }
+
+  /**
+   * Enter sem item destacado fecha a lista e sai do campo (o autocomplete ignora a tecla nesse caso).
+   * Com busca sem resultado a lista continua aberta, para corrigir o texto.
+   */
+  protected leaveCombo(input: HTMLInputElement, trigger: MatAutocompleteTrigger, query: string | null): void {
+    if (trigger.activeOption || query?.trim()) return;
+    trigger.closePanel();
+    this.releaseFocus(input);
+  }
+
   /** Quantos campos do filtro estão preenchidos (contador do botão "Filtros" no celular). */
   protected readonly activeFilters = computed(() => [this.text(), this.from(), this.to()].filter((v) => v !== '').length);
 
@@ -291,6 +306,7 @@ export class ViewerComponent {
   /** Escolha na lista; reescolher o servidor já aberto não recarrega nada. */
   protected pickServer(id: number): void {
     this.serverQuery.set(null);
+    this.releaseFocus(this.serverInput()?.nativeElement);
     if (id !== this.serverId()) this.selectServer(id);
   }
 
@@ -349,6 +365,7 @@ export class ViewerComponent {
   /** Escolha na lista; reescolher o arquivo já aberto não recarrega nada. */
   protected pickFile(name: string): void {
     this.fileQuery.set(null);
+    this.releaseFocus(this.fileInput()?.nativeElement);
     if (name !== this.file()) this.selectFile(name);
   }
 

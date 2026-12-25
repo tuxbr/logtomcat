@@ -389,6 +389,46 @@ describe('ViewerComponent', () => {
       expect(expanded()).toBe(false);
     });
 
+    it('escolher na lista, por clique ou Enter, tira o foco do campo', async () => {
+      const { press, pickServer, serverInput, fileInput } = await open();
+      await pickServer();
+      const options = () => document.querySelectorAll<HTMLElement>('mat-option');
+
+      await press('a', { altKey: true });
+      options()[1].click();
+      await new Promise((r) => setTimeout(r));
+      expect(optionCount()).toBe(0);
+      expect(document.activeElement).not.toBe(fileInput());
+      http.match((r) => r.url.endsWith('/tail'));
+
+      await press('s', { altKey: true });
+      expect(document.activeElement).toBe(serverInput());
+      await press('ArrowDown', { keyCode: 40 } as KeyboardEventInit);
+      await press('Enter', { keyCode: 13 } as KeyboardEventInit);
+      await new Promise((r) => setTimeout(r));
+      expect(optionCount()).toBe(0);
+      expect(document.activeElement).not.toBe(serverInput());
+    });
+
+    it.each([
+      ['Enter', 13],
+      ['Escape', 27],
+    ])('%s sem item destacado fecha a lista e tira o foco do campo', async (key, keyCode) => {
+      const { c, press, pickServer, serverInput, fileInput } = await open();
+      await pickServer();
+      const file = c['file']();
+      for (const [shortcut, input] of [['s', serverInput()], ['a', fileInput()]] as const) {
+        await press(shortcut, { altKey: true });
+        expect(document.activeElement).toBe(input);
+        await press(key, { keyCode } as KeyboardEventInit);
+        await new Promise((r) => setTimeout(r));
+        expect(optionCount()).toBe(0);
+        expect(document.activeElement).not.toBe(input);
+      }
+      expect(c['serverId']()).toBe(1);
+      expect(c['file']()).toBe(file);
+    });
+
     it('com o log expandido Alt+S restaura e abre a lista', async () => {
       const { press, serverInput, expanded } = await open();
       await press('m', { altKey: true });

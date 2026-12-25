@@ -20,6 +20,8 @@
                  (input)="serverQuery.set(serverInput.value)"
                  (focus)="serverInput.select()"
                  (click)="serverQuery() === null && serverInput.select()"
+                 (keydown.enter)="leaveCombo(serverInput, serverTrigger, serverQuery())"
+                 (keydown.escape)="releaseFocus(serverInput)"
                  (blur)="!serverTrigger.panelOpen && serverQuery.set(null)" />
           <button matSuffix type="button" class="combo-arrow" tabindex="-1" aria-label="Abrir lista de servidores"
                   (click)="$event.stopPropagation(); serverInput.focus(); serverTrigger.openPanel()">
@@ -93,6 +95,8 @@
                    (input)="fileQuery.set(fileInput.value)"
                    (focus)="fileInput.select()"
                    (click)="fileQuery() === null && fileInput.select()"
+                   (keydown.enter)="leaveCombo(fileInput, fileTrigger, fileQuery())"
+                   (keydown.escape)="releaseFocus(fileInput)"
                    (blur)="!fileTrigger.panelOpen && fileQuery.set(null)" />
             <button matSuffix type="button" class="combo-arrow" tabindex="-1" [disabled]="controlsDisabled()"
                     [attr.aria-label]="server()?.type === 'DOCKER' ? 'Abrir lista de containers' : 'Abrir lista de arquivos'"
