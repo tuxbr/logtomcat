@@ -84,14 +84,13 @@ docker run -d --name logtomcat -p 8080:8080 \
 
 ## Publicando novidades
 
-Após o login, o painel mostra as mudanças de `backend/src/main/resources/changelog.json`. Antes de publicar uma versão:
+Após o login, o painel mostra as mudanças de `backend/src/main/resources/changelog.json`. **A lista é gerada sozinha**: `5.build_logsmonitor.bat` e `0.build_aws_logsmonitor.bat` rodam `node scripts/novidades.mjs --publicar` antes do `docker build`. O comando acrescenta os commits feitos desde a última publicação, com a data do dia, e comita só esse arquivo. Depois do build, envie o commit com `git push`.
 
-1. Rode `node scripts/novidades.mjs`. Ele cria um rascunho com os commits feitos desde a última publicação (`test`, `chore`, `build` e `docs` ficam de fora).
-2. Reescreva os textos para quem usa o painel, remova o que não interessa e ajuste a `date`, que é a data mostrada no painel, e apague a linha `"draft": true`. Rascunho nunca aparece no painel.
-3. Valide o arquivo com `./mvnw test -Dfrontend.skip=true -Dtest=ChangelogCatalogTest`, em `backend/`. O build Docker não roda os testes, e um arquivo inválido deixa o painel sem novidades.
-4. Faça o commit como `docs:`, para ele não entrar na próxima lista.
-
-Se o histórico foi refeito (rebase ou squash) e o script não encontrar o último commit publicado, informe o commit inicial: `node scripts/novidades.mjs <commit>`.
+- O texto exibido é o título do commit, sem o prefixo: `feat` vira Novo, `fix` vira Correção e os demais viram Melhoria. `test`, `chore`, `build` e `docs` ficam de fora; use esses tipos no que não interessa a quem usa o painel.
+- Sem commits novos, nada muda e o build segue. Em caso de erro, o build para antes de gerar a imagem.
+- Para corrigir um texto, edite o arquivo, valide com `./mvnw test -Dfrontend.skip=true -Dtest=ChangelogCatalogTest` (em `backend/`) e faça o commit como `docs:`. Um arquivo inválido deixa o painel sem novidades.
+- Para revisar antes de publicar, rode `node scripts/novidades.mjs` sem `--publicar`: ele cria um rascunho, que só aparece no painel depois que a linha `"draft": true` for removida. O build para enquanto houver rascunho.
+- Se o histórico foi refeito (rebase ou squash) e o último commit publicado não for encontrado, informe o commit inicial: `node scripts/novidades.mjs --publicar <commit>`.
 
 ## Cadastrando servidores
 

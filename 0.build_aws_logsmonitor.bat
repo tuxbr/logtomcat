@@ -1,4 +1,8 @@
 @echo off
+rem Publica as novidades mostradas apos o login, a partir dos commits (veja o README)
+node "%~dp0scripts\novidades.mjs" --publicar
+if errorlevel 1 exit /b 1
+
 set TAG_A=%DATE:~8,2%.%DATE:~3,2%.%DATE:~0,2%
 set TAG_A=%TAG_A: =0%
 set TAG_B=%TIME:~0,2%%TIME:~3,2%

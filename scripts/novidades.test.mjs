@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -128,4 +128,62 @@ test('arquivo vazio sem commit inicial pede o commit inicial', (t) => {
   r.commit('feat: primeira');
   r.save([]);
   assert.throws(() => run({ cwd: r.cwd, file: r.file, now }), /commit inicial/);
+});
+
+test('títulos repetidos viram um item só', (t) => {
+  const r = repo(t);
+  const since = r.commit('chore: inicio');
+  r.commit('feat: adiciona filtro');
+  r.commit('feat: adiciona filtro');
+  r.save([]);
+  run({ cwd: r.cwd, file: r.file, since, now });
+  assert.deepEqual(r.load()[0].items, [{ type: 'NOVO', text: 'Adiciona filtro' }]);
+});
+
+/** Repositório com changelog.json comitado e uma mudança nova ainda não publicada. */
+function repoToPublish(t) {
+  const r = repo(t);
+  r.save([published(1, r.commit('feat: antiga'))]);
+  r.git('add', 'changelog.json');
+  r.git('commit', '-q', '-m', 'docs: novidades');
+  const head = r.commit('feat: nova');
+  return { ...r, head, publish: () => run({ cwd: r.cwd, file: r.file, now, publish: true }) };
+}
+
+test('publicar grava sem rascunho e comita só o arquivo', (t) => {
+  const r = repoToPublish(t);
+  writeFileSync(join(r.cwd, 'outro.txt'), 'em andamento');
+  r.git('add', 'outro.txt');
+  r.publish();
+  assert.deepEqual(r.load()[1], { id: 2, date: '2026-12-25', lastCommit: r.head, items: [{ type: 'NOVO', text: 'Nova' }] });
+  assert.equal(r.git('log', '-1', '--format=%s'), 'docs: publica novidades de 25/12/2026');
+  assert.equal(r.git('show', '--name-only', '--format=', 'HEAD'), 'changelog.json');
+  assert.equal(r.git('status', '--porcelain'), 'A  outro.txt');
+});
+
+test('publicar de novo sem mudança não cria commit', (t) => {
+  const r = repoToPublish(t);
+  r.publish();
+  const head = r.git('rev-parse', 'HEAD');
+  assert.match(r.publish(), /Nenhuma mudança/);
+  assert.equal(r.git('rev-parse', 'HEAD'), head);
+});
+
+test('publicar recusa arquivo com alteração não comitada', (t) => {
+  const r = repoToPublish(t);
+  r.save([{ ...r.load()[0], date: '2026-12-02' }]);
+  const before = r.raw();
+  assert.throws(r.publish, /não comitada/);
+  assert.equal(r.raw(), before);
+});
+
+test('se o commit falhar, publicar devolve o arquivo ao estado anterior', (t) => {
+  const r = repoToPublish(t);
+  const hook = join(r.cwd, '.git', 'hooks', 'pre-commit');
+  writeFileSync(hook, '#!/bin/sh\nexit 1\n');
+  chmodSync(hook, 0o755);
+  const before = r.raw();
+  assert.throws(r.publish, /comitar/);
+  assert.equal(r.raw(), before);
+  assert.equal(r.git('status', '--porcelain'), '');
 });
