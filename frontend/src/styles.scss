@@ -180,7 +180,17 @@ body {
 [data-cat='DESENVOLVIMENTO'] { --cat-bg: #d9e6fa; --cat-ink: #24508f; }
 [data-cat='TESTE'] { --cat-bg: #e1e7eb; --cat-ink: #46555f; }
 
-// Opção do seletor de servidores (renderizada no overlay do mat-select).
+// Opção do seletor de servidores (renderizada no overlay do mat-autocomplete).
+// Nomes longos cabem na lista mesmo quando o campo está estreito.
+.mat-mdc-autocomplete-panel.file-panel { min-width: min(320px, calc(100vw - 32px)); }
+
+// Opção atualmente aberta nas listas com busca (servidor e arquivo/container).
+.opt-current.mat-mdc-option.mdc-list-item {
+  background: var(--mat-sys-secondary-container);
+
+  .mdc-list-item__primary-text { font-weight: 600; }
+}
+
 .srv-opt {
   display: flex;
   align-items: center;

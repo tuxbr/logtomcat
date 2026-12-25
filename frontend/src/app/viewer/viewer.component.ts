@@ -2,12 +2,12 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { Observable, Subscription } from 'rxjs';
+import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatSelectModule } from '@angular/material/select';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { CATEGORY_LABEL, LogFileInfo, ServerAction, ServerCategory, ServerSummary } from '../core/models';
@@ -47,7 +47,7 @@ const MSG_CONNECTION_LOST = `Conexão perdida. ${MSG_UNAVAILABLE}`;
 @Component({
   selector: 'app-viewer',
   imports: [
-    MatSelectModule,
+    MatAutocompleteModule,
     MatFormFieldModule,
     MatInputModule,
     MatButtonModule,
@@ -109,9 +109,23 @@ export class ViewerComponent {
   protected readonly filteredServers = computed(() =>
     filterServersByCategory(this.servers(), this.activeCategories()),
   );
+  /** Texto digitado no campo de servidor; null fora da busca (o campo mostra o servidor aberto). */
+  protected readonly serverQuery = signal<string | null>(null);
+  protected readonly searchedServers = computed(() => {
+    const term = normalize((this.serverQuery() ?? '').trim());
+    const list = this.filteredServers();
+    return term ? list.filter((s) => normalize(s.name).includes(term)) : list;
+  });
+  /** Texto digitado no campo de arquivo/container; null fora da busca. */
+  protected readonly fileQuery = signal<string | null>(null);
+  protected readonly searchedFiles = computed(() => {
+    const term = normalize((this.fileQuery() ?? '').trim());
+    return term ? this.files().filter((f) => normalize(f.name).includes(term)) : this.files();
+  });
+  protected readonly serverName = (id: number | null): string => this.servers().find((s) => s.id === id)?.name ?? '';
   protected readonly server = computed(() => this.servers().find((s) => s.id === this.serverId()) ?? null);
   protected readonly serverGroups = computed(() => {
-    const list = this.filteredServers();
+    const list = this.searchedServers();
     return [
       { label: 'Tomcat', servers: list.filter((s) => s.type !== 'DOCKER') },
       { label: 'Docker', servers: list.filter((s) => s.type === 'DOCKER') },
@@ -205,6 +219,12 @@ export class ViewerComponent {
     this.refresh();
   }
 
+  /** Escolha na lista; reescolher o servidor já aberto não recarrega nada. */
+  protected pickServer(id: number): void {
+    this.serverQuery.set(null);
+    if (id !== this.serverId()) this.selectServer(id);
+  }
+
   protected selectServer(id: number): void {
     this.cancel();
     this.closeStream();
@@ -255,6 +275,12 @@ export class ViewerComponent {
         this.handleError(err);
       },
     });
+  }
+
+  /** Escolha na lista; reescolher o arquivo já aberto não recarrega nada. */
+  protected pickFile(name: string): void {
+    this.fileQuery.set(null);
+    if (name !== this.file()) this.selectFile(name);
   }
 
   protected selectFile(name: string): void {
@@ -491,6 +517,14 @@ export class ViewerComponent {
         this.error.set(`Erro ao consultar o log (HTTP ${err.status}).`);
     }
   }
+}
+
+/** Ignora maiúsculas e acentos na busca. */
+function normalize(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
 }
 
 function capLines(lines: string[]): string[] {

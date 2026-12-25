@@ -10,22 +10,32 @@
       <div class="server-source">
         <mat-form-field appearance="outline" subscriptSizing="dynamic" class="server-select">
           <mat-label>Servidor</mat-label>
-          <mat-select [value]="serverId()" (selectionChange)="selectServer($event.value)" placeholder="Escolher servidor">
-            @if (server(); as s) {
-              <mat-select-trigger>
-                <span class="srv-trigger">
-                  <span class="srv-dot" [class.online]="s.status === 'ONLINE'"></span>
-                  <span class="srv-trigger-name">{{ s.name }}</span>
-                </span>
-              </mat-select-trigger>
-            }
+          @if (server(); as s) {
+            <span matPrefix class="srv-dot srv-prefix" [class.online]="s.status === 'ONLINE'"></span>
+          }
+          <input matInput #serverInput #serverTrigger="matAutocompleteTrigger" type="text" spellcheck="false"
+                 placeholder="Digite para buscar" [matAutocomplete]="serverAuto"
+                 [value]="serverQuery() ?? server()?.name ?? ''"
+                 (input)="serverQuery.set(serverInput.value)"
+                 (focus)="serverInput.select()"
+                 (click)="serverQuery() === null && serverInput.select()"
+                 (blur)="!serverTrigger.panelOpen && serverQuery.set(null)" />
+          <button matSuffix type="button" class="combo-arrow" tabindex="-1" aria-label="Abrir lista de servidores"
+                  (click)="$event.stopPropagation(); serverInput.focus(); serverTrigger.openPanel()">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 10l5 5 5-5z" fill="currentColor" /></svg>
+          </button>
+          <mat-autocomplete #serverAuto="matAutocomplete" [displayWith]="serverName" hideSingleSelectionIndicator
+                            [autoActiveFirstOption]="!!serverQuery()?.trim()"
+                            (optionSelected)="pickServer($event.option.value)" (closed)="serverQuery.set(null)">
             @if (servers().length === 0) {
               <mat-option disabled class="server-empty">{{ serverEmptyMessage() }}</mat-option>
+            } @else if (searchedServers().length === 0) {
+              <mat-option disabled class="server-empty">Nenhum servidor encontrado.</mat-option>
             } @else if (serverGroups().length > 1) {
               @for (g of serverGroups(); track g.label) {
                 <mat-optgroup [label]="g.label">
                   @for (s of g.servers; track s.id) {
-                    <mat-option [value]="s.id">
+                    <mat-option [value]="s.id" [class.opt-current]="s.id === serverId()">
                       <span class="srv-opt">
                         <span class="srv-dot" [class.online]="s.status === 'ONLINE'"></span>
                         <span class="srv-opt-name">{{ s.name }}</span>
@@ -38,8 +48,8 @@
                 </mat-optgroup>
               }
             } @else {
-              @for (s of filteredServers(); track s.id) {
-                <mat-option [value]="s.id">
+              @for (s of searchedServers(); track s.id) {
+                <mat-option [value]="s.id" [class.opt-current]="s.id === serverId()">
                   <span class="srv-opt">
                     <span class="srv-dot" [class.online]="s.status === 'ONLINE'"></span>
                     <span class="srv-opt-name">{{ s.name }}</span>
@@ -50,7 +60,7 @@
                 </mat-option>
               }
             }
-          </mat-select>
+          </mat-autocomplete>
         </mat-form-field>
         <button mat-stroked-button type="button" class="icon-btn server-reload"
                 [class.spinning]="serversLoading()" [disabled]="serversLoading()"
@@ -75,11 +85,29 @@
         <div class="source">
           <mat-form-field appearance="outline" subscriptSizing="dynamic" class="file">
             <mat-label>{{ server()?.type === 'DOCKER' ? 'Container' : 'Arquivo' }}</mat-label>
-            <mat-select [value]="file()" (selectionChange)="selectFile($event.value)" [disabled]="controlsDisabled()">
-              @for (f of files(); track f.name) {
-                <mat-option [value]="f.name">{{ f.name }}</mat-option>
+            <input matInput #fileInput #fileTrigger="matAutocompleteTrigger" type="text" spellcheck="false"
+                   placeholder="Digite para buscar" [matAutocomplete]="fileAuto" [disabled]="controlsDisabled()"
+                   [value]="fileQuery() ?? file() ?? ''" [title]="file() ?? ''"
+                   (input)="fileQuery.set(fileInput.value)"
+                   (focus)="fileInput.select()"
+                   (click)="fileQuery() === null && fileInput.select()"
+                   (blur)="!fileTrigger.panelOpen && fileQuery.set(null)" />
+            <button matSuffix type="button" class="combo-arrow" tabindex="-1" [disabled]="controlsDisabled()"
+                    [attr.aria-label]="server()?.type === 'DOCKER' ? 'Abrir lista de containers' : 'Abrir lista de arquivos'"
+                    (click)="$event.stopPropagation(); fileInput.focus(); fileTrigger.openPanel()">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 10l5 5 5-5z" fill="currentColor" /></svg>
+            </button>
+            <mat-autocomplete #fileAuto="matAutocomplete" class="file-panel" hideSingleSelectionIndicator
+                              [autoActiveFirstOption]="!!fileQuery()?.trim()"
+                              (optionSelected)="pickFile($event.option.value)" (closed)="fileQuery.set(null)">
+              @for (f of searchedFiles(); track f.name) {
+                <mat-option [value]="f.name" [class.opt-current]="f.name === file()">{{ f.name }}</mat-option>
+              } @empty {
+                <mat-option disabled class="file-empty">
+                  {{ server()?.type === 'DOCKER' ? 'Nenhum container encontrado.' : 'Nenhum arquivo encontrado.' }}
+                </mat-option>
               }
-            </mat-select>
+            </mat-autocomplete>
           </mat-form-field>
           <button mat-stroked-button type="button" class="icon-btn" (click)="reloadFiles()"
                   [disabled]="controlsDisabled() || reloadingFiles()" aria-label="Recarregar lista"

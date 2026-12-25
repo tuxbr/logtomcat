@@ -74,7 +74,7 @@ describe('ViewerComponent', () => {
     ]);
     await fixture.whenStable();
 
-    const trigger = el.querySelector('.server-select .mat-mdc-select-trigger') as HTMLElement;
+    const trigger = el.querySelector('.server-select input') as HTMLElement;
     trigger.click();
     await fixture.whenStable();
 
@@ -92,6 +92,171 @@ describe('ViewerComponent', () => {
     http.expectOne('/api/servers/3/files').flush(files('app-container'));
     await fixture.whenStable();
     expectTail(3, 'app-container').flush({ lines: [] });
+  });
+
+  describe('busca no campo de servidor', () => {
+    const names = () => Array.from(document.querySelectorAll('mat-option .srv-opt-name')).map((o) => o.textContent?.trim());
+
+    async function open() {
+      const ctx = await setup();
+      ctx.c['servers'].set([SERVERS[0], { ...SERVERS[1], name: 'Produção' }, DOCKER]);
+      ctx.c['serverId'].set(3);
+      await ctx.fixture.whenStable();
+      const input = ctx.el.querySelector('.server-select input') as HTMLInputElement;
+      input.focus();
+      input.click();
+      await ctx.fixture.whenStable();
+      const type = async (v: string) => {
+        input.value = v;
+        input.dispatchEvent(new Event('input'));
+        await ctx.fixture.whenStable();
+        // o autocomplete marca o primeiro resultado em um setTimeout depois de a lista mudar
+        await new Promise((r) => setTimeout(r));
+        await ctx.fixture.whenStable();
+      };
+      const key = async (keyCode: number) => {
+        input.dispatchEvent(new KeyboardEvent('keydown', { keyCode, bubbles: true } as KeyboardEventInit));
+        await ctx.fixture.whenStable();
+      };
+      return { ...ctx, input, type, key };
+    }
+
+    it('abre com todos e filtra pelo nome sem diferenciar acento e maiúsculas', async () => {
+      const { input, type } = await open();
+      expect(input.value).toBe('srv-dk');
+      expect(names()).toEqual(['srv-app01', 'Produção', 'srv-dk']);
+      await type('PRODUCAO');
+      expect(names()).toEqual(['Produção']);
+      await type('xyz');
+      expect(names()).toEqual([]);
+      expect(document.querySelector('.server-empty')?.textContent).toContain('Nenhum servidor encontrado.');
+    });
+
+    it('busca só entre os servidores da categoria filtrada', async () => {
+      const { fixture, c, el, input, type, key } = await open();
+      await key(9);
+      c['servers'].set([
+        { ...SERVERS[0], category: 'PRODUCAO' },
+        { ...SERVERS[1], category: 'TESTE' },
+        { ...DOCKER, category: 'TESTE' },
+      ]);
+      await fixture.whenStable();
+      (el.querySelector('.cat-filter') as HTMLButtonElement).click();
+      await fixture.whenStable();
+      const item = (text: string) =>
+        Array.from(document.querySelectorAll<HTMLButtonElement>('.mat-mdc-menu-panel [mat-menu-item]')).find((b) =>
+          b.textContent?.includes(text),
+        )!;
+      item('Produção').click();
+      await fixture.whenStable();
+      input.click();
+      await fixture.whenStable();
+      expect(input.value).toBe('srv-dk');
+      expect(names()).toEqual(['srv-app01']);
+      await type('app');
+      expect(names()).toEqual(['srv-app01']);
+      await type('app02');
+      expect(names()).toEqual([]);
+      expect(document.querySelector('.server-empty')?.textContent).toContain('Nenhum servidor encontrado.');
+      item('Limpar filtro').click();
+      await fixture.whenStable();
+      // clicar no menu fecha a lista de servidores: abre e busca de novo
+      input.click();
+      await type('app02');
+      expect(names()).toEqual(['srv-app02']);
+    });
+
+    it('Enter abre o primeiro resultado', async () => {
+      const { c, input, type, key } = await open();
+      await type('app');
+      await key(13);
+      expect(c['serverId']()).toBe(1);
+      expect(input.value).toBe('srv-app01');
+      expect(names()).toEqual([]);
+      http.expectOne('/api/servers/1/files').flush([]);
+    });
+
+    it('sair sem escolher volta ao servidor aberto', async () => {
+      const { c, input, type, key } = await open();
+      await type('app');
+      await key(9);
+      expect(c['serverId']()).toBe(3);
+      expect(input.value).toBe('srv-dk');
+    });
+
+    it('reescolher o servidor aberto não recarrega', async () => {
+      const { input, type, key } = await open();
+      await type('dk');
+      await key(13);
+      expect(input.value).toBe('srv-dk');
+      http.expectNone('/api/servers/3/files');
+    });
+  });
+
+  describe('busca no campo de arquivo/container', () => {
+    const names = () =>
+      Array.from(document.querySelectorAll('mat-option:not(.file-empty)')).map((o) => o.textContent?.trim());
+
+    async function open(server: ServerSummary, list: string[]) {
+      const ctx = await setup();
+      ctx.c['servers'].set([server]);
+      ctx.c['selectServer'](server.id);
+      http.expectOne(`/api/servers/${server.id}/files`).flush(files(...list));
+      await ctx.fixture.whenStable();
+      http.match(() => true).forEach((r) => r.flush({ lines: [] }));
+      await ctx.fixture.whenStable();
+      const input = ctx.el.querySelector('.file input') as HTMLInputElement;
+      input.focus();
+      input.click();
+      await ctx.fixture.whenStable();
+      const type = async (v: string) => {
+        input.value = v;
+        input.dispatchEvent(new Event('input'));
+        await ctx.fixture.whenStable();
+        await new Promise((r) => setTimeout(r));
+        await ctx.fixture.whenStable();
+      };
+      const key = async (keyCode: number) => {
+        input.dispatchEvent(new KeyboardEvent('keydown', { keyCode, bubbles: true } as KeyboardEventInit));
+        await ctx.fixture.whenStable();
+      };
+      return { ...ctx, input, type, key };
+    }
+
+    it('filtra os arquivos e Enter abre o primeiro resultado', async () => {
+      const list = ['catalina.out', 'catalina.2026-12-24.log', 'catalina.2026-12-23.log'];
+      const { c, input, type, key } = await open(SERVERS[0], list);
+      expect(input.value).toBe('catalina.out');
+      expect(names()).toEqual(list);
+      await type('12-23');
+      expect(names()).toEqual(['catalina.2026-12-23.log']);
+      await key(13);
+      expect(c['file']()).toBe('catalina.2026-12-23.log');
+      expect(input.value).toBe('catalina.2026-12-23.log');
+      expectTail(1, 'catalina.2026-12-23.log').flush({ lines: [] });
+    });
+
+    it('sem resultado avisa e sair mantém o container aberto sem recarregar', async () => {
+      const { c, input, type, key } = await open(DOCKER, ['chatbot-api', 'jenkins-1']);
+      const current = c['file']() as string;
+      await type('xyz');
+      expect(names()).toEqual([]);
+      expect(document.querySelector('.file-empty')?.textContent).toContain('Nenhum container encontrado.');
+      await key(9);
+      expect(c['file']()).toBe(current);
+      expect(input.value).toBe(current);
+      await type(current);
+      await key(13);
+      expect(c['file']()).toBe(current);
+    });
+
+    it('servidor OFFLINE deixa o campo e a seta desabilitados', async () => {
+      const { fixture, c, el } = await setup();
+      c['selectServer'](2);
+      await fixture.whenStable();
+      expect((el.querySelector('.file input') as HTMLInputElement).disabled).toBe(true);
+      expect((el.querySelector('.file .combo-arrow') as HTMLButtonElement).disabled).toBe(true);
+    });
   });
 
   it('botão de filtro por categoria aparece após o atualizar servidores e filtra o select mantendo o servidor aberto', async () => {
@@ -720,7 +885,7 @@ describe('ViewerComponent', () => {
 
     it('LEITOR com lista vazia vê "Nenhum servidor disponível." no select e o estado sem acesso', async () => {
       const { fixture, el } = await setupWith([]);
-      (el.querySelector('.server-select .mat-mdc-select-trigger') as HTMLElement).click();
+      (el.querySelector('.server-select input') as HTMLElement).click();
       await fixture.whenStable();
       expect(document.querySelector('.server-empty')?.textContent).toContain('Nenhum servidor disponível.');
       expect(document.querySelector('.server-empty')?.textContent).not.toContain('Nenhum servidor cadastrado.');
@@ -740,7 +905,7 @@ describe('ViewerComponent', () => {
       http.expectOne('/api/servers').flush([]);
       await fixture.whenStable();
       const el = fixture.nativeElement as HTMLElement;
-      (el.querySelector('.server-select .mat-mdc-select-trigger') as HTMLElement).click();
+      (el.querySelector('.server-select input') as HTMLElement).click();
       await fixture.whenStable();
       expect(document.querySelector('.server-empty')?.textContent).toContain('Nenhum servidor cadastrado.');
       expect(el.textContent).not.toContain('Você ainda não tem acesso');
