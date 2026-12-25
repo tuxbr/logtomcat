@@ -52,5 +52,16 @@
         "text": "Listas de seleção do visualizador liberam o foco após a escolha, Enter ou Esc"
       }
     ]
+  },
+  {
+    "id": 3,
+    "date": "2026-12-25",
+    "lastCommit": "e02dddedb2d9df8bbc9ce7001ae2e8462ba96022",
+    "items": [
+      {
+        "type": "CORRECAO",
+        "text": "Mostra a data em que a versão entrou no ar"
+      }
+    ]
   }
 ]
