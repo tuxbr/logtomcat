@@ -3,9 +3,10 @@
 ## Intenção
 
 Informar a equipe técnica do que mudou no Logs Monitor, com base nos commits, em um modal logo após o login. Quem marca
-"Não exibir novamente" só volta a ver o modal quando houver novidades novas.
+"Não exibir novamente" só volta a ver o modal quando houver novidades novas, mas pode rever a lista quando quiser.
 
-Decidido pelo usuário: público técnico, todos veem a mesma lista, texto reescrito e revisado, arquivo no repositório.
+Decidido pelo usuário: público técnico, todos veem a mesma lista, texto reescrito e revisado, arquivo no repositório,
+rever as novidades a qualquer momento.
 O restante é proposta, marcada como tal.
 
 ## Abordagens
@@ -42,6 +43,14 @@ O restante é proposta, marcada como tal.
 - Sem novidades pendentes, ou com erro ao buscá-las, o modal não aparece e o uso do painel segue normal.
 - Se falhar ao salvar a dispensa, o modal fecha e volta no próximo login.
 
+## Rever quando quiser (pedido pelo usuário; forma proposta)
+
+- Item "Novidades" no menu do usuário, no topo à direita, antes de "Trocar senha". Disponível para todos, em qualquer
+  tela do painel.
+- Abre o mesmo modal com todas as publicações, inclusive as dispensadas e sem o limite de 5.
+- Sem a caixa "Não exibir novamente": rever não altera o que aparece no próximo login.
+- Sem publicações: "Nenhuma novidade publicada." Com erro ao buscar: "Não foi possível carregar as novidades."
+
 ## Arquivo e rascunho (proposta)
 
 - `backend/src/main/resources/changelog.json`: lista de publicações com `id` sequencial, `date`, `lastCommit`, `draft` e
@@ -57,7 +66,8 @@ O restante é proposta, marcada como tal.
 
 ## API e banco (proposta)
 
-- `GET /api/changelog`: publicações pendentes do usuário logado.
+- `GET /api/changelog`: todas as publicações revisadas, cada uma com `pending` para o usuário logado. O login usa só as
+  pendentes; o menu usa todas.
 - `PUT /api/changelog/dismissed` com o `id`: registra a dispensa. Recusa `id` inexistente e nunca volta para um menor.
 - Migração `V13`: coluna `changelog_dismissed_id integer` nula em `app_user`. Vale em qualquer navegador.
 - Ambos exigem login e seguem as regras atuais de CSRF.
@@ -65,11 +75,11 @@ O restante é proposta, marcada como tal.
 ## Testes
 
 Backend: pendências, dispensa, rascunho oculto, limite de 5 e acesso sem login. Frontend: exibição só após login, após a
-troca de senha, caixa marcada e desmarcada, falha da API. Script: filtro de commits, tipos sugeridos e casos de aviso.
+troca de senha, caixa marcada e desmarcada, falha da API, abertura pelo menu com a lista completa e sem a caixa. Script: filtro de commits, tipos sugeridos e casos de aviso.
 
 ## Fora do escopo
 
-Edição pelo painel, filtro por perfil, reabrir as novidades por um menu, publicação automática sem revisão e registro de
+Edição pelo painel, filtro por perfil, publicação automática sem revisão e registro de
 quem leu.
 
 ## A cargo de quem constrói
