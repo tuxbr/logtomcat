@@ -84,9 +84,10 @@ docker run -d --name logtomcat -p 8080:8080 \
 
 ## Publicando novidades
 
-Após o login, o painel mostra as mudanças de `backend/src/main/resources/changelog.json`. **A lista é gerada sozinha**: `5.build_logsmonitor.bat` e `0.build_aws_logsmonitor.bat` rodam `node scripts/novidades.mjs --publicar` antes do `docker build`. O comando acrescenta os commits feitos desde a última publicação, com a data do dia, e comita só esse arquivo. Depois do build, envie o commit com `git push`.
+Após o login, o painel mostra as mudanças de `backend/src/main/resources/changelog.json`. **A lista é gerada sozinha**: `5.build_logsmonitor.bat` e `0.build_aws_logsmonitor.bat` rodam `node scripts/novidades.mjs --publicar` antes do `docker build`. O comando acrescenta os commits feitos desde a última publicação e comita só esse arquivo. Depois do build, envie o commit com `git push`.
 
 - O texto exibido é o título do commit, sem o prefixo: `feat` vira Novo, `fix` vira Correção e os demais viram Melhoria. `test`, `chore`, `build` e `docs` ficam de fora; use esses tipos no que não interessa a quem usa o painel.
+- A data exibida é a do dia em que a versão **entrou no ar**: o painel a grava no banco na primeira vez que sobe com aquela novidade, e reiniciar não a altera. Cada ambiente tem a sua. O campo `date` do arquivo é só o dia em que a lista foi gerada.
 - Sem commits novos, nada muda e o build segue. Em caso de erro, o build para antes de gerar a imagem.
 - Para corrigir um texto, edite o arquivo, valide com `./mvnw test -Dfrontend.skip=true -Dtest=ChangelogCatalogTest` (em `backend/`) e faça o commit como `docs:`. Um arquivo inválido deixa o painel sem novidades.
 - Para revisar antes de publicar, rode `node scripts/novidades.mjs` sem `--publicar`: ele cria um rascunho, que só aparece no painel depois que a linha `"draft": true` for removida. O build para enquanto houver rascunho.

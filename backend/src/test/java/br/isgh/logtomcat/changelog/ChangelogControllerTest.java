@@ -30,6 +30,8 @@ class ChangelogControllerTest {
     @Autowired UserRepository users;
     @Autowired ProfileRepository profiles;
     @Autowired PasswordEncoder encoder;
+    @Autowired ChangelogCatalog catalog;
+    @Autowired ChangelogDates dates;
 
     private MockHttpSession admin;
     private MockHttpSession ana;
@@ -53,7 +55,7 @@ class ChangelogControllerTest {
         mvc.perform(get("/api/changelog").session(ana)).andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].id", contains(7, 6, 5, 4, 3, 2, 1)))
                 .andExpect(jsonPath("$[?(@.pending == true)].id", contains(7, 6, 5, 4, 3)))
-                .andExpect(jsonPath("$[0].date").value("2026-12-07"))
+                .andExpect(jsonPath("$[0].date").value(dates.of(catalog.published().getFirst()).toString()))
                 .andExpect(jsonPath("$[0].items[0].type").value("NOVO"))
                 .andExpect(jsonPath("$[0].items[0].text").value("item 7"))
                 .andExpect(jsonPath("$[0].lastCommit").doesNotExist())

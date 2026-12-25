@@ -27,10 +27,12 @@ public class ChangelogController {
     public record DismissRequest(@NotNull Integer id) {}
 
     private final ChangelogCatalog catalog;
+    private final ChangelogDates dates;
     private final UserRepository users;
 
-    public ChangelogController(ChangelogCatalog catalog, UserRepository users) {
+    public ChangelogController(ChangelogCatalog catalog, ChangelogDates dates, UserRepository users) {
         this.catalog = catalog;
+        this.dates = dates;
         this.users = users;
     }
 
@@ -40,7 +42,7 @@ public class ChangelogController {
         Set<Integer> pending = catalog.published().stream().map(Release::id).filter(id -> id > dismissed)
                 .limit(MAX_PENDING).collect(Collectors.toSet());
         return catalog.published().stream()
-                .map(r -> new ReleaseView(r.id(), r.date(), pending.contains(r.id()), r.items())).toList();
+                .map(r -> new ReleaseView(r.id(), dates.of(r), pending.contains(r.id()), r.items())).toList();
     }
 
     @PutMapping("/dismissed")

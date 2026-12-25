@@ -72,6 +72,13 @@ O restante é proposta, marcada como tal.
 - Migração `V13`: coluna `changelog_dismissed_id integer` nula em `app_user`. Vale em qualquer navegador.
 - Ambos exigem login e seguem as regras atuais de CSRF.
 
+## Data exibida (decidido pelo usuário em 25/12/2026)
+
+- É o dia em que a versão entrou no ar, não o do build. Na primeira subida com a novidade, o painel grava o dia na tabela
+  `changelog_publication` (migração `V14`); reiniciar não altera. Cada ambiente tem a sua data.
+- As publicações 1 e 2 mantêm 24 e 25/12/2026. O dia é calculado no fuso `America/Fortaleza`, pois o container usa UTC.
+- Alternativa descartada: gravar no envio da imagem, que erra a data quando o deploy ocorre em outro dia.
+
 ## Testes
 
 Backend: pendências, dispensa, rascunho oculto, limite de 5 e acesso sem login. Frontend: exibição só após login, após a
