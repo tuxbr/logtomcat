@@ -82,6 +82,16 @@ docker run -d --name logtomcat -p 8080:8080 \
 - **Parada do container**: ao receber o SIGTERM, o backend fecha na hora as conexões abertas com os agentes (streams ao vivo e downloads), então o desligamento termina em poucos segundos (medido: cerca de 1,4 s com um stream aberto, saída 143) com o `docker stop` padrão. Como rede de segurança, `spring.lifecycle.timeout-per-shutdown-phase` é de 5 s, abaixo dos 10 s do Docker; clientes SSE reconectam sozinhos. O compose ainda define `stop_grace_period: 20s` por folga.
 - **Rede com proxy TLS** (antivírus/proxy corporativo que intercepta HTTPS): coloque o certificado raiz (`.crt` ou `.cer`) em `docker/extra-certs/`; ele é importado nos estágios de build (Node e Maven), não vai para a imagem final nem para o git.
 
+## Publicando novidades
+
+Após o login, o painel mostra as mudanças de `backend/src/main/resources/changelog.json`. Antes de publicar uma versão:
+
+1. Rode `node scripts/novidades.mjs`. Ele cria um rascunho com os commits feitos desde a última publicação (`test`, `chore`, `build` e `docs` ficam de fora).
+2. Reescreva os textos para quem usa o painel, remova o que não interessa e apague a linha `"draft": true`. Rascunho nunca aparece no painel.
+3. Faça o commit como `docs:`, para ele não entrar na próxima lista.
+
+Se o histórico foi refeito (rebase ou squash) e o script não encontrar o último commit publicado, informe o commit inicial: `node scripts/novidades.mjs <commit>`.
+
 ## Cadastrando servidores
 
 1. Instale o agente em cada Tomcat e defina o `auth.token` (veja [agent/README.md](agent/README.md)).
