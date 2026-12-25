@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { run } from './versao.mjs';
+import { nextVersion, run } from './versao.mjs';
 
 const FILE = 'frontend/src/app/core/version.ts';
 const content = (version) => `/** Versão */\nexport const APP_VERSION = '${version}';\n`;
@@ -61,6 +61,15 @@ test('publicar o mesmo código de novo mantém a versão', (t) => {
   const head = r.git('rev-parse', 'HEAD');
   assert.match(r.publish(), /1\.0\.5 mantida/);
   assert.equal(r.git('rev-parse', 'HEAD'), head);
+});
+
+test('nextVersion antecipa a versão que a publicação vai gravar', (t) => {
+  const r = repo(t, '1.0.9');
+  const next = nextVersion({ cwd: r.cwd });
+  assert.equal(next, '1.0.10');
+  r.commit('backend/src/main/resources/changelog.json');
+  r.publish();
+  assert.equal(r.raw(), content(next));
 });
 
 test('documentação e agentes não contam', (t) => {

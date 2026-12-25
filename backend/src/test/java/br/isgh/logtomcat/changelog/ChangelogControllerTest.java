@@ -56,6 +56,8 @@ class ChangelogControllerTest {
                 .andExpect(jsonPath("$[*].id", contains(7, 6, 5, 4, 3, 2, 1)))
                 .andExpect(jsonPath("$[?(@.pending == true)].id", contains(7, 6, 5, 4, 3)))
                 .andExpect(jsonPath("$[0].date").value(dates.of(catalog.published().getFirst()).toString()))
+                .andExpect(jsonPath("$[0].version").value("1.0.2"))
+                .andExpect(jsonPath("$[1].version").isEmpty())
                 .andExpect(jsonPath("$[0].items[0].type").value("NOVO"))
                 .andExpect(jsonPath("$[0].items[0].text").value("item 7"))
                 .andExpect(jsonPath("$[0].lastCommit").doesNotExist())

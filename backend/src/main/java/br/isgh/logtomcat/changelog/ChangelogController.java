@@ -23,7 +23,8 @@ import org.springframework.web.bind.annotation.RestController;
 public class ChangelogController {
     private static final int MAX_PENDING = 5;
 
-    public record ReleaseView(int id, LocalDate date, boolean pending, List<Release.Item> items) {}
+    public record ReleaseView(int id, String version, LocalDate date, boolean pending,
+                              List<Release.Item> items) {}
     public record DismissRequest(@NotNull Integer id) {}
 
     private final ChangelogCatalog catalog;
@@ -42,7 +43,8 @@ public class ChangelogController {
         Set<Integer> pending = catalog.published().stream().map(Release::id).filter(id -> id > dismissed)
                 .limit(MAX_PENDING).collect(Collectors.toSet());
         return catalog.published().stream()
-                .map(r -> new ReleaseView(r.id(), dates.of(r), pending.contains(r.id()), r.items())).toList();
+                .map(r -> new ReleaseView(r.id(), r.version(), dates.of(r), pending.contains(r.id()), r.items()))
+                .toList();
     }
 
     @PutMapping("/dismissed")

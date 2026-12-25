@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { nextVersion } from './versao.mjs';
 
 const IGNORED = ['test', 'chore', 'build', 'docs'];
 const TYPES = { feat: 'NOVO', fix: 'CORRECAO' };
@@ -24,7 +25,7 @@ export function localDate(date) {
 }
 
 /** Acrescenta as novidades ao arquivo e devolve a mensagem para o usuário. */
-export function run({ cwd, file, since, now = new Date(), publish = false }) {
+export function run({ cwd, file, since, now = new Date(), publish = false, version }) {
   const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' }).trim();
   const original = readFileSync(file, 'utf8');
   const releases = JSON.parse(original);
@@ -55,6 +56,7 @@ export function run({ cwd, file, since, now = new Date(), publish = false }) {
 
   const release = {
     id: (last?.id ?? 0) + 1,
+    version,
     date: localDate(now),
     lastCommit: git('rev-parse', 'HEAD'),
     ...(publish ? {} : { draft: true }),
@@ -89,7 +91,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const publish = args.includes('--publicar');
   const since = args.find((a) => a !== '--publicar');
   try {
-    console.log(run({ cwd: root, file: resolve(root, 'backend/src/main/resources/changelog.json'), since, publish }));
+    const file = resolve(root, 'backend/src/main/resources/changelog.json');
+    // As novidades mudam o painel; por isso versao.mjs, que roda em seguida, sempre soma 1
+    console.log(run({ cwd: root, file, since, publish, version: nextVersion({ cwd: root }) }));
   } catch (e) {
     console.error(e.message);
     process.exitCode = 1;

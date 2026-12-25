@@ -214,6 +214,8 @@ export const CHANGELOG_LABEL: Record<ChangelogType, string> = {
 /** Publicação de novidades; `date` em yyyy-MM-dd. */
 export interface ChangelogRelease {
   id: number;
+  /** Nula nas publicações anteriores ao controle de versão. */
+  version: string | null;
   date: string;
   /** Ainda não dispensada pelo usuário e entre as mais recentes: aparece após o login. */
   pending: boolean;

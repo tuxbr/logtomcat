@@ -161,6 +161,12 @@ test('publicar grava sem rascunho e comita só o arquivo', (t) => {
   assert.equal(r.git('status', '--porcelain'), 'A  outro.txt');
 });
 
+test('grava a versão em que as novidades saem', (t) => {
+  const r = repoToPublish(t);
+  run({ cwd: r.cwd, file: r.file, now, publish: true, version: '1.0.5' });
+  assert.equal(r.load()[1].version, '1.0.5');
+});
+
 test('publicar de novo sem mudança não cria commit', (t) => {
   const r = repoToPublish(t);
   r.publish();

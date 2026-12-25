@@ -3,8 +3,8 @@ package br.isgh.logtomcat.changelog;
 import java.time.LocalDate;
 import java.util.List;
 
-/** Publicacao de novidades em changelog.json. {@code draft} ausente vale publicada. */
-public record Release(int id, LocalDate date, String lastCommit, Boolean draft, List<Item> items) {
+/** Publicacao de novidades em changelog.json. {@code draft} ausente vale publicada; {@code version} e nula nas antigas. */
+public record Release(int id, String version, LocalDate date, String lastCommit, Boolean draft, List<Item> items) {
     public enum Type { NOVO, MELHORIA, CORRECAO }
     public record Item(Type type, String text) {}
 

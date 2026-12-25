@@ -11,6 +11,7 @@ import { ChangelogService } from './changelog.service';
 const RELEASES: ChangelogRelease[] = [
   {
     id: 7,
+    version: null,
     date: '2026-12-25',
     pending: true,
     items: [
@@ -18,8 +19,8 @@ const RELEASES: ChangelogRelease[] = [
       { type: 'CORRECAO', text: 'Foco dos combos' },
     ],
   },
-  { id: 6, date: '2026-12-24', pending: true, items: [{ type: 'MELHORIA', text: 'Novo layout' }] },
-  { id: 5, date: '2026-12-20', pending: false, items: [{ type: 'NOVO', text: 'Coisa antiga' }] },
+  { id: 6, version: null, date: '2026-12-24', pending: true, items: [{ type: 'MELHORIA', text: 'Novo layout' }] },
+  { id: 5, version: null, date: '2026-12-20', pending: false, items: [{ type: 'NOVO', text: 'Coisa antiga' }] },
 ];
 
 describe('ChangelogService', () => {
@@ -140,7 +141,26 @@ describe('ChangelogService', () => {
     expect(modal()!.querySelector('h2 .version')?.textContent).toBe(`· Versão ${APP_VERSION}`);
   });
 
-  it('publicações do mesmo dia ficam sob uma única data', async () => {
+  it('agrupa por versão, mesmo com publicações no mesmo dia', async () => {
+    const [a, b, old] = RELEASES;
+    await open('showAll', [
+      { ...a, id: 9, version: '1.0.2' },
+      { ...b, id: 8, version: '1.0.1', date: a.date },
+      { ...old, id: 7, version: '1.0.1', date: a.date },
+      { ...old, id: 6, date: a.date },
+    ]);
+    const sections = Array.from(modal()!.querySelectorAll('section')).map((s) => [
+      s.querySelector('h3')?.textContent?.trim(),
+      s.querySelectorAll('li').length,
+    ]);
+    expect(sections).toEqual([
+      ['Versão 1.0.2 · 25/12/2026', 2],
+      ['Versão 1.0.1 · 25/12/2026', 2],
+      ['25/12/2026', 1],
+    ]);
+  });
+
+  it('publicações sem versão do mesmo dia ficam sob uma única data', async () => {
     await open('showAll', [{ ...RELEASES[1], id: 8, date: '2026-12-25' }, ...RELEASES]);
     const texts = (selector: string) =>
       Array.from(modal()!.querySelectorAll(selector)).map((e) => e.textContent?.trim());

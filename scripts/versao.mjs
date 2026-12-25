@@ -8,13 +8,23 @@ const FILE = 'frontend/src/app/core/version.ts';
 /** O que entra na imagem do painel (veja o .dockerignore). */
 const SOURCES = ['backend', 'frontend', 'docker', 'Dockerfile', ':(exclude)frontend/README.md'];
 
+function read(file) {
+  const text = readFileSync(file, 'utf8');
+  const match = /APP_VERSION = '1\.0\.(\d+)'/.exec(text);
+  if (!match) throw new Error(`Versão não encontrada em ${FILE}. O formato esperado é 1.0.N.`);
+  return { text, declaration: match[0], current: Number(match[1]) };
+}
+
+/** Versão que a próxima publicação com código novo vai receber. */
+export function nextVersion({ cwd }) {
+  return `1.0.${read(join(cwd, FILE)).current + 1}`;
+}
+
 /** Soma 1 e comita se o código mudou desde a última versão. Devolve a mensagem para o usuário. */
 export function run({ cwd }) {
   const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' }).trim();
   const file = join(cwd, FILE);
-  const original = readFileSync(file, 'utf8');
-  const match = /APP_VERSION = '1\.0\.(\d+)'/.exec(original);
-  if (!match) throw new Error(`Versão não encontrada em ${FILE}. O formato esperado é 1.0.N.`);
+  const { text: original, declaration, current } = read(file);
   if (git('status', '--porcelain', '--', FILE)) {
     throw new Error(`Há alteração não comitada em ${FILE}. Faça o commit ou desfaça antes de publicar.`);
   }
@@ -22,15 +32,14 @@ export function run({ cwd }) {
   const dirty = git('status', '--porcelain', '--', ...SOURCES)
     ? '\nAviso: há alterações não comitadas, que entram na imagem mas não mudam a versão.'
     : '';
-  const current = Number(match[1]);
   // O último commit do arquivo é o da última versão; 1.0.0 ainda não foi publicada
   const base = git('log', '-1', '--format=%H', '--', FILE);
   if (current > 0 && !git('diff', '--name-only', base, 'HEAD', '--', ...SOURCES)) {
     return `Versão 1.0.${current} mantida: nenhum código novo desde a última publicação.${dirty}`;
   }
 
-  const version = `1.0.${current + 1}`;
-  writeFileSync(file, original.replace(match[0], `APP_VERSION = '${version}'`));
+  const version = nextVersion({ cwd });
+  writeFileSync(file, original.replace(declaration, `APP_VERSION = '${version}'`));
   try {
     git('commit', '-m', `chore: versão ${version}`, '--', FILE);
   } catch (e) {
