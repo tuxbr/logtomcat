@@ -26,6 +26,9 @@ public class AppUser {
     /** Marcado pelo administrador: ate trocar a senha, o usuario so alcanca a troca de senha. */
     @Column(name = "must_change_password", nullable = false)
     private boolean mustChangePassword;
+    /** Ate qual publicacao de novidades o usuario pediu para nao ver de novo; nulo = nenhuma. */
+    @Column(name = "changelog_dismissed_id")
+    private Integer changelogDismissedId;
 
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(name = "user_profile", joinColumns = @JoinColumn(name = "user_id"),
@@ -53,6 +56,7 @@ public class AppUser {
     public void markInitialAdmin() { this.initialAdmin = true; }
     public boolean isMustChangePassword() { return mustChangePassword; }
     public void setMustChangePassword(boolean mustChangePassword) { this.mustChangePassword = mustChangePassword; }
+    public Integer getChangelogDismissedId() { return changelogDismissedId; }
     /** Autoridade da sessao: ROLE_ADMIN para quem tem o perfil Administrador, ROLE_LEITOR para os demais. */
     public String authority() { return isAdmin() ? "ROLE_ADMIN" : "ROLE_LEITOR"; }
     public boolean isAdmin() { return profiles.stream().anyMatch(Profile::isSystemProfile); }

@@ -42,4 +42,11 @@ public interface UserRepository extends JpaRepository<AppUser, Long> {
             + " and (:expectedHash is null or u.passwordHash = :expectedHash)")
     int updatePassword(@Param("id") Long id, @Param("hash") String hash, @Param("mustChange") boolean mustChange,
                        @Param("expectedHash") String expectedHash);
+
+    /** Dispensa as novidades ate {@code id}; nunca volta para uma publicacao anterior. */
+    @Modifying(clearAutomatically = true)
+    @Transactional
+    @Query("update AppUser u set u.changelogDismissedId = :id where u.username = :username"
+            + " and (u.changelogDismissedId is null or u.changelogDismissedId < :id)")
+    int dismissChangelog(@Param("username") String username, @Param("id") int id);
 }

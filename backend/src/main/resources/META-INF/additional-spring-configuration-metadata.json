@@ -32,6 +32,12 @@
       "type": "java.lang.Integer",
       "description": "Custo do BCrypt usado nas senhas.",
       "defaultValue": 10
+    },
+    {
+      "name": "logsmonitor.changelog.location",
+      "type": "org.springframework.core.io.Resource",
+      "description": "Arquivo com as novidades mostradas após o login.",
+      "defaultValue": "classpath:changelog.json"
     }
   ]
 }
