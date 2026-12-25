@@ -1,1 +1,56 @@
-[]
+[
+  {
+    "id": 1,
+    "date": "2026-12-24",
+    "lastCommit": "96889482ddab6bc73c78cd13960c9c643f231a73",
+    "items": [
+      {
+        "type": "NOVO",
+        "text": "Categoria do servidor (Produção, Homologação, Desenvolvimento ou Teste), com etiqueta e filtro"
+      },
+      {
+        "type": "NOVO",
+        "text": "Campo de pesquisa nas telas de Servidores, Usuários, Perfis e Grupos"
+      },
+      {
+        "type": "MELHORIA",
+        "text": "Novo layout do painel, com menu lateral agrupado por assunto"
+      },
+      {
+        "type": "MELHORIA",
+        "text": "Cadastro de servidores, usuários, perfis e grupos em janela própria"
+      },
+      {
+        "type": "MELHORIA",
+        "text": "Nome do servidor no rodapé do log"
+      },
+      {
+        "type": "MELHORIA",
+        "text": "Aviso da tecla Esc quando a área do log está expandida"
+      }
+    ]
+  },
+  {
+    "id": 2,
+    "date": "2026-12-25",
+    "lastCommit": "98826e10099d23e5ba137b130991156c69f607d4",
+    "items": [
+      {
+        "type": "NOVO",
+        "text": "Novidades do sistema após o login, também disponíveis no menu do usuário"
+      },
+      {
+        "type": "NOVO",
+        "text": "Busca por nome ao escolher servidor, arquivo ou container no visualizador"
+      },
+      {
+        "type": "NOVO",
+        "text": "Teclas de atalho no visualizador; F1 mostra a lista"
+      },
+      {
+        "type": "CORRECAO",
+        "text": "Listas de seleção do visualizador liberam o foco após a escolha, Enter ou Esc"
+      }
+    ]
+  }
+]
