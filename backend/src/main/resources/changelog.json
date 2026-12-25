@@ -74,5 +74,16 @@
         "text": "Adiciona ícones ao menu do usuário e ao login"
       }
     ]
+  },
+  {
+    "id": 5,
+    "date": "2026-12-25",
+    "lastCommit": "4a6f908da3672909ff16757eee05ab182654d395",
+    "items": [
+      {
+        "type": "NOVO",
+        "text": "Mostra a versão do painel"
+      }
+    ]
   }
 ]
