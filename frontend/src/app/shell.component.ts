@@ -4,6 +4,7 @@ import { MatMenuModule } from '@angular/material/menu';
 import { ChangelogService } from './changelog/changelog.service';
 import { AuthService } from './core/auth.service';
 import { BrandMarkComponent } from './core/brand-mark';
+import { APP_VERSION } from './core/version';
 
 type NavIcon = 'viewer' | 'servers' | 'users' | 'profiles' | 'groups' | 'audit';
 
@@ -176,6 +177,7 @@ const NAV_GROUPS: NavGroup[] = [
             </section>
           }
         </nav>
+        <p class="version">Versão {{ version }}</p>
       </aside>
 
       <main><router-outlet /></main>
@@ -302,15 +304,28 @@ const NAV_GROUPS: NavGroup[] = [
 
     .sidebar {
       flex: none;
+      display: flex;
+      flex-direction: column;
       width: 236px;
       background: var(--lt-paper);
       border-right: 1px solid var(--lt-line);
-      overflow-y: auto;
-      padding: 14px 10px 20px;
       box-sizing: border-box;
     }
 
+    .version {
+      flex: none;
+      margin: 0;
+      padding: 10px 20px;
+      font-size: 0.78rem;
+      color: var(--lt-ink-soft);
+      border-top: 1px solid var(--lt-line);
+    }
+
     .nav {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 14px 10px 20px;
       display: flex;
       flex-direction: column;
       gap: 18px;
@@ -433,7 +448,7 @@ const NAV_GROUPS: NavGroup[] = [
       }
 
       :host(.sidebar-mobile-open) .sidebar {
-        display: block;
+        display: flex;
       }
     }
   `,
@@ -442,6 +457,7 @@ export class ShellComponent {
   protected readonly auth = inject(AuthService);
   protected readonly router = inject(Router);
   protected readonly changelog = inject(ChangelogService);
+  protected readonly version = APP_VERSION;
 
   protected readonly sidebarCollapsed = signal(localStorage.getItem(SIDEBAR_KEY) === '1');
   protected readonly mobileOpen = signal(false);

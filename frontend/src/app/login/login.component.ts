@@ -6,6 +6,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { AuthService } from '../core/auth.service';
 import { BrandMarkComponent } from '../core/brand-mark';
+import { APP_VERSION } from '../core/version';
 
 @Component({
   selector: 'app-login',
@@ -40,6 +41,7 @@ import { BrandMarkComponent } from '../core/brand-mark';
       <button mat-flat-button type="submit" class="go" [disabled]="!canSubmit()">
         {{ busy() ? 'Entrando…' : 'Entrar' }}
       </button>
+      <p class="version">Versão {{ version }}</p>
     </form>
   `,
   styles: `
@@ -85,11 +87,14 @@ import { BrandMarkComponent } from '../core/brand-mark';
       font-size: 0.9rem;
     }
     .go { height: 44px; margin-top: 6px; }
+    .version { margin: 14px 0 0; text-align: center; font-size: 0.8rem; color: var(--lt-ink-soft); }
   `,
 })
 export class LoginComponent {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+
+  protected readonly version = APP_VERSION;
 
   protected readonly username = signal('');
   protected readonly password = signal('');

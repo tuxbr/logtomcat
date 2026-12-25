@@ -3,6 +3,7 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, provideRouter } from '@angular/router';
+import { APP_VERSION } from '../core/version';
 import { LoginComponent } from './login.component';
 
 describe('LoginComponent', () => {
@@ -42,6 +43,11 @@ describe('LoginComponent', () => {
     el.querySelector('form')!.dispatchEvent(new Event('submit'));
     http.expectOne('/api/auth/login').flush({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false });
     expect(nav).toHaveBeenCalledWith('/');
+  });
+
+  it('mostra a versão do painel', async () => {
+    const { el } = await setup();
+    expect(el.querySelector('.version')?.textContent).toBe(`Versão ${APP_VERSION}`);
   });
 
   it('botão desabilitado sem usuário e senha', async () => {

@@ -4,6 +4,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
 import { CHANGELOG_LABEL, ChangelogRelease } from '../core/models';
+import { APP_VERSION } from '../core/version';
 
 export interface ChangelogDialogData {
   /** Nulo = falha ao buscar. */
@@ -25,7 +26,7 @@ function groupByDate(releases: ChangelogRelease[]): Pick<ChangelogRelease, 'date
   imports: [DatePipe, MatDialogModule, MatButtonModule, MatCheckboxModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2 mat-dialog-title>Novidades</h2>
+    <h2 mat-dialog-title>Novidades <small class="version">· Versão {{ version }}</small></h2>
     <mat-dialog-content>
       @if (data.releases === null) {
         <p class="empty" role="alert">Não foi possível carregar as novidades.</p>
@@ -57,6 +58,8 @@ function groupByDate(releases: ChangelogRelease[]): Pick<ChangelogRelease, 'date
     </mat-dialog-actions>
   `,
   styles: `
+    .version { font-size: 0.85rem; font-weight: 400; color: var(--lt-ink-soft); }
+
     section + section { margin-top: 20px; }
 
     h3 {
@@ -104,5 +107,6 @@ function groupByDate(releases: ChangelogRelease[]): Pick<ChangelogRelease, 'date
 export class ChangelogDialogComponent {
   protected readonly data = inject<ChangelogDialogData>(MAT_DIALOG_DATA);
   protected readonly label = CHANGELOG_LABEL;
+  protected readonly version = APP_VERSION;
   protected readonly days = groupByDate(this.data.releases ?? []);
 }

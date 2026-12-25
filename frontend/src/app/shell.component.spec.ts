@@ -6,6 +6,7 @@ import { Router, provideRouter } from '@angular/router';
 import { AuthService } from './core/auth.service';
 import { ChangelogService } from './changelog/changelog.service';
 import { Role } from './core/models';
+import { APP_VERSION } from './core/version';
 import { ShellComponent } from './shell.component';
 
 describe('ShellComponent', () => {
@@ -113,6 +114,11 @@ describe('ShellComponent', () => {
         items: [{ label: 'Auditoria', href: '/admin/auditoria' }],
       },
     ]);
+  });
+
+  it('sidebar mostra a versão do painel', async () => {
+    const { el } = await setup();
+    expect(el.querySelector('.sidebar .version')?.textContent).toBe(`Versão ${APP_VERSION}`);
   });
 
   it('sidebar exibe apenas o grupo de monitoramento para leitor', async () => {

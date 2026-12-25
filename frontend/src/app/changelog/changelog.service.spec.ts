@@ -5,6 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { OverlayContainer } from '@angular/cdk/overlay';
 import { MatDialog } from '@angular/material/dialog';
 import { ChangelogRelease } from '../core/models';
+import { APP_VERSION } from '../core/version';
 import { ChangelogService } from './changelog.service';
 
 const RELEASES: ChangelogRelease[] = [
@@ -132,6 +133,11 @@ describe('ChangelogService', () => {
     fechar().click();
     await closed();
     http.expectNone('/api/changelog/dismissed');
+  });
+
+  it('mostra a versão do painel ao lado do título', async () => {
+    await open('showAll');
+    expect(modal()!.querySelector('h2 .version')?.textContent).toBe(`· Versão ${APP_VERSION}`);
   });
 
   it('publicações do mesmo dia ficam sob uma única data', async () => {
