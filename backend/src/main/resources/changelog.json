@@ -98,5 +98,17 @@
         "text": "Agrupa novidades por versão"
       }
     ]
+  },
+  {
+    "id": 7,
+    "version": "1.0.3",
+    "date": "2026-12-25",
+    "lastCommit": "d17561d776b0356811983b9cd67daceb9c3f66aa",
+    "items": [
+      {
+        "type": "MELHORIA",
+        "text": "Remove versão do título do modal"
+      }
+    ]
   }
 ]
