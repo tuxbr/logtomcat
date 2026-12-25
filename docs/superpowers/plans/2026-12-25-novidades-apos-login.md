@@ -307,7 +307,7 @@ Run: `cd frontend; npx ng test --watch=false && npx ng build`. Expected: todos p
 | NOVO | Categoria do servidor (Produção, Homologação, Desenvolvimento ou Teste), com etiqueta e filtro |
 | NOVO | Campo de pesquisa nas telas de Servidores, Usuários, Perfis e Grupos |
 | MELHORIA | Novo layout do painel, com menu lateral agrupado por assunto |
-| MELHORIA | Cadastro de servidores, usuários e grupos em janela própria |
+| MELHORIA | Cadastro de servidores, usuários, perfis e grupos em janela própria |
 | MELHORIA | Nome do servidor no rodapé do log |
 | MELHORIA | Aviso da tecla Esc quando a área do log está expandida |
 | CORRECAO | Listas de seleção do visualizador liberam o foco após a escolha, Enter ou Esc |
