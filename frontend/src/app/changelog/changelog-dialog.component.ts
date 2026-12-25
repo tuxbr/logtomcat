@@ -1,0 +1,100 @@
+import { DatePipe } from '@angular/common';
+import { ChangeDetectionStrategy, Component, WritableSignal, inject } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
+import { CHANGELOG_LABEL, ChangelogRelease } from '../core/models';
+
+export interface ChangelogDialogData {
+  /** Nulo = falha ao buscar. */
+  releases: ChangelogRelease[] | null;
+  /** Marca de "não exibir novamente", lida por quem abriu; nula = modal sem a caixa. */
+  dismiss: WritableSignal<boolean> | null;
+}
+
+/** Modal com as novidades do painel, agrupadas pela data da publicação. */
+@Component({
+  selector: 'app-changelog-dialog',
+  imports: [DatePipe, MatDialogModule, MatButtonModule, MatCheckboxModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <h2 mat-dialog-title>Novidades</h2>
+    <mat-dialog-content>
+      @if (data.releases === null) {
+        <p class="empty" role="alert">Não foi possível carregar as novidades.</p>
+      } @else {
+        @for (r of data.releases; track r.id) {
+          <section>
+            <h3>{{ r.date | date: 'dd/MM/yyyy' }}</h3>
+            <ul>
+              @for (item of r.items; track $index) {
+                <li>
+                  <span class="change-tag" [attr.data-type]="item.type">{{ label[item.type] }}</span>
+                  <span>{{ item.text }}</span>
+                </li>
+              }
+            </ul>
+          </section>
+        } @empty {
+          <p class="empty">Nenhuma novidade publicada.</p>
+        }
+      }
+    </mat-dialog-content>
+    <mat-dialog-actions>
+      @if (data.dismiss; as dismiss) {
+        <mat-checkbox [checked]="dismiss()" (change)="dismiss.set($event.checked)">
+          Não exibir novamente até haver novidades
+        </mat-checkbox>
+      }
+      <button mat-button type="button" class="close" mat-dialog-close>Fechar</button>
+    </mat-dialog-actions>
+  `,
+  styles: `
+    section + section { margin-top: 20px; }
+
+    h3 {
+      margin: 0 0 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--lt-ink-soft);
+    }
+
+    ul {
+      display: grid;
+      gap: 8px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    li {
+      display: grid;
+      grid-template-columns: 72px 1fr;
+      align-items: baseline;
+      gap: 12px;
+      color: var(--lt-ink);
+    }
+
+    .change-tag {
+      justify-self: start;
+      padding: 0 6px;
+      font-size: 11px;
+      line-height: 18px;
+      font-weight: 600;
+      white-space: nowrap;
+      border-radius: 4px;
+      color: #1d5a35;
+      background: #d9f0e1;
+    }
+
+    .change-tag[data-type='MELHORIA'] { color: #1c4f7c; background: #dcebf8; }
+    .change-tag[data-type='CORRECAO'] { color: #775000; background: #fcebc4; }
+
+    .empty { margin: 0; color: var(--lt-ink-soft); }
+    .close { margin-left: auto; }
+  `,
+})
+export class ChangelogDialogComponent {
+  protected readonly data = inject<ChangelogDialogData>(MAT_DIALOG_DATA);
+  protected readonly label = CHANGELOG_LABEL;
+}

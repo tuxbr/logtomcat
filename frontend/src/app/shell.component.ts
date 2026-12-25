@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { MatMenuModule } from '@angular/material/menu';
+import { ChangelogService } from './changelog/changelog.service';
 import { AuthService } from './core/auth.service';
 import { BrandMarkComponent } from './core/brand-mark';
 
@@ -87,6 +88,7 @@ const NAV_GROUPS: NavGroup[] = [
           <strong>{{ auth.user()?.username }}</strong>
           <small>{{ auth.isAdmin() ? 'Administrador' : 'Leitor' }}</small>
         </div>
+        <button mat-menu-item type="button" (click)="changelog.showAll()">Novidades</button>
         <a mat-menu-item routerLink="/trocar-senha" [queryParams]="{ voltar: router.url }">Trocar senha</a>
         <button mat-menu-item type="button" (click)="sair()">Sair</button>
       </mat-menu>
@@ -406,9 +408,15 @@ const NAV_GROUPS: NavGroup[] = [
 export class ShellComponent {
   protected readonly auth = inject(AuthService);
   protected readonly router = inject(Router);
+  protected readonly changelog = inject(ChangelogService);
 
   protected readonly sidebarCollapsed = signal(localStorage.getItem(SIDEBAR_KEY) === '1');
   protected readonly mobileOpen = signal(false);
+
+  constructor() {
+    if (this.auth.consumeLogin()) this.changelog.showPending();
+    inject(DestroyRef).onDestroy(() => this.changelog.close());
+  }
 
   protected sidebarExpanded(): boolean {
     return this.isNarrowViewport() ? this.mobileOpen() : !this.sidebarCollapsed();

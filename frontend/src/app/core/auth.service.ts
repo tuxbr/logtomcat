@@ -10,16 +10,24 @@ export class AuthService {
   readonly user = signal<User | null>(null);
   readonly isAdmin = computed(() => this.user()?.role === 'ADMIN');
 
+  /** Houve login nesta página e ninguém o consumiu ainda; recarregar a página não conta como login. */
+  private freshLogin = false;
+
   login(username: string, password: string): Observable<User> {
     return this.http
       .post<User>('/api/auth/login', { username, password })
-      .pipe(tap((u) => this.user.set(u)));
+      .pipe(
+        tap((u) => {
+          this.freshLogin = true;
+          this.user.set(u);
+        }),
+      );
   }
 
   logout(): Observable<void> {
     return this.http.post<void>('/api/auth/logout', {}).pipe(
       map(() => undefined),
-      finalize(() => this.user.set(null)),
+      finalize(() => this.clear()),
     );
   }
 
@@ -39,8 +47,16 @@ export class AuthService {
     }
   }
 
-  /** Usado quando o backend responde 401: a sessão acabou. */
+  /** Usado no logout e quando o backend responde 401: a sessão acabou. */
   clear(): void {
+    this.freshLogin = false;
     this.user.set(null);
+  }
+
+  /** Verdadeiro uma única vez após cada login. */
+  consumeLogin(): boolean {
+    const fresh = this.freshLogin;
+    this.freshLogin = false;
+    return fresh;
   }
 }

@@ -202,3 +202,20 @@ export interface ProfileInput {
   name: string;
   description?: string;
 }
+
+export type ChangelogType = 'NOVO' | 'MELHORIA' | 'CORRECAO';
+
+export const CHANGELOG_LABEL: Record<ChangelogType, string> = {
+  NOVO: 'Novo',
+  MELHORIA: 'Melhoria',
+  CORRECAO: 'Correção',
+};
+
+/** Publicação de novidades; `date` em yyyy-MM-dd. */
+export interface ChangelogRelease {
+  id: number;
+  date: string;
+  /** Ainda não dispensada pelo usuário e entre as mais recentes: aparece após o login. */
+  pending: boolean;
+  items: { type: ChangelogType; text: string }[];
+}

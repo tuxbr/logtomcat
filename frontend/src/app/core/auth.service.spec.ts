@@ -66,6 +66,46 @@ describe('AuthService', () => {
     expect(service.user()?.mustChangePassword).toBe(true);
   });
 
+  describe('consumeLogin', () => {
+    const ANA = { username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false };
+
+    function login() {
+      service.login('ana', 'segredo123').subscribe();
+      http.expectOne('/api/auth/login').flush(ANA);
+    }
+
+    it('é falso sem login, inclusive ao recarregar a sessão', async () => {
+      expect(service.consumeLogin()).toBe(false);
+      const done = service.loadMe();
+      http.expectOne('/api/auth/me').flush(ANA);
+      await done;
+      expect(service.consumeLogin()).toBe(false);
+    });
+
+    it('é verdadeiro uma única vez após o login', () => {
+      login();
+      expect(service.consumeLogin()).toBe(true);
+      expect(service.consumeLogin()).toBe(false);
+    });
+
+    it('logout e clear zeram', () => {
+      login();
+      service.logout().subscribe();
+      http.expectOne('/api/auth/logout').flush(null);
+      expect(service.consumeLogin()).toBe(false);
+      login();
+      service.clear();
+      expect(service.consumeLogin()).toBe(false);
+    });
+
+    it('continua valendo depois da troca de senha', () => {
+      login();
+      service.changePassword('senha123', 'outrasenha1').subscribe();
+      http.expectOne('/api/auth/password').flush(null);
+      expect(service.consumeLogin()).toBe(true);
+    });
+  });
+
   it('logout limpa o usuário mesmo se a chamada falhar', async () => {
     service.user.set({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false });
     const done = firstValueFrom(service.logout(), { defaultValue: undefined }).catch(() => undefined);

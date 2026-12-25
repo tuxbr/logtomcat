@@ -1,9 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { Component, provideZonelessChangeDetection } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, provideRouter } from '@angular/router';
 import { AuthService } from './core/auth.service';
+import { ChangelogService } from './changelog/changelog.service';
 import { Role } from './core/models';
 import { ShellComponent } from './shell.component';
 
@@ -49,6 +50,36 @@ describe('ShellComponent', () => {
       (a) => a.textContent?.trim() === 'Trocar senha',
     );
     expect(link!.getAttribute('href')).toBe('/trocar-senha?voltar=%2Fadmin%2Fgrupos');
+  });
+
+  it('busca as novidades só depois de um login', async () => {
+    const { fixture } = await setup();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectNone('/api/changelog');
+    fixture.destroy();
+
+    TestBed.inject(AuthService).login('ana', 'segredo123').subscribe();
+    http.expectOne('/api/auth/login').flush({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false });
+    TestBed.createComponent(ShellComponent);
+    http.expectOne('/api/changelog');
+  });
+
+  it('menu do usuário tem "Novidades", que mostra todas', async () => {
+    const { fixture, el } = await setup();
+    const showAll = vi.spyOn(TestBed.inject(ChangelogService), 'showAll').mockReturnValue();
+    (el.querySelector('button[aria-label="Menu do usuário"]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    const items = Array.from(document.querySelectorAll('.mat-mdc-menu-panel [mat-menu-item]')) as HTMLElement[];
+    expect(items.map((i) => i.textContent?.trim())).toEqual(['Novidades', 'Trocar senha', 'Sair']);
+    items[0].click();
+    expect(showAll).toHaveBeenCalledOnce();
+  });
+
+  it('ao sair do painel fecha as novidades', async () => {
+    const { fixture } = await setup();
+    const close = vi.spyOn(TestBed.inject(ChangelogService), 'close');
+    fixture.destroy();
+    expect(close).toHaveBeenCalledOnce();
   });
 
   it('sidebar exibe opções agrupadas por tipo para administrador', async () => {

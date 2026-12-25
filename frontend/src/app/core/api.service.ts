@@ -7,6 +7,7 @@ import {
   AppUserRow,
   AuditFilter,
   AuditPage,
+  ChangelogRelease,
   GroupInput,
   LogFileInfo,
   NewUser,
@@ -121,6 +122,15 @@ export class ApiService {
   }
   deleteGroup(id: number): Observable<void> {
     return this.http.delete<void>(`/api/groups/${id}`);
+  }
+
+  // ---- novidades
+  changelog(): Observable<ChangelogRelease[]> {
+    return this.http.get<ChangelogRelease[]>('/api/changelog');
+  }
+  /** Não mostrar mais, após o login, as publicações até esta. */
+  dismissChangelog(id: number): Observable<void> {
+    return this.http.put<void>('/api/changelog/dismissed', { id });
   }
 
   // ---- auditoria
