@@ -9,4 +9,10 @@ public record Release(int id, LocalDate date, String lastCommit, Boolean draft, 
     public record Item(Type type, String text) {}
 
     boolean isPublished() { return !Boolean.TRUE.equals(draft); }
+
+    /** Tem tudo o que o modal mostra. */
+    boolean isComplete() {
+        return date != null && items != null && !items.isEmpty() && items.stream()
+                .allMatch(i -> i != null && i.type() != null && i.text() != null && !i.text().isBlank());
+    }
 }

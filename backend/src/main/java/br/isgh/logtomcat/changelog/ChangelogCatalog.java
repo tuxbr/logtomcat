@@ -30,8 +30,18 @@ public class ChangelogCatalog {
 
     private static List<Release> read(Resource file, JsonMapper json) {
         try (InputStream in = file.getInputStream()) {
-            return Arrays.stream(json.readValue(in, Release[].class)).filter(Release::isPublished)
+            Release[] all = json.readValue(in, Release[].class);
+            if (all == null || Arrays.asList(all).contains(null)) {
+                throw new IOException("publicacao nula");
+            }
+            List<Release> published = Arrays.stream(all).filter(Release::isPublished)
                     .sorted(Comparator.comparingInt(Release::id).reversed()).toList();
+            for (Release r : published) {
+                if (!r.isComplete()) {
+                    throw new IOException("publicacao " + r.id() + " sem data, itens, tipo ou texto");
+                }
+            }
+            return published;
         } catch (IOException | JacksonException e) {
             log.warn("Novidades indisponiveis: falha ao ler {}: {}", file, e.getMessage());
             return List.of();

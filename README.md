@@ -87,8 +87,9 @@ docker run -d --name logtomcat -p 8080:8080 \
 Após o login, o painel mostra as mudanças de `backend/src/main/resources/changelog.json`. Antes de publicar uma versão:
 
 1. Rode `node scripts/novidades.mjs`. Ele cria um rascunho com os commits feitos desde a última publicação (`test`, `chore`, `build` e `docs` ficam de fora).
-2. Reescreva os textos para quem usa o painel, remova o que não interessa e apague a linha `"draft": true`. Rascunho nunca aparece no painel.
-3. Faça o commit como `docs:`, para ele não entrar na próxima lista.
+2. Reescreva os textos para quem usa o painel, remova o que não interessa e ajuste a `date`, que é a data mostrada no painel, e apague a linha `"draft": true`. Rascunho nunca aparece no painel.
+3. Valide o arquivo com `./mvnw test -Dfrontend.skip=true -Dtest=ChangelogCatalogTest`, em `backend/`. O build Docker não roda os testes, e um arquivo inválido deixa o painel sem novidades.
+4. Faça o commit como `docs:`, para ele não entrar na próxima lista.
 
 Se o histórico foi refeito (rebase ou squash) e o script não encontrar o último commit publicado, informe o commit inicial: `node scripts/novidades.mjs <commit>`.
 
