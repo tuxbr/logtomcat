@@ -93,6 +93,14 @@ Após o login, o painel mostra as mudanças de `backend/src/main/resources/chang
 - Para revisar antes de publicar, rode `node scripts/novidades.mjs` sem `--publicar`: ele cria um rascunho, que só aparece no painel depois que a linha `"draft": true` for removida. O build para enquanto houver rascunho.
 - Se o histórico foi refeito (rebase ou squash) e o último commit publicado não for encontrado, informe o commit inicial: `node scripts/novidades.mjs --publicar <commit>`.
 
+## Versão do painel
+
+O painel mostra a versão `1.0.N` na tela de login, no rodapé do menu lateral e na janela de Novidades. **Ela sobe sozinha**: os mesmos `.bat` rodam `node scripts/versao.mjs` antes do `docker build`, que soma 1 e comita `frontend/src/app/core/version.ts`. Depois do build, envie o commit com `git push`.
+
+- O número só sobe se houver commit novo em `backend`, `frontend`, `docker` ou `Dockerfile`. Publicar o mesmo código no registro local e na AWS mantém a versão.
+- Alterações não comitadas entram na imagem, mas não mudam a versão; o script avisa.
+- Em caso de erro, o build para antes de gerar a imagem.
+
 ## Cadastrando servidores
 
 1. Instale o agente em cada Tomcat e defina o `auth.token` (veja [agent/README.md](agent/README.md)).

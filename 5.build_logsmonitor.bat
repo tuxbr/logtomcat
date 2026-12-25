@@ -2,6 +2,9 @@
 rem Publica as novidades mostradas apos o login, a partir dos commits (veja o README)
 node "%~dp0scripts\novidades.mjs" --publicar
 if errorlevel 1 exit /b 1
+rem Incrementa a versao exibida no painel, se houver codigo novo
+node "%~dp0scripts\versao.mjs"
+if errorlevel 1 exit /b 1
 
 set CONTAINER=logsmonitor
 set TAG_A=%DATE:~8,2%.%DATE:~3,2%.%DATE:~0,2%
