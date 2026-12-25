@@ -63,5 +63,16 @@
         "text": "Mostra a data em que a versão entrou no ar"
       }
     ]
+  },
+  {
+    "id": 4,
+    "date": "2026-12-25",
+    "lastCommit": "0a8c1c2e7dd79c1f858bd7ec86d3c73bed6e6866",
+    "items": [
+      {
+        "type": "NOVO",
+        "text": "Adiciona ícones ao menu do usuário e ao login"
+      }
+    ]
   }
 ]
