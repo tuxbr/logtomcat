@@ -12,6 +12,13 @@ export interface ChangelogDialogData {
   dismiss: WritableSignal<boolean> | null;
 }
 
+/** Junta as publicações do mesmo dia, na ordem recebida (mais recente primeiro). */
+function groupByDate(releases: ChangelogRelease[]): Pick<ChangelogRelease, 'date' | 'items'>[] {
+  const days = new Map<string, ChangelogRelease['items']>();
+  for (const r of releases) days.set(r.date, [...(days.get(r.date) ?? []), ...r.items]);
+  return Array.from(days, ([date, items]) => ({ date, items }));
+}
+
 /** Modal com as novidades do painel, agrupadas pela data da publicação. */
 @Component({
   selector: 'app-changelog-dialog',
@@ -23,11 +30,11 @@ export interface ChangelogDialogData {
       @if (data.releases === null) {
         <p class="empty" role="alert">Não foi possível carregar as novidades.</p>
       } @else {
-        @for (r of data.releases; track r.id) {
+        @for (day of days; track day.date) {
           <section>
-            <h3>{{ r.date | date: 'dd/MM/yyyy' }}</h3>
+            <h3>{{ day.date | date: 'dd/MM/yyyy' }}</h3>
             <ul>
-              @for (item of r.items; track $index) {
+              @for (item of day.items; track $index) {
                 <li>
                   <span class="change-tag" [attr.data-type]="item.type">{{ label[item.type] }}</span>
                   <span>{{ item.text }}</span>
@@ -97,4 +104,5 @@ export interface ChangelogDialogData {
 export class ChangelogDialogComponent {
   protected readonly data = inject<ChangelogDialogData>(MAT_DIALOG_DATA);
   protected readonly label = CHANGELOG_LABEL;
+  protected readonly days = groupByDate(this.data.releases ?? []);
 }

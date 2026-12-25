@@ -134,6 +134,18 @@ describe('ChangelogService', () => {
     http.expectNone('/api/changelog/dismissed');
   });
 
+  it('publicações do mesmo dia ficam sob uma única data', async () => {
+    await open('showAll', [{ ...RELEASES[1], id: 8, date: '2026-12-25' }, ...RELEASES]);
+    const texts = (selector: string) =>
+      Array.from(modal()!.querySelectorAll(selector)).map((e) => e.textContent?.trim());
+    expect(texts('h3')).toEqual(['25/12/2026', '24/12/2026', '20/12/2026']);
+    expect(texts('section:first-of-type li span:last-child')).toEqual([
+      'Novo layout',
+      'Teclas de atalho',
+      'Foco dos combos',
+    ]);
+  });
+
   it('showAll sem publicações avisa', async () => {
     await open('showAll', []);
     expect(modal()!.textContent).toContain('Nenhuma novidade publicada.');
