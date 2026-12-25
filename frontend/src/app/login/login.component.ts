@@ -18,11 +18,19 @@ import { BrandMarkComponent } from '../core/brand-mark';
       <p class="hint">Use o usuário criado pelo administrador do painel.</p>
       <mat-form-field appearance="outline">
         <mat-label>Usuário</mat-label>
+        <svg matPrefix class="field-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <path d="M4.5 20a7.5 7.5 0 0 1 15 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+        </svg>
         <input matInput name="username" autocomplete="username" required
                [value]="username()" (input)="username.set(value($event))" />
       </mat-form-field>
       <mat-form-field appearance="outline">
         <mat-label>Senha</mat-label>
+        <svg matPrefix class="field-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <path d="M8 11V7a4 4 0 0 1 8 0v4M12 15v2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
         <input matInput type="password" name="password" autocomplete="current-password" required
                [value]="password()" (input)="password.set(value($event))" />
       </mat-form-field>
@@ -66,6 +74,7 @@ import { BrandMarkComponent } from '../core/brand-mark';
     }
     h1 { font-size: 1.6rem; font-weight: 640; letter-spacing: -0.015em; margin: 0; }
     .hint { color: var(--lt-ink-soft); margin: 2px 0 18px; }
+    .field-icon { display: block; margin: 0 10px 0 14px; color: var(--lt-ink-soft); }
     .error {
       margin: 0 0 6px;
       padding: 8px 12px;

@@ -85,12 +85,34 @@ const NAV_GROUPS: NavGroup[] = [
       </button>
       <mat-menu #userMenu="matMenu" xPosition="before">
         <div class="menu-head">
-          <strong>{{ auth.user()?.username }}</strong>
-          <small>{{ auth.isAdmin() ? 'Administrador' : 'Leitor' }}</small>
+          <svg class="menu-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+            <path d="M4.5 20a7.5 7.5 0 0 1 15 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+          </svg>
+          <div class="menu-user">
+            <strong>{{ auth.user()?.username }}</strong>
+            <small>{{ auth.isAdmin() ? 'Administrador' : 'Leitor' }}</small>
+          </div>
         </div>
-        <button mat-menu-item type="button" (click)="changelog.showAll()">Novidades</button>
-        <a mat-menu-item routerLink="/trocar-senha" [queryParams]="{ voltar: router.url }">Trocar senha</a>
-        <button mat-menu-item type="button" (click)="sair()">Sair</button>
+        <button mat-menu-item type="button" (click)="changelog.showAll()">
+          <svg matMenuItemIcon class="menu-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M11 4l1.9 5.1L18 11l-5.1 1.9L11 18l-1.9-5.1L4 11l5.1-1.9L11 4zM19 3v4M17 5h4M19 17v4M17 19h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          Novidades
+        </button>
+        <a mat-menu-item routerLink="/trocar-senha" [queryParams]="{ voltar: router.url }">
+          <svg matMenuItemIcon class="menu-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
+            <path d="M8 11V7a4 4 0 0 1 8 0v4M12 15v2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          Trocar senha
+        </a>
+        <button mat-menu-item type="button" (click)="sair()">
+          <svg matMenuItemIcon class="menu-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M15 8l4 4-4 4M19 12H9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          Sair
+        </button>
       </mat-menu>
     </header>
 
@@ -251,13 +273,24 @@ const NAV_GROUPS: NavGroup[] = [
 
     .menu-head {
       display: flex;
-      flex-direction: column;
-      padding: 8px 16px 10px;
+      align-items: center;
+      padding: 8px 12px 10px;
       margin-bottom: 4px;
       border-bottom: 1px solid var(--lt-line);
       small {
         color: var(--lt-ink-soft);
       }
+    }
+
+    .menu-user {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .menu-icon {
+      flex: none;
+      margin-right: 12px;
+      color: var(--lt-ink-soft);
     }
 
     .workspace {
