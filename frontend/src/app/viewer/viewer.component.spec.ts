@@ -1236,12 +1236,13 @@ describe('ViewerComponent', () => {
       expect(el.querySelector('.sev-clear')).toBeNull();
     });
 
-    it('contadores por severidade ficam no rodapé e a navegação entre ocorrências no topo', async () => {
+    it('contadores por severidade e navegação entre ocorrências ficam na faixa superior', async () => {
       const { el, chip } = await openWith(SAMPLE);
       for (const lvl of ['ERROR', 'WARN', 'INFO'] as const) {
-        expect(chip(lvl).closest('footer.status')).not.toBeNull();
+        expect(chip(lvl).closest('.log-bar')).not.toBeNull();
       }
-      expect(el.querySelector('.occ-nav')!.closest('footer.status')).toBeNull();
+      expect(el.querySelector('.occ-nav')!.closest('.log-bar')).not.toBeNull();
+      expect(el.querySelector('footer.status .sev-chip')).toBeNull();
     });
 
     it('F3 e Shift+F3 navegam ciclicamente entre erros por padrão e desligam autoScroll ao vivo', async () => {

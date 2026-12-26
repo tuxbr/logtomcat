@@ -1,14 +1,15 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
 /**
- * Faixa superior da tela do log: navegação entre ocorrências (ir para número, Anterior / Próxima — Shift+F3 / F3).
+ * Faixa superior da tela do log: contadores por severidade (conteúdo projetado) e navegação entre ocorrências (ir para número, Anterior / Próxima — Shift+F3 / F3).
  */
 @Component({
   selector: 'app-log-toolbar',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (showOccurrenceNav()) {
-      <div class="log-bar">
+    <div class="log-bar">
+      <ng-content />
+      @if (showOccurrenceNav()) {
         <div class="occ-nav" role="group" aria-label="Navegar entre ocorrências">
           @if (occurrenceTotal() > 0) {
             <input
@@ -58,8 +59,8 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
             </svg>
           </button>
         </div>
-      </div>
-    }
+      }
+    </div>
   `,
   styles: `
     :host { display: block; flex: none; }

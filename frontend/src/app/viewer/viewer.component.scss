@@ -441,11 +441,6 @@
   .filters-title { display: block; margin: 0; font-size: 1rem; font-weight: 650; }
   .filters .text, .filters .when { flex: none; width: 100%; max-width: none; }
 
-  // contadores numa linha própria do rodapé, acima do resto
-  .status { flex-wrap: wrap; gap: 4px 12px; height: auto; min-height: 28px; padding: 4px 12px; }
-  .severities { order: -1; flex: 0 0 100%; }
-  .file-name { flex: 1 1 0; text-align: right; }
-
-  .jump { right: 12px; bottom: 74px; }
+  .jump { right: 12px; }
   .hint { display: none; }
 }

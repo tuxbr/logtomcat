@@ -231,7 +231,15 @@
         (prev)="prevOccurrence()"
         (next)="nextOccurrence()"
         (goTo)="goToOccurrence($event)"
-      />
+      >
+        <app-severity-counters
+          [counts]="severityCounts()"
+          [activeSeverities]="activeSeverities()"
+          [disabled]="controlsDisabled()"
+          (toggleSeverity)="toggleSeverity($event)"
+          (clearSeverities)="clearSeverities()"
+        />
+      </app-log-toolbar>
     }
     <app-log-lines class="lines" [lines]="visibleLines()" [term]="highlightTerm()" [regex]="regex()"
                    [activeIndex]="activeLineIndex()" [coloredSeverities]="activeSeverities()"
@@ -261,15 +269,6 @@
             {{ connectionLost() ? 'Desconectado' : paused() ? 'Pausado' : 'Ao vivo' }}
           </span>
         }
-        <app-severity-counters
-          class="severities"
-          aria-live="off"
-          [counts]="severityCounts()"
-          [activeSeverities]="activeSeverities()"
-          [disabled]="controlsDisabled()"
-          (toggleSeverity)="toggleSeverity($event)"
-          (clearSeverities)="clearSeverities()"
-        />
         <span>{{ visibleLines().length.toLocaleString('pt-BR') }} {{ visibleLines().length === 1 ? 'linha' : 'linhas' }}</span>
         @if (mode() === 'live' && !autoScroll()) {
           <span class="hint">Rolagem parada: novas linhas chegam no fim</span>

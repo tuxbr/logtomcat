@@ -194,7 +194,7 @@ export class ViewerComponent implements OnInit {
   private readonly livePattern = computed(() => compilePattern(this.text(), this.regex()));
   private readonly highlightPattern = computed(() => compilePattern(this.highlightTerm(), this.regex()));
 
-  /** Severidades selecionadas no rodapé: colorem as linhas e são o alvo do F3, sem filtrar. */
+  /** Severidades selecionadas na faixa superior: colorem as linhas e são o alvo do F3, sem filtrar. */
   protected readonly activeSeverities = signal<ReadonlySet<SeverityLevel>>(new Set());
 
   /** Linhas exibidas. No modo ao vivo o texto filtra na tela; nos demais modos a lista já vem filtrada do agente. */

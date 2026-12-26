@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { SEVERITY_LEVELS, SeverityLevel } from './log-format';
 
-/** Contadores do rodapé do log, por severidade (ERROR / WARN / INFO); selecionar um deles colore as linhas dele. */
+/** Contadores da faixa superior do log, por severidade (ERROR / WARN / INFO); selecionar um deles colore as linhas dele. */
 @Component({
   selector: 'app-severity-counters',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -34,6 +34,7 @@ import { SEVERITY_LEVELS, SeverityLevel } from './log-format';
 
     .sev-counters {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 6px;
     }
@@ -43,7 +44,7 @@ import { SEVERITY_LEVELS, SeverityLevel } from './log-format';
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      height: 20px;
+      height: 24px;
       padding: 0 8px;
       font: 600 0.72rem var(--lt-mono);
       color: var(--lt-screen-text);
@@ -95,7 +96,7 @@ import { SEVERITY_LEVELS, SeverityLevel } from './log-format';
     }
 
     .sev-clear {
-      height: 20px;
+      height: 24px;
       padding: 0 8px;
       font: 500 0.74rem var(--lt-sans);
       color: var(--lt-screen-dim);
