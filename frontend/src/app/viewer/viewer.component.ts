@@ -14,13 +14,13 @@ import { AuthService } from '../core/auth.service';
 import { CATEGORY_LABEL, LogFileInfo, ServerAction, ServerCategory, ServerSummary } from '../core/models';
 import { LogLinesComponent } from './log-lines.component';
 import { LogToolbarComponent } from './log-toolbar.component';
+import { SeverityCountersComponent } from './severity-counters.component';
 import { LiveEvent, LiveStreamService } from './live-stream.service';
 import { ShortcutsDialogComponent } from './shortcuts-dialog.component';
 import {
   SeverityLevel,
   compilePattern,
   countBySeverity,
-  filterBySeverity,
   isCurrentFile,
   levelClass,
   matches,
@@ -81,6 +81,7 @@ const DEFAULT_JUMP_SEVERITIES: ReadonlySet<SeverityLevel> = new Set<SeverityLeve
     MatProgressBarModule,
     LogLinesComponent,
     LogToolbarComponent,
+    SeverityCountersComponent,
     ServerCategoryFilterComponent,
     NgTemplateOutlet,
   ],
@@ -193,24 +194,19 @@ export class ViewerComponent implements OnInit {
   private readonly livePattern = computed(() => compilePattern(this.text(), this.regex()));
   private readonly highlightPattern = computed(() => compilePattern(this.highlightTerm(), this.regex()));
 
-  /** Severidades selecionadas no filtro rápido; conjunto vazio exibe todas. */
+  /** Severidades selecionadas no rodapé: colorem as linhas e são o alvo do F3, sem filtrar. */
   protected readonly activeSeverities = signal<ReadonlySet<SeverityLevel>>(new Set());
 
-  /** No modo ao vivo o texto filtra na tela; nos demais modos a lista já vem filtrada do agente. */
-  private readonly textFilteredLines = computed(() => {
+  /** Linhas exibidas. No modo ao vivo o texto filtra na tela; nos demais modos a lista já vem filtrada do agente. */
+  protected readonly visibleLines = computed(() => {
     const all = this.lines();
     if (this.mode() !== 'live' || !this.text()) return all;
     const pattern = this.livePattern();
     return pattern ? all.filter((l) => pattern.test(l)) : all;
   });
 
-  /** Contagem por severidade nas linhas carregadas (antes do filtro rápido por severidade). */
-  protected readonly severityCounts = computed(() => countBySeverity(this.textFilteredLines()));
-
-  /** Linhas exibidas na tela após aplicar filtro textual ao vivo e filtro rápido por severidade. */
-  protected readonly visibleLines = computed(() =>
-    filterBySeverity(this.textFilteredLines(), this.activeSeverities()),
-  );
+  /** Contagem por severidade nas linhas exibidas. */
+  protected readonly severityCounts = computed(() => countBySeverity(this.visibleLines()));
 
   /** Índices em `visibleLines()` elegíveis para navegação com F3 / Shift+F3 (matches da busca ou erros/severidade). */
   protected readonly occurrenceIndices = computed<number[]>(() => {
