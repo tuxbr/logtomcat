@@ -1,6 +1,6 @@
 import { LogFileInfo } from '../core/models';
 
-export type LevelClass = 'sev' | 'warn' | '';
+export type LevelClass = 'sev' | 'warn' | 'info' | '';
 
 export type SeverityLevel = 'ERROR' | 'WARN' | 'INFO';
 
@@ -11,18 +11,22 @@ export interface Segment {
   hit: boolean;
 }
 
-type RawLevel = SeverityLevel | 'OTHER';
-
 const HEADER_SCAN = 120;
 const LEVEL_TOKEN =
   /(?:^|[\s[])(SEVERE|ERROR|FATAL|WARNING|WARN|INFO|DEBUG|TRACE|CONFIG|FINE|FINER|FINEST)(?=[\s\]:]|$)/;
-const ENTRY_START = /^(?:\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}|\d{2}-\w{3}-\d{4} \d{2}:|— )/;
+/** Em qualquer caixa (ex.: `[info]` do RabbitMQ), só em posição de nível: logo após a data ou entre colchetes. */
+const LEVEL_TOKEN_ANY_CASE =
+  /^(?:\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}|\d{2}-\w{3}-\d{4} \d{2}:)\S*\s+(SEVERE|ERROR|FATAL|WARNING|WARN|INFO|DEBUG|TRACE|CONFIG|FINE|FINER|FINEST)(?=[\s\]:]|$)|\[(SEVERE|ERROR|FATAL|WARNING|WARN|INFO|DEBUG|TRACE|CONFIG|FINE|FINER|FINEST)\]/i;
 
-function detectRawLevel(line: string): RawLevel | null {
+/** Severidade explícita no cabeçalho da linha (null em linhas de continuação ou níveis como DEBUG/TRACE). */
+export function logSeverity(line: string): SeverityLevel | null {
   const head = line.length > HEADER_SCAN ? line.slice(0, HEADER_SCAN) : line;
-  const match = LEVEL_TOKEN.exec(head);
+  const upper = LEVEL_TOKEN.exec(head);
+  const anyCase = LEVEL_TOKEN_ANY_CASE.exec(head);
+  // o primeiro nível da linha prevalece
+  const match = anyCase && (!upper || anyCase.index <= upper.index) ? anyCase : upper;
   if (!match) return null;
-  switch (match[1]) {
+  switch ((match[1] ?? match[2]).toUpperCase()) {
     case 'SEVERE':
     case 'ERROR':
     case 'FATAL':
@@ -33,14 +37,8 @@ function detectRawLevel(line: string): RawLevel | null {
     case 'INFO':
       return 'INFO';
     default:
-      return 'OTHER';
+      return null;
   }
-}
-
-/** Severidade explícita no cabeçalho da linha (null em linhas de continuação ou níveis como DEBUG/TRACE). */
-export function logSeverity(line: string): SeverityLevel | null {
-  const raw = detectRawLevel(line);
-  return raw === 'ERROR' || raw === 'WARN' || raw === 'INFO' ? raw : null;
 }
 
 /** Classe CSS da linha pelo nível de log. */
@@ -48,6 +46,7 @@ export function levelClass(line: string): LevelClass {
   const sev = logSeverity(line);
   if (sev === 'ERROR') return 'sev';
   if (sev === 'WARN') return 'warn';
+  if (sev === 'INFO') return 'info';
   return '';
 }
 
@@ -59,26 +58,6 @@ export function countBySeverity(lines: readonly string[]): Record<SeverityLevel,
     if (sev) counts[sev]++;
   }
   return counts;
-}
-
-/**
- * Filtra linhas pelas severidades selecionadas; conjunto vazio devolve todas.
- * Linhas de continuação (ex.: stack trace) herdam a severidade da entrada imediatamente anterior.
- */
-export function filterBySeverity(lines: string[], active: ReadonlySet<SeverityLevel>): string[] {
-  if (active.size === 0) return lines;
-  const out: string[] = [];
-  let current: SeverityLevel | null = null;
-  for (const line of lines) {
-    const raw = detectRawLevel(line);
-    if (raw === 'ERROR' || raw === 'WARN' || raw === 'INFO') {
-      current = raw;
-    } else if (raw === 'OTHER' || ENTRY_START.test(line)) {
-      current = null;
-    }
-    if (current !== null && active.has(current)) out.push(line);
-  }
-  return out;
 }
 
 /** Compila o padrão de busca (sem flag global) uma única vez; devolve null se vazio ou regex inválida. */

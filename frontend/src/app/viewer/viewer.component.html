@@ -223,22 +223,18 @@
     }
     @if (server() && file()) {
       <app-log-toolbar
-        [counts]="severityCounts()"
-        [activeSeverities]="activeSeverities()"
         [occurrencePos]="activeOccurrencePos()"
         [occurrenceTotal]="occurrenceIndices().length"
         [occurrenceTotalLabel]="occurrenceTotalLabel()"
         [showOccurrenceNav]="occurrenceIndices().length > 0 || highlightTerm() !== ''"
         [disabled]="controlsDisabled()"
-        (toggleSeverity)="toggleSeverity($event)"
-        (clearSeverities)="clearSeverities()"
         (prev)="prevOccurrence()"
         (next)="nextOccurrence()"
         (goTo)="goToOccurrence($event)"
       />
     }
     <app-log-lines class="lines" [lines]="visibleLines()" [term]="highlightTerm()" [regex]="regex()"
-                   [activeIndex]="activeLineIndex()"
+                   [activeIndex]="activeLineIndex()" [coloredSeverities]="activeSeverities()"
                    [autoScroll]="autoScroll() && !paused()" (userScrolledUp)="autoScroll.set(!$event)" />
     @if (serversLoaded() && servers().length === 0 && !isAdmin()) {
       <div class="screen-empty">
@@ -265,6 +261,15 @@
             {{ connectionLost() ? 'Desconectado' : paused() ? 'Pausado' : 'Ao vivo' }}
           </span>
         }
+        <app-severity-counters
+          class="severities"
+          aria-live="off"
+          [counts]="severityCounts()"
+          [activeSeverities]="activeSeverities()"
+          [disabled]="controlsDisabled()"
+          (toggleSeverity)="toggleSeverity($event)"
+          (clearSeverities)="clearSeverities()"
+        />
         <span>{{ visibleLines().length.toLocaleString('pt-BR') }} {{ visibleLines().length === 1 ? 'linha' : 'linhas' }}</span>
         @if (mode() === 'live' && !autoScroll()) {
           <span class="hint">Rolagem parada: novas linhas chegam no fim</span>

@@ -1202,33 +1202,46 @@ describe('ViewerComponent', () => {
       return { ...ctx, chip, nextBtn, prevBtn, occInput, occText, typeOcc, press };
     }
 
-    it('exibe contagens por severidade e filtra mantendo stack trace das entradas', async () => {
+    it('exibe contagens por severidade e só colore as linhas selecionadas, sem filtrar', async () => {
       const { fixture, c, el, chip } = await openWith(SAMPLE);
+      const count = (cls: string) => el.querySelectorAll(`.line${cls}`).length;
+      const colored = () => ({ error: count('.sev'), warn: count('.warn'), info: count('.info') });
+      const click = async (button: HTMLButtonElement) => {
+        button.click();
+        await fixture.whenStable();
+        expect(c['visibleLines']()).toEqual(SAMPLE);
+        expect(count('')).toBe(SAMPLE.length);
+      };
       expect(chip('ERROR').textContent).toContain('2');
       expect(chip('WARN').textContent).toContain('2');
       expect(chip('INFO').textContent).toContain('2');
       expect(el.querySelector('.sev-clear')).toBeNull();
+      await vi.waitFor(() => expect(count('')).toBe(SAMPLE.length));
+      expect(colored()).toEqual({ error: 0, warn: 0, info: 0 });
 
-      chip('ERROR').click();
-      await fixture.whenStable();
+      await click(chip('ERROR'));
       expect(chip('ERROR').getAttribute('aria-pressed')).toBe('true');
-      expect(c['visibleLines']()).toEqual([
-        '2026-12-18 10:00:02 ERROR falha ao gravar',
-        'java.lang.IllegalStateException: banco',
-        '\tat br.isgh.Repo.save(Repo.java:42)',
-        '2026-12-18 10:00:05 SEVERE erro critico no banco',
-      ]);
+      expect(colored()).toEqual({ error: 2, warn: 0, info: 0 });
 
-      // seleção múltipla: adiciona WARN
-      chip('WARN').click();
-      await fixture.whenStable();
-      expect(c['visibleLines']().length).toBe(6);
+      // seleção múltipla
+      await click(chip('WARN'));
+      await click(chip('INFO'));
+      expect(colored()).toEqual({ error: 2, warn: 2, info: 2 });
 
-      // limpar restaura todas as linhas
-      (el.querySelector('.sev-clear') as HTMLButtonElement).click();
-      await fixture.whenStable();
-      expect(c['visibleLines']()).toEqual(SAMPLE);
+      await click(chip('ERROR'));
+      expect(colored()).toEqual({ error: 0, warn: 2, info: 2 });
+
+      await click(el.querySelector('.sev-clear') as HTMLButtonElement);
+      expect(colored()).toEqual({ error: 0, warn: 0, info: 0 });
       expect(el.querySelector('.sev-clear')).toBeNull();
+    });
+
+    it('contadores por severidade ficam no rodapé e a navegação entre ocorrências no topo', async () => {
+      const { el, chip } = await openWith(SAMPLE);
+      for (const lvl of ['ERROR', 'WARN', 'INFO'] as const) {
+        expect(chip(lvl).closest('footer.status')).not.toBeNull();
+      }
+      expect(el.querySelector('.occ-nav')!.closest('footer.status')).toBeNull();
     });
 
     it('F3 e Shift+F3 navegam ciclicamente entre erros por padrão e desligam autoScroll ao vivo', async () => {
@@ -1267,7 +1280,7 @@ describe('ViewerComponent', () => {
       expect(occInput()?.value).toBe('2');
     });
 
-    it('com filtro de severidade WARN navega entre avisos', async () => {
+    it('com WARN selecionado navega entre avisos', async () => {
       const { fixture, c, chip, nextBtn, occInput, occText } = await openWith(SAMPLE, 'tail');
       chip('WARN').click();
       await fixture.whenStable();
@@ -1275,45 +1288,45 @@ describe('ViewerComponent', () => {
 
       nextBtn().click();
       await fixture.whenStable();
-      expect(c['activeLineIndex']()).toBe(0);
+      expect(c['activeLineIndex']()).toBe(1);
       expect(occInput()?.value).toBe('1');
 
       nextBtn().click();
       await fixture.whenStable();
-      expect(c['activeLineIndex']()).toBe(1);
+      expect(c['activeLineIndex']()).toBe(6);
       expect(occInput()?.value).toBe('2');
     });
 
-    it('permite informar o número da ocorrência desejada nos registros filtrados por severidade', async () => {
+    it('permite informar o número da ocorrência desejada entre as severidades selecionadas', async () => {
       const { fixture, c, chip, occInput, occText, typeOcc, press } = await openWith(SAMPLE, 'tail');
       chip('ERROR').click();
       chip('WARN').click();
       await fixture.whenStable();
-      // visibleLines: [0: WARN, 1: ERROR, 2: exc, 3: at, 4: WARN, 5: SEVERE] -> 4 ocorrências (índices 0, 1, 4, 5)
+      // WARN e ERROR/SEVERE em SAMPLE: índices 1, 2, 6 e 7
       expect(occText()).toBe('/ 4 ocorrências');
 
       await typeOcc('3', 'enter');
-      expect(c['activeLineIndex']()).toBe(4);
+      expect(c['activeLineIndex']()).toBe(6);
       expect(occInput()?.value).toBe('3');
 
       // F3 continua a partir da ocorrência digitada
       await press('F3');
-      expect(c['activeLineIndex']()).toBe(5);
+      expect(c['activeLineIndex']()).toBe(7);
       expect(occInput()?.value).toBe('4');
 
       // valor acima do máximo é limitado ao último registro
       await typeOcc('99', 'blur');
-      expect(c['activeLineIndex']()).toBe(5);
+      expect(c['activeLineIndex']()).toBe(7);
       expect(occInput()?.value).toBe('4');
 
       // valor 0 é limitado ao primeiro registro
       await typeOcc('0', 'enter');
-      expect(c['activeLineIndex']()).toBe(0);
+      expect(c['activeLineIndex']()).toBe(1);
       expect(occInput()?.value).toBe('1');
 
       // entrada inválida restaura o valor atual sem mover a seleção
       await typeOcc('abc', 'enter');
-      expect(c['activeLineIndex']()).toBe(0);
+      expect(c['activeLineIndex']()).toBe(1);
       expect(occInput()?.value).toBe('1');
     });
 

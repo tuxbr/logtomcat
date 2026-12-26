@@ -1,7 +1,6 @@
 import {
   compilePattern,
   countBySeverity,
-  filterBySeverity,
   highlight,
   highlightWithPattern,
   levelClass,
@@ -17,7 +16,7 @@ describe('log-format', () => {
     expect(levelClass('2026-12-18 14:05:43 ERROR algo')).toBe('sev');
     expect(levelClass('18-Dec-2026 14:05:43.998 WARNING [x] y')).toBe('warn');
     expect(levelClass('x WARN y')).toBe('warn');
-    expect(levelClass('18-Dec-2026 14:05:43.998 INFO [x] y')).toBe('');
+    expect(levelClass('18-Dec-2026 14:05:43.998 INFO [x] y')).toBe('info');
     expect(levelClass('\tat x')).toBe('');
   });
 
@@ -35,6 +34,23 @@ describe('log-format', () => {
     expect(logSeverity('\tat br.isgh.App.main(App.java:10)')).toBeNull();
   });
 
+  it('logSeverity ignora a caixa do nível entre colchetes ou logo após a data', () => {
+    expect(logSeverity('2026-12-25 23:03:02.462498+00:00 [info] <0.343817.0> connection')).toBe('INFO');
+    expect(logSeverity('2026-12-25 23:03:02.462498+00:00 [warning] <0.1.0> aviso')).toBe('WARN');
+    expect(logSeverity('2026/12/25 23:03:02 [Error] 7#7: falha')).toBe('ERROR');
+    expect(logSeverity('2026-12-25T23:03:02Z info subiu')).toBe('INFO');
+    expect(logSeverity('2026-12-25 23:03:02 [debug] detalhe')).toBeNull();
+    // o primeiro nível prevalece, qualquer que seja a caixa
+    expect(logSeverity('2026-12-25 23:03:02 [info] resposta com ERROR 500')).toBe('INFO');
+    expect(logSeverity('2026-12-25 23:03:02 INFO resposta [error]')).toBe('INFO');
+  });
+
+  it('logSeverity não confunde palavras do texto com nível', () => {
+    expect(logSeverity('Error: boom')).toBeNull();
+    expect(logSeverity('Caused by: java.io.IOException: error reading')).toBeNull();
+    expect(logSeverity('2026-12-25 23:03:02 conexão com error no destino')).toBeNull();
+  });
+
   it('countBySeverity conta apenas cabeçalhos de entrada', () => {
     const sample = [
       '2026-12-18 10:00:00 INFO inicio',
@@ -46,32 +62,6 @@ describe('log-format', () => {
       '2026-12-18 10:00:04 SEVERE travou',
     ];
     expect(countBySeverity(sample)).toEqual({ ERROR: 2, WARN: 1, INFO: 1 });
-  });
-
-  it('filterBySeverity preserva stack trace da entrada e interrompe em DEBUG, nova data ou marcador', () => {
-    const sample = [
-      '2026-12-18 10:00:00 INFO inicio',
-      '2026-12-18 10:00:01 ERROR falhou',
-      'java.lang.NullPointerException: x',
-      '\tat br.isgh.App.run(App.java:10)',
-      '2026-12-18 10:00:02 DEBUG detalhe',
-      'linha continua debug',
-      '2026-12-18 10:00:03 WARN lento',
-      '— arquivo reiniciado —',
-      '2026-12-18 10:00:04 sem nivel explicito',
-    ];
-    expect(filterBySeverity(sample, new Set())).toBe(sample);
-    expect(filterBySeverity(sample, new Set(['ERROR']))).toEqual([
-      '2026-12-18 10:00:01 ERROR falhou',
-      'java.lang.NullPointerException: x',
-      '\tat br.isgh.App.run(App.java:10)',
-    ]);
-    expect(filterBySeverity(sample, new Set(['ERROR', 'WARN']))).toEqual([
-      '2026-12-18 10:00:01 ERROR falhou',
-      'java.lang.NullPointerException: x',
-      '\tat br.isgh.App.run(App.java:10)',
-      '2026-12-18 10:00:03 WARN lento',
-    ]);
   });
 
   it('compilePattern e highlightWithPattern reutilizam o padrão compilado', () => {
