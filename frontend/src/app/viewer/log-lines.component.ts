@@ -4,6 +4,7 @@ import {
   DestroyRef,
   Injector,
   afterNextRender,
+  computed,
   effect,
   inject,
   input,
@@ -12,7 +13,10 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CdkVirtualScrollViewport, ScrollingModule } from '@angular/cdk/scrolling';
-import { highlight, levelClass } from './log-format';
+import { compilePattern, highlightWithPattern, levelClass } from './log-format';
+
+/** Altura fixa de cada linha no viewport virtual (px). */
+const ITEM_SIZE = 20;
 
 /** Distância do fim (px) abaixo da qual consideramos que o usuário está "no fim". */
 const BOTTOM_SLACK = 40;
@@ -27,8 +31,8 @@ const BOTTOM_SLACK = 40;
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <cdk-virtual-scroll-viewport class="viewport" [itemSize]="20" minBufferPx="600" maxBufferPx="1200">
-      <div *cdkVirtualFor="let line of lines(); let i = index; trackBy: trackByIndex" class="line" [class]="levelClass(line)">
-        <span class="no" aria-hidden="true">{{ i + 1 }}</span>@for (seg of highlight(line, term(), regex()); track $index) {<span [class.hit]="seg.hit">{{ seg.text }}</span>}
+      <div *cdkVirtualFor="let line of lines(); let i = index; trackBy: trackByIndex" class="line" [class]="levelClass(line)" [class.active]="i === activeIndex()">
+        <span class="no" aria-hidden="true">{{ i + 1 }}</span>@for (seg of highlight(line); track $index) {<span [class.hit]="seg.hit">{{ seg.text }}</span>}
       </div>
     </cdk-virtual-scroll-viewport>
   `,
@@ -72,6 +76,18 @@ const BOTTOM_SLACK = 40;
     .line:hover { background: var(--lt-petrol-2); }
     .sev { color: var(--lt-severe); border-left-color: var(--lt-severe); background: rgba(255, 123, 114, 0.07); }
     .warn { color: var(--lt-warning); border-left-color: var(--lt-warning); }
+    .line.active {
+      background: rgba(60, 196, 207, 0.22);
+      box-shadow: inset 0 1px 0 rgba(60, 196, 207, 0.45), inset 0 -1px 0 rgba(60, 196, 207, 0.45);
+    }
+    .line.sev.active {
+      background: rgba(255, 123, 114, 0.22);
+      box-shadow: inset 0 1px 0 rgba(255, 123, 114, 0.5), inset 0 -1px 0 rgba(255, 123, 114, 0.5);
+    }
+    .line.warn.active {
+      background: rgba(240, 180, 41, 0.2);
+      box-shadow: inset 0 1px 0 rgba(240, 180, 41, 0.48), inset 0 -1px 0 rgba(240, 180, 41, 0.48);
+    }
     .hit { background: var(--lt-hit); color: #1d1600; border-radius: 2px; }
   `,
 })
@@ -80,17 +96,21 @@ export class LogLinesComponent {
   readonly term = input('');
   readonly regex = input(false);
   readonly autoScroll = input(false);
+  readonly activeIndex = input<number | null>(null);
   readonly userScrolledUp = output<boolean>();
 
   private readonly viewport = viewChild.required(CdkVirtualScrollViewport);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
+  private readonly highlightPattern = computed(() => compilePattern(this.term(), this.regex()));
   private awayFromBottom = false;
   private lastTop = 0;
   private frame = 0;
 
   protected readonly levelClass = levelClass;
-  protected readonly highlight = highlight;
+  protected highlight(line: string) {
+    return highlightWithPattern(line, this.highlightPattern());
+  }
   protected trackByIndex = (i: number) => i;
 
   constructor() {
@@ -113,6 +133,17 @@ export class LogLinesComponent {
   /** Rola até a última linha (usado pelo botão "Ir para o fim"). */
   scrollToEnd(): void {
     this.stickToEnd();
+  }
+
+  /** Centraliza a linha indicada no viewport virtual (usado na navegação entre ocorrências). */
+  scrollToIndex(index: number): void {
+    cancelAnimationFrame(this.frame);
+    const el = this.viewport().elementRef.nativeElement;
+    const height = el.clientHeight || 0;
+    const offset = Math.max(0, index * ITEM_SIZE - Math.floor(height / 2) + ITEM_SIZE / 2);
+    this.viewport().scrollToOffset(offset);
+    this.lastTop = offset;
+    this.awayFromBottom = this.viewport().measureScrollOffset('bottom') > BOTTOM_SLACK;
   }
 
   /** A altura da área mudou: a lista virtual só percebe sozinha quando a janela é redimensionada. */
