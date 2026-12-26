@@ -2,6 +2,7 @@ package br.isgh.logtomcat.dockeragent.logs;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -13,9 +14,15 @@ public class EntryGrouper {
     private static final int LEVEL_SCAN_CHARS = 80;
     private static final String LEVELS = "TRACE|DEBUG|INFO|WARN|WARNING|ERROR|FATAL|SEVERE";
 
+    private static final String DATE = "(?:\\d{4}-\\d{2}-\\d{2}[T ]\\d{2}:\\d{2}|\\d{2}-\\w{3}-\\d{4} \\d{2}:)";
+    /** Nivel entre colchetes, em qualquer caixa (ex.: [info] do RabbitMQ). */
+    private static final String BRACKETED = "\\[((?i:" + LEVELS + "))\\]";
+
     private static final Pattern START = Pattern.compile(
-            "^(?:\\d{4}-\\d{2}-\\d{2}[T ]\\d{2}:\\d{2}|\\d{2}-\\w{3}-\\d{4} \\d{2}:|\\[?(?:" + LEVELS + ")\\b)");
-    private static final Pattern LEVEL = Pattern.compile("\\b(" + LEVELS + ")\\b");
+            "^(?:" + DATE + "|\\[?(?:" + LEVELS + ")\\b|" + BRACKETED + ")");
+    /** Fora dos colchetes ou da posicao logo apos a data, so maiusculas: "error" no meio do texto nao e nivel. */
+    private static final Pattern LEVEL = Pattern.compile(
+            "^" + DATE + "\\S*\\s+((?i:" + LEVELS + "))(?=[\\s\\]:]|$)|" + BRACKETED + "|\\b(" + LEVELS + ")\\b");
 
     private final ZoneId zone;
     private LocalDateTime timestamp;
@@ -73,10 +80,12 @@ public class EntryGrouper {
         if (!m.find()) {
             return null;
         }
-        return switch (m.group(1)) {
+        String found = m.group(1) != null ? m.group(1) : m.group(2) != null ? m.group(2) : m.group(3);
+        String name = found.toUpperCase(Locale.ROOT);
+        return switch (name) {
             case "WARNING" -> "WARN";
             case "SEVERE" -> "ERROR";
-            default -> m.group(1);
+            default -> name;
         };
     }
 }

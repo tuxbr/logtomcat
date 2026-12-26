@@ -71,6 +71,27 @@ class EntryGrouperTest {
     }
 
     @Test
+    void nivelIgnoraCaixaEntreColchetesOuAposData() {
+        List<LogEntry> r = feed(
+                line("2026-12-25T23:03:02Z", "2026-12-25 23:03:02.462498+00:00 [info] <0.343817.0> ERROR no corpo"),
+                line("2026-12-25T23:03:03Z", "[warning] a"),
+                line("2026-12-25T23:03:04Z", "2026-12-25T23:03:04Z error b"));
+        assertEquals(3, r.size());
+        assertEquals("INFO", r.get(0).level());
+        assertEquals("WARN", r.get(1).level());
+        assertEquals("ERROR", r.get(2).level());
+    }
+
+    @Test
+    void palavraDoTextoNaoAbreEntradaNemViraNivel() {
+        List<LogEntry> r = feed(
+                line("2026-12-25T23:03:02Z", "2026-12-25 23:03:02 conexao com error"),
+                line("2026-12-25T23:03:02Z", "Error: boom"));
+        assertEquals(1, r.size());
+        assertNull(r.get(0).level());
+    }
+
+    @Test
     void dataEstiloCatalinaAbreEntrada() {
         List<LogEntry> r = feed(
                 line("2026-12-19T19:59:56Z", "19-Dec-2026 16:59:56.211 INFO [main] x"),
