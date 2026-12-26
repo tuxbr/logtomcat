@@ -150,5 +150,21 @@
         "text": "Adapta abas e split view ao modo escuro"
       }
     ]
+  },
+  {
+    "id": 10,
+    "version": "1.0.6",
+    "date": "2026-12-26",
+    "lastCommit": "7f05100a670f41a1f1adc57163eb06d3b023d21e",
+    "items": [
+      {
+        "type": "CORRECAO",
+        "text": "Ignora maiúsculas no nível do log"
+      },
+      {
+        "type": "NOVO",
+        "text": "Põe níveis no rodapé e colore ao clicar"
+      }
+    ]
   }
 ]
