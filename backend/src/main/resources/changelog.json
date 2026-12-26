@@ -110,5 +110,25 @@
         "text": "Remove versão do título do modal"
       }
     ]
+  },
+  {
+    "id": 8,
+    "version": "1.0.4",
+    "date": "2026-12-26",
+    "lastCommit": "d02b69f70b2c6019f4613446a3f0a8ea02856049",
+    "items": [
+      {
+        "type": "NOVO",
+        "text": "Adiciona filtro rápido por severidade e atalhos"
+      },
+      {
+        "type": "NOVO",
+        "text": "Ajusta visualização do contador de severidade"
+      },
+      {
+        "type": "NOVO",
+        "text": "Permite que o usuário informe o número da ocorrência na barra de navegação de ocorrências"
+      }
+    ]
   }
 ]
