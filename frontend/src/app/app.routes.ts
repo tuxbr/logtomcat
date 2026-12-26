@@ -20,7 +20,7 @@ export const routes: Routes = [
       {
         path: '',
         pathMatch: 'full',
-        loadComponent: () => import('./viewer/viewer.component').then((m) => m.ViewerComponent),
+        loadComponent: () => import('./viewer/viewer-workspace.component').then((m) => m.ViewerWorkspaceComponent),
       },
       {
         path: 'admin',
