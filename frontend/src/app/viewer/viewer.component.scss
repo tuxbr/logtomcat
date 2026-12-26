@@ -143,11 +143,24 @@
 // O Material centraliza os filhos do rótulo; aqui "linhas" segue a linha de base de "Últimas".
 .modes .wide { vertical-align: baseline; }
 
-.pause { padding: 0 14px 0 11px; }
+.pause {
+  --mat-button-filled-horizontal-padding: 0;
+  min-width: var(--ctl-h);
+  width: var(--ctl-h);
+  padding: 0;
+
+  &.has-pending {
+    width: auto;
+    padding: 0 10px;
+  }
+}
 
 .download {
+  --mat-button-outlined-horizontal-padding: 0;
   margin-left: auto;
-  padding: 0 12px 0 10px;
+  min-width: var(--ctl-h);
+  width: var(--ctl-h);
+  padding: 0;
 }
 
 .pending {
@@ -358,8 +371,7 @@
 @media (max-width: 900px) {
   :host { --ctl-h: 40px; }
 
-  .wide,
-  .download .lbl { display: none; }
+  .wide { display: none; }
 
   .work { padding: 10px; gap: 8px; }
 
@@ -417,13 +429,9 @@
 
   .source { grid-column: 1; max-width: none; }
   .download {
-    --mat-button-outlined-horizontal-padding: 0;
     grid-column: 2;
     grid-row: 1;
-    min-width: var(--ctl-h);
-    width: var(--ctl-h);
     margin: 0;
-    padding: 0;
   }
   .modes { grid-column: 1 / -1; display: flex; }
   .modes mat-button-toggle { flex: 1; }

@@ -676,6 +676,7 @@ describe('ViewerComponent', () => {
     await fixture.whenStable();
     const a = el.querySelector('a[download]') as HTMLAnchorElement;
     expect(a.getAttribute('href')).toBe('/api/servers/1/files/catalina.out/download');
+    expect(a.textContent?.trim()).toBe('');
   });
 
   describe('recarregar lista de arquivos', () => {
@@ -815,16 +816,23 @@ describe('ViewerComponent', () => {
 
     it('pausa acumula sem exibir e retomar exibe tudo', async () => {
       const { fixture, c, es, el } = await openLive();
+      const pauseBtn = el.querySelector('.pause') as HTMLButtonElement;
+      expect(pauseBtn.title).toBe('Pausar');
+      expect(pauseBtn.textContent?.trim()).toBe('');
       c['togglePause']();
       lines(es, 'x', 'y');
       await fixture.whenStable();
       expect(c['lines']()).toEqual(['antiga']);
       expect(c['pending']()).toEqual(['x', 'y']);
-      expect(el.textContent).toContain('Continuar');
+      expect(pauseBtn.title).toBe('Continuar');
+      expect(pauseBtn.getAttribute('aria-label')).toBe('Continuar');
+      expect(pauseBtn.textContent?.trim()).toBe('2');
       c['togglePause']();
       await fixture.whenStable();
       expect(c['lines']()).toEqual(['antiga', 'x', 'y']);
       expect(c['pending']()).toEqual([]);
+      expect(pauseBtn.title).toBe('Pausar');
+      expect(pauseBtn.textContent?.trim()).toBe('');
     });
 
     it('reset insere a linha "— arquivo reiniciado —"', async () => {
