@@ -1237,7 +1237,9 @@ describe('ViewerComponent', () => {
     });
 
     it('contadores por severidade e navegação entre ocorrências ficam na faixa superior', async () => {
-      const { el, chip } = await openWith(SAMPLE);
+      const { fixture, el, chip } = await openWith(SAMPLE);
+      chip('ERROR').click();
+      await fixture.whenStable();
       for (const lvl of ['ERROR', 'WARN', 'INFO'] as const) {
         expect(chip(lvl).closest('.log-bar')).not.toBeNull();
       }
@@ -1246,7 +1248,15 @@ describe('ViewerComponent', () => {
     });
 
     it('F3 e Shift+F3 navegam ciclicamente entre erros por padrão e desligam autoScroll ao vivo', async () => {
-      const { c, occInput, occText, press } = await openWith(SAMPLE);
+      const { fixture, c, chip, occInput, occText, press } = await openWith(SAMPLE);
+      // sem filtro a navegação fica oculta, mas F3 já mira os erros
+      expect(occInput()).toBeNull();
+      await press('F3');
+      expect(c['activeLineIndex']()).toBe(2);
+      c['autoScroll'].set(true);
+
+      chip('ERROR').click();
+      await fixture.whenStable();
       expect(occInput()?.value).toBe('');
       expect(occText()).toBe('/ 2 erros');
       expect(c['activeLineIndex']()).toBeNull();
@@ -1275,10 +1285,9 @@ describe('ViewerComponent', () => {
     });
 
     it('Shift+F3 sem seleção inicial vai direto ao último erro', async () => {
-      const { c, occInput, press } = await openWith(SAMPLE, 'tail');
+      const { c, press } = await openWith(SAMPLE, 'tail');
       await press('F3', { shiftKey: true });
       expect(c['activeLineIndex']()).toBe(7);
-      expect(occInput()?.value).toBe('2');
     });
 
     it('com WARN selecionado navega entre avisos', async () => {
@@ -1332,7 +1341,8 @@ describe('ViewerComponent', () => {
     });
 
     it('Esc no campo de número da ocorrência cancela edição sem restaurar o log maximizado', async () => {
-      const { fixture, c, occInput } = await openWith(SAMPLE, 'tail');
+      const { fixture, c, chip, occInput } = await openWith(SAMPLE, 'tail');
+      chip('ERROR').click();
       c['setLogExpanded'](true);
       await fixture.whenStable();
       const input = occInput()!;
@@ -1368,12 +1378,26 @@ describe('ViewerComponent', () => {
       expect(prevBtn().disabled).toBe(true);
     });
 
-    it('oculta a navegação de ocorrências quando não há erros nem busca ativa', async () => {
-      const { el } = await openWith([
-        '2026-12-18 10:00:00 INFO servidor iniciado',
-        '2026-12-18 10:00:01 WARN pool quase cheio',
-      ]);
-      expect(el.querySelector('.occ-nav')).toBeNull();
+    it('só mostra a navegação de ocorrências com texto ou severidade ativos', async () => {
+      const { fixture, c, el, chip } = await openWith(SAMPLE);
+      const nav = () => el.querySelector('.occ-nav');
+      expect(nav()).toBeNull();
+
+      chip('ERROR').click();
+      await fixture.whenStable();
+      expect(nav()).not.toBeNull();
+
+      chip('ERROR').click();
+      await fixture.whenStable();
+      expect(nav()).toBeNull();
+
+      c['text'].set('banco');
+      await fixture.whenStable();
+      expect(nav()).not.toBeNull();
+
+      c['text'].set('');
+      await fixture.whenStable();
+      expect(nav()).toBeNull();
     });
 
     it('F3 fica bloqueado enquanto o modal de atalhos está aberto', async () => {

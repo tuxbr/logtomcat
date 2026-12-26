@@ -226,7 +226,7 @@
         [occurrencePos]="activeOccurrencePos()"
         [occurrenceTotal]="occurrenceIndices().length"
         [occurrenceTotalLabel]="occurrenceTotalLabel()"
-        [showOccurrenceNav]="occurrenceIndices().length > 0 || highlightTerm() !== ''"
+        [showOccurrenceNav]="highlightTerm() !== '' || activeSeverities().size > 0"
         [disabled]="controlsDisabled()"
         (prev)="prevOccurrence()"
         (next)="nextOccurrence()"
