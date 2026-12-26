@@ -221,7 +221,21 @@
     @if (loading()) {
       <mat-progress-bar class="progress" mode="indeterminate" />
     }
+    @if (server() && file()) {
+      <app-log-toolbar
+        [counts]="severityCounts()"
+        [activeSeverities]="activeSeverities()"
+        [occurrenceSummary]="occurrenceSummary()"
+        [occurrenceTotal]="occurrenceIndices().length"
+        [disabled]="controlsDisabled()"
+        (toggleSeverity)="toggleSeverity($event)"
+        (clearSeverities)="clearSeverities()"
+        (prev)="prevOccurrence()"
+        (next)="nextOccurrence()"
+      />
+    }
     <app-log-lines class="lines" [lines]="visibleLines()" [term]="highlightTerm()" [regex]="regex()"
+                   [activeIndex]="activeLineIndex()"
                    [autoScroll]="autoScroll() && !paused()" (userScrolledUp)="autoScroll.set(!$event)" />
     @if (serversLoaded() && servers().length === 0 && !isAdmin()) {
       <div class="screen-empty">

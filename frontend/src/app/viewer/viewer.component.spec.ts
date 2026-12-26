@@ -452,7 +452,7 @@ describe('ViewerComponent', () => {
       expect(ev.defaultPrevented).toBe(true);
       expect(dialogs()).toBe(1);
       const text = document.querySelector('app-shortcuts-dialog')!.textContent!;
-      for (const k of ['Servidor', 'Container', 'Maximizar', 'Esc', 'F1']) expect(text).toContain(k);
+      for (const k of ['Servidor', 'Container', 'F3', 'Shift+F3', 'Maximizar', 'Esc', 'F1']) expect(text).toContain(k);
 
       await press('F1');
       expect(dialogs()).toBe(1);
@@ -1152,6 +1152,153 @@ describe('ViewerComponent', () => {
       expect(FakeEventSource.instances.length).toBe(1);
       expect(FakeEventSource.open.length).toBe(0);
       expect(el.textContent).toContain('Você não tem mais permissão para esta ação.');
+    });
+  });
+
+  describe('filtro rápido por severidade e navegação entre ocorrências', () => {
+    const SAMPLE = [
+      '2026-12-18 10:00:00 INFO servidor iniciado',
+      '2026-12-18 10:00:01 WARN pool quase cheio',
+      '2026-12-18 10:00:02 ERROR falha ao gravar',
+      'java.lang.IllegalStateException: banco',
+      '\tat br.isgh.Repo.save(Repo.java:42)',
+      '2026-12-18 10:00:03 INFO requisicao ok',
+      '2026-12-18 10:00:04 WARN tempo limite alto',
+      '2026-12-18 10:00:05 SEVERE erro critico no banco',
+    ];
+
+    async function openWith(initialLines: string[], mode: 'live' | 'tail' = 'live') {
+      const ctx = await setup();
+      if (mode === 'tail') ctx.c['mode'].set('tail');
+      ctx.c['selectServer'](1);
+      http.expectOne('/api/servers/1/files').flush(files('catalina.out'));
+      await ctx.fixture.whenStable();
+      expectTail(1, 'catalina.out').flush({ lines: initialLines });
+      await ctx.fixture.whenStable();
+      const chip = (lvl: 'ERROR' | 'WARN' | 'INFO') =>
+        ctx.el.querySelector(`.sev-chip[data-level="${lvl}"]`) as HTMLButtonElement;
+      const nextBtn = () => ctx.el.querySelector('button[aria-label="Próxima ocorrência"]') as HTMLButtonElement;
+      const prevBtn = () => ctx.el.querySelector('button[aria-label="Ocorrência anterior"]') as HTMLButtonElement;
+      const occText = () => ctx.el.querySelector('.occ-count')?.textContent?.trim();
+      const press = async (key: string, init: KeyboardEventInit = {}) => {
+        const ev = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+        document.dispatchEvent(ev);
+        await ctx.fixture.whenStable();
+        return ev;
+      };
+      return { ...ctx, chip, nextBtn, prevBtn, occText, press };
+    }
+
+    it('exibe contagens por severidade e filtra mantendo stack trace das entradas', async () => {
+      const { fixture, c, el, chip } = await openWith(SAMPLE);
+      expect(chip('ERROR').textContent).toContain('2');
+      expect(chip('WARN').textContent).toContain('2');
+      expect(chip('INFO').textContent).toContain('2');
+      expect(el.querySelector('.sev-clear')).toBeNull();
+
+      chip('ERROR').click();
+      await fixture.whenStable();
+      expect(chip('ERROR').getAttribute('aria-pressed')).toBe('true');
+      expect(c['visibleLines']()).toEqual([
+        '2026-12-18 10:00:02 ERROR falha ao gravar',
+        'java.lang.IllegalStateException: banco',
+        '\tat br.isgh.Repo.save(Repo.java:42)',
+        '2026-12-18 10:00:05 SEVERE erro critico no banco',
+      ]);
+
+      // seleção múltipla: adiciona WARN
+      chip('WARN').click();
+      await fixture.whenStable();
+      expect(c['visibleLines']().length).toBe(6);
+
+      // limpar restaura todas as linhas
+      (el.querySelector('.sev-clear') as HTMLButtonElement).click();
+      await fixture.whenStable();
+      expect(c['visibleLines']()).toEqual(SAMPLE);
+      expect(el.querySelector('.sev-clear')).toBeNull();
+    });
+
+    it('F3 e Shift+F3 navegam ciclicamente entre erros por padrão e desligam autoScroll ao vivo', async () => {
+      const { c, occText, press } = await openWith(SAMPLE);
+      expect(occText()).toBe('2 erros');
+      expect(c['activeLineIndex']()).toBeNull();
+      expect(c['autoScroll']()).toBe(true);
+
+      const ev1 = await press('F3');
+      expect(ev1.defaultPrevented).toBe(true);
+      expect(c['activeLineIndex']()).toBe(2);
+      expect(occText()).toBe('1 / 2 erros');
+      expect(c['autoScroll']()).toBe(false);
+
+      await press('F3');
+      expect(c['activeLineIndex']()).toBe(7);
+      expect(occText()).toBe('2 / 2 erros');
+
+      // dá a volta para o primeiro
+      await press('F3');
+      expect(c['activeLineIndex']()).toBe(2);
+      expect(occText()).toBe('1 / 2 erros');
+
+      // Shift+F3 volta para o último
+      const evPrev = await press('F3', { shiftKey: true });
+      expect(evPrev.defaultPrevented).toBe(true);
+      expect(c['activeLineIndex']()).toBe(7);
+      expect(occText()).toBe('2 / 2 erros');
+    });
+
+    it('Shift+F3 sem seleção inicial vai direto ao último erro', async () => {
+      const { c, occText, press } = await openWith(SAMPLE, 'tail');
+      await press('F3', { shiftKey: true });
+      expect(c['activeLineIndex']()).toBe(7);
+      expect(occText()).toBe('2 / 2 erros');
+    });
+
+    it('com filtro de severidade WARN navega entre avisos', async () => {
+      const { fixture, c, chip, nextBtn, occText } = await openWith(SAMPLE, 'tail');
+      chip('WARN').click();
+      await fixture.whenStable();
+      expect(occText()).toBe('2 avisos');
+
+      nextBtn().click();
+      await fixture.whenStable();
+      expect(c['activeLineIndex']()).toBe(0);
+      expect(occText()).toBe('1 / 2 avisos');
+
+      nextBtn().click();
+      await fixture.whenStable();
+      expect(c['activeLineIndex']()).toBe(1);
+      expect(occText()).toBe('2 / 2 avisos');
+    });
+
+    it('com termo de busca navega entre os matches e desabilita botões quando há 0 ocorrências', async () => {
+      const { fixture, c, nextBtn, prevBtn, occText, press } = await openWith(SAMPLE);
+      c['text'].set('banco');
+      await fixture.whenStable();
+      expect(occText()).toBe('2 ocorrências');
+      expect(c['activeLineIndex']()).toBeNull();
+
+      await press('F3');
+      expect(c['activeLineIndex']()).toBe(0);
+      expect(occText()).toBe('1 / 2 ocorrências');
+
+      await press('F3');
+      expect(c['activeLineIndex']()).toBe(1);
+      expect(occText()).toBe('2 / 2 ocorrências');
+
+      // regex inválida não navega e desabilita botões
+      c['regex'].set(true);
+      c['text'].set('(');
+      await fixture.whenStable();
+      expect(occText()).toBe('0 ocorrências');
+      expect(nextBtn().disabled).toBe(true);
+      expect(prevBtn().disabled).toBe(true);
+    });
+
+    it('F3 fica bloqueado enquanto o modal de atalhos está aberto', async () => {
+      const { c, press } = await openWith(SAMPLE, 'tail');
+      await press('F1');
+      await press('F3');
+      expect(c['activeLineIndex']()).toBeNull();
     });
   });
 });
