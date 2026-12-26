@@ -1247,14 +1247,8 @@ describe('ViewerComponent', () => {
       expect(el.querySelector('footer.status .sev-chip')).toBeNull();
     });
 
-    it('F3 e Shift+F3 navegam ciclicamente entre erros por padrão e desligam autoScroll ao vivo', async () => {
+    it('F3 e Shift+F3 navegam ciclicamente entre os erros selecionados e desligam autoScroll ao vivo', async () => {
       const { fixture, c, chip, occInput, occText, press } = await openWith(SAMPLE);
-      // sem filtro a navegação fica oculta, mas F3 já mira os erros
-      expect(occInput()).toBeNull();
-      await press('F3');
-      expect(c['activeLineIndex']()).toBe(2);
-      c['autoScroll'].set(true);
-
       chip('ERROR').click();
       await fixture.whenStable();
       expect(occInput()?.value).toBe('');
@@ -1284,8 +1278,21 @@ describe('ViewerComponent', () => {
       expect(occInput()?.value).toBe('2');
     });
 
-    it('Shift+F3 sem seleção inicial vai direto ao último erro', async () => {
-      const { c, press } = await openWith(SAMPLE, 'tail');
+    it('F3 e Shift+F3 não fazem nada sem texto nem severidade selecionada', async () => {
+      const { c, press } = await openWith(SAMPLE);
+      for (const shiftKey of [false, true]) {
+        const ev = await press('F3', { shiftKey });
+        // continua sem abrir a busca do navegador
+        expect(ev.defaultPrevented).toBe(true);
+        expect(c['activeLineIndex']()).toBeNull();
+        expect(c['autoScroll']()).toBe(true);
+      }
+    });
+
+    it('Shift+F3 sem posição inicial vai direto ao último erro', async () => {
+      const { fixture, c, chip, press } = await openWith(SAMPLE, 'tail');
+      chip('ERROR').click();
+      await fixture.whenStable();
       await press('F3', { shiftKey: true });
       expect(c['activeLineIndex']()).toBe(7);
     });
@@ -1401,7 +1408,9 @@ describe('ViewerComponent', () => {
     });
 
     it('F3 fica bloqueado enquanto o modal de atalhos está aberto', async () => {
-      const { c, press } = await openWith(SAMPLE, 'tail');
+      const { fixture, c, chip, press } = await openWith(SAMPLE, 'tail');
+      chip('ERROR').click();
+      await fixture.whenStable();
       await press('F1');
       await press('F3');
       expect(c['activeLineIndex']()).toBeNull();

@@ -68,7 +68,6 @@ const LIVE_ERRORS: Record<string, string> = {
   ...AGENT_ERRORS,
 };
 const MSG_CONNECTION_LOST = `Conexão perdida. ${MSG_UNAVAILABLE}`;
-const DEFAULT_JUMP_SEVERITIES: ReadonlySet<SeverityLevel> = new Set<SeverityLevel>(['ERROR']);
 
 @Component({
   selector: 'app-viewer',
@@ -208,7 +207,7 @@ export class ViewerComponent implements OnInit {
   /** Contagem por severidade nas linhas exibidas. */
   protected readonly severityCounts = computed(() => countBySeverity(this.visibleLines()));
 
-  /** Índices em `visibleLines()` elegíveis para navegação com F3 / Shift+F3 (matches da busca ou erros/severidade). */
+  /** Índices em `visibleLines()` elegíveis para navegação com F3 / Shift+F3 (matches da busca ou severidades selecionadas); vazio sem filtro. */
   protected readonly occurrenceIndices = computed<number[]>(() => {
     const lines = this.visibleLines();
     const term = this.highlightTerm();
@@ -222,11 +221,11 @@ export class ViewerComponent implements OnInit {
       return out;
     }
     const active = this.activeSeverities();
-    const targets = active.size > 0 ? active : DEFAULT_JUMP_SEVERITIES;
+    if (active.size === 0) return [];
     const out: number[] = [];
     for (let i = 0; i < lines.length; i++) {
       const sev = logSeverity(lines[i]);
-      if (sev !== null && targets.has(sev)) out.push(i);
+      if (sev !== null && active.has(sev)) out.push(i);
     }
     return out;
   });
@@ -260,9 +259,7 @@ export class ViewerComponent implements OnInit {
   protected readonly occurrenceKind = computed<{ singular: string; plural: string }>(() => {
     if (this.highlightTerm()) return { singular: 'ocorrência', plural: 'ocorrências' };
     const active = this.activeSeverities();
-    if (active.size === 0 || (active.size === 1 && active.has('ERROR'))) {
-      return { singular: 'erro', plural: 'erros' };
-    }
+    if (active.size === 1 && active.has('ERROR')) return { singular: 'erro', plural: 'erros' };
     if (active.size === 1 && active.has('WARN')) return { singular: 'aviso', plural: 'avisos' };
     if (active.size === 1 && active.has('INFO')) return { singular: 'info', plural: 'infos' };
     return { singular: 'ocorrência', plural: 'ocorrências' };
