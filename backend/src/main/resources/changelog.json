@@ -166,5 +166,17 @@
         "text": "Põe níveis no rodapé e colore ao clicar"
       }
     ]
+  },
+  {
+    "id": 11,
+    "version": "1.0.7",
+    "date": "2026-12-26",
+    "lastCommit": "ed31c94827d31909febe4836c098865cc38f84f5",
+    "items": [
+      {
+        "type": "NOVO",
+        "text": "Volta níveis para o topo do log"
+      }
+    ]
   }
 ]
