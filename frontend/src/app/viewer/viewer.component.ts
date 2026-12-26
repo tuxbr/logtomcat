@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, linkedSignal, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, OnInit, afterNextRender, computed, effect, inject, linkedSignal, input, output, signal, viewChild } from '@angular/core';
 import { Observable, Subscription } from 'rxjs';
 import { MatAutocompleteModule, MatAutocompleteTrigger } from '@angular/material/autocomplete';
 import { MatButtonModule } from '@angular/material/button';
@@ -22,6 +22,8 @@ import {
   countBySeverity,
   filterBySeverity,
   isCurrentFile,
+  levelClass,
+  matches,
   logSeverity,
   pickDefaultFile,
   todayLogName,
@@ -29,6 +31,17 @@ import {
 import { ServerCategoryFilterComponent, filterServersByCategory } from './server-category-filter.component';
 
 export type ViewMode = 'live' | 'tail' | 'filter';
+
+/** Resumo do estado do painel exibido na barra de abas do workspace. */
+export interface ViewerPaneState {
+  serverName: string | null;
+  file: string | null;
+  mode: ViewMode;
+  liveActive: boolean;
+  paused: boolean;
+  connectionLost: boolean;
+  errorCount: number;
+}
 
 /** Máximo de linhas mantidas em memória no modo ao vivo (as mais antigas são descartadas). */
 export const MAX_LIVE_LINES = 20000;
@@ -80,7 +93,19 @@ const DEFAULT_JUMP_SEVERITIES: ReadonlySet<SeverityLevel> = new Set<SeverityLeve
   templateUrl: './viewer.component.html',
   styleUrl: './viewer.component.scss',
 })
-export class ViewerComponent {
+export class ViewerComponent implements OnInit {
+  /** Quando falso (aba inativa ou outro painel focado no split), ignora atalhos globais de teclado. */
+  readonly active = input(true);
+  /** Quando true, usa a lista de servidores compartilhada pelo workspace em vez de consultar /api/servers por aba. */
+  readonly managedServers = input(false);
+  readonly externalServers = input<ServerSummary[]>([]);
+  readonly externalServersLoaded = input(false);
+  readonly externalServersLoading = input(false);
+  readonly externalServersError = input<string | null>(null);
+
+  readonly reloadServersRequest = output<void>();
+  readonly paneStateChange = output<ViewerPaneState>();
+
   private readonly api = inject(ApiService);
   private readonly live = inject(LiveStreamService);
   protected readonly isAdmin = inject(AuthService).isAdmin;
@@ -302,6 +327,11 @@ export class ViewerComponent {
   /** Área do log ocupando toda a altura da janela, sem o menu superior e a barra de ferramentas. */
   protected readonly logExpanded = signal(false);
 
+  /** Recalcula o viewport virtual quando o painel muda de visibilidade ou largura (abas / split view). */
+  resized(): void {
+    this.logLines()?.resized();
+  }
+
   protected setLogExpanded(v: boolean): void {
     if (v === this.logExpanded()) return;
     this.logExpanded.set(v);
@@ -311,12 +341,14 @@ export class ViewerComponent {
   protected onEscape(event: Event): void {
     // o Esc que fechou um modal ou menu não restaura também o log
     if (event.defaultPrevented) return;
+    if (!this.active() && !this.logExpanded()) return;
     this.closeSheets();
     this.setLogExpanded(false);
   }
 
   /** Teclas de atalho; a lista mostrada ao usuário fica em ShortcutsDialogComponent. */
   protected onKeydown(event: KeyboardEvent): void {
+    if (!this.active()) return;
     const action = this.shortcutFor(event);
     if (!action) return;
     // evita a ajuda e os menus do navegador, mesmo quando o atalho não se aplica no momento
@@ -405,15 +437,46 @@ export class ViewerComponent {
   private stream?: Subscription;
 
   constructor() {
+    effect(() => {
+      if (!this.managedServers()) return;
+      this.servers.set(this.externalServers());
+      this.serversLoaded.set(this.externalServersLoaded());
+      this.serversLoading.set(this.externalServersLoading());
+      const extErr = this.externalServersError();
+      if (extErr) this.error.set(extErr);
+      if (this.server() && !this.modeAllowed(this.mode())) this.setMode('tail');
+    });
+    effect(() => {
+      let errorCount = 0;
+      for (const line of this.visibleLines()) {
+        if (levelClass(line) === 'sev') errorCount++;
+      }
+      this.paneStateChange.emit({
+        serverName: this.server()?.name ?? null,
+        file: this.file(),
+        mode: this.mode(),
+        liveActive: this.mode() === 'live' && this.server() !== null && this.file() !== null && !this.controlsDisabled(),
+        paused: this.paused(),
+        connectionLost: this.connectionLost(),
+        errorCount,
+      });
+    });
     inject(DestroyRef).onDestroy(() => {
       this.request?.unsubscribe();
       this.filesRequest?.unsubscribe();
       this.closeStream();
     });
-    this.loadServers();
+  }
+
+  ngOnInit(): void {
+    if (!this.managedServers()) this.loadServers();
   }
 
   protected loadServers(): void {
+    if (this.managedServers()) {
+      this.reloadServersRequest.emit();
+      return;
+    }
     this.serversLoading.set(true);
     this.api.listServers().subscribe({
       next: (list) => {
