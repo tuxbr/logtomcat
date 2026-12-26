@@ -1294,6 +1294,14 @@ describe('ViewerComponent', () => {
       expect(prevBtn().disabled).toBe(true);
     });
 
+    it('oculta a navegação de ocorrências quando não há erros nem busca ativa', async () => {
+      const { el } = await openWith([
+        '2026-12-18 10:00:00 INFO servidor iniciado',
+        '2026-12-18 10:00:01 WARN pool quase cheio',
+      ]);
+      expect(el.querySelector('.occ-nav')).toBeNull();
+    });
+
     it('F3 fica bloqueado enquanto o modal de atalhos está aberto', async () => {
       const { c, press } = await openWith(SAMPLE, 'tail');
       await press('F1');

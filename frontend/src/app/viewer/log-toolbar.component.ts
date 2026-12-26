@@ -39,35 +39,37 @@ const SEVERITY_LABEL: Record<SeverityLevel, string> = {
         }
       </div>
 
-      <div class="occ-nav" role="group" aria-label="Navegar entre ocorrências">
-        <span class="occ-count" aria-live="polite">{{ occurrenceSummary() }}</span>
-        <button
-          type="button"
-          class="occ-btn"
-          (click)="prev.emit()"
-          [disabled]="disabled() || occurrenceTotal() === 0"
-          aria-label="Ocorrência anterior"
-          aria-keyshortcuts="Shift+F3"
-          title="Anterior (Shift+F3)"
-        >
-          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-            <path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-        </button>
-        <button
-          type="button"
-          class="occ-btn"
-          (click)="next.emit()"
-          [disabled]="disabled() || occurrenceTotal() === 0"
-          aria-label="Próxima ocorrência"
-          aria-keyshortcuts="F3"
-          title="Próxima (F3)"
-        >
-          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-            <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-        </button>
-      </div>
+      @if (showOccurrenceNav()) {
+        <div class="occ-nav" role="group" aria-label="Navegar entre ocorrências">
+          <span class="occ-count" aria-live="polite">{{ occurrenceSummary() }}</span>
+          <button
+            type="button"
+            class="occ-btn"
+            (click)="prev.emit()"
+            [disabled]="disabled() || occurrenceTotal() === 0"
+            aria-label="Ocorrência anterior"
+            aria-keyshortcuts="Shift+F3"
+            title="Anterior (Shift+F3)"
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="occ-btn"
+            (click)="next.emit()"
+            [disabled]="disabled() || occurrenceTotal() === 0"
+            aria-label="Próxima ocorrência"
+            aria-keyshortcuts="F3"
+            title="Próxima (F3)"
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+        </div>
+      }
     </div>
   `,
   styles: `
@@ -214,6 +216,7 @@ export class LogToolbarComponent {
   readonly activeSeverities = input.required<ReadonlySet<SeverityLevel>>();
   readonly occurrenceSummary = input.required<string>();
   readonly occurrenceTotal = input.required<number>();
+  readonly showOccurrenceNav = input(true);
   readonly disabled = input(false);
 
   readonly toggleSeverity = output<SeverityLevel>();
