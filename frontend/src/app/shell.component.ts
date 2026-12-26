@@ -4,6 +4,7 @@ import { MatMenuModule } from '@angular/material/menu';
 import { ChangelogService } from './changelog/changelog.service';
 import { AuthService } from './core/auth.service';
 import { BrandMarkComponent } from './core/brand-mark';
+import { ThemeService } from './core/theme.service';
 import { APP_VERSION } from './core/version';
 
 type NavIcon = 'viewer' | 'servers' | 'users' | 'profiles' | 'groups' | 'audit';
@@ -76,6 +77,23 @@ const NAV_GROUPS: NavGroup[] = [
         <app-brand-mark />
         <span>Logs Monitor</span>
       </a>
+
+      <button
+        type="button"
+        class="theme-toggle"
+        (click)="theme.toggle()"
+        [attr.aria-label]="theme.dark() ? 'Ativar modo claro' : 'Ativar modo escuro'"
+        [title]="theme.dark() ? 'Ativar modo claro' : 'Ativar modo escuro'"
+      >
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          @if (theme.dark()) {
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4" />
+          } @else {
+            <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" />
+          }
+        </svg>
+      </button>
 
       <button type="button" class="who" [matMenuTriggerFor]="userMenu" aria-label="Menu do usuário">
         <span class="avatar" aria-hidden="true">{{ initial() }}</span>
@@ -203,7 +221,8 @@ const NAV_GROUPS: NavGroup[] = [
       border-bottom: 1px solid #091d26;
     }
 
-    .sidebar-toggle {
+    .sidebar-toggle,
+    .theme-toggle {
       display: inline-grid;
       place-items: center;
       width: 34px;
@@ -217,7 +236,12 @@ const NAV_GROUPS: NavGroup[] = [
       transition: background-color 120ms, color 120ms;
     }
 
-    .sidebar-toggle:hover {
+    .theme-toggle {
+      margin-left: auto;
+    }
+
+    .sidebar-toggle:hover,
+    .theme-toggle:hover {
       background: var(--lt-petrol-2);
       color: #ffffff;
     }
@@ -234,7 +258,6 @@ const NAV_GROUPS: NavGroup[] = [
     }
 
     .who {
-      margin-left: auto;
       display: flex;
       align-items: center;
       gap: 8px;
@@ -390,7 +413,7 @@ const NAV_GROUPS: NavGroup[] = [
     }
 
     .nav-item.active {
-      background: #e1eef0;
+      background: var(--lt-active);
       border-left-color: var(--lt-signal);
       color: var(--lt-ink);
       font-weight: 640;
@@ -457,6 +480,7 @@ export class ShellComponent {
   protected readonly auth = inject(AuthService);
   protected readonly router = inject(Router);
   protected readonly changelog = inject(ChangelogService);
+  protected readonly theme = inject(ThemeService);
   protected readonly version = APP_VERSION;
 
   protected readonly sidebarCollapsed = signal(localStorage.getItem(SIDEBAR_KEY) === '1');

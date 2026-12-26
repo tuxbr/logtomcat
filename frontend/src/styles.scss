@@ -2,18 +2,35 @@
 @use '@fontsource-variable/instrument-sans/wdth.css';
 @use '@fontsource-variable/jetbrains-mono/wght.css';
 
-// Paleta "painel de instrumentos": moldura mineral clara, tela de log em petróleo.
+// Paleta "painel de instrumentos": moldura mineral, tela de log em petróleo.
+// light-dark(claro, escuro) segue o color-scheme do <html>, definido no index.html. A barra superior e a tela
+// do log são escuras nos dois temas e usam cores fixas.
 :root {
-  --lt-concrete: #e9edf0;   // fundo da moldura
-  --lt-paper: #f8fafb;      // superfícies (barra lateral, tabelas, formulários)
-  --lt-line: #d3dae0;       // divisórias
-  --lt-ink: #17252d;        // texto principal
-  --lt-ink-soft: #5b6b75;   // texto secundário
+  --lt-concrete: light-dark(#e9edf0, #0b151a);   // fundo da moldura
+  --lt-paper: light-dark(#f8fafb, #14222a);      // superfícies (barra lateral, tabelas, formulários)
+  --lt-line: light-dark(#d3dae0, #2a3c46);       // divisórias
+  --lt-ink: light-dark(#17252d, #dfe8ec);        // texto principal
+  --lt-ink-soft: light-dark(#5b6b75, #95a9b4);   // texto secundário
   --lt-petrol: #0f2a36;     // tela do log e barra superior
   --lt-petrol-2: #163746;   // realce sobre o petróleo
   --lt-screen-text: #cfdde5;
   --lt-screen-dim: #7f97a5;
-  --lt-signal: #087586;     // ações e seleção
+  --lt-signal: light-dark(#087586, #3cc4cf);     // destaques, ícones e seleção
+  --lt-signal-fill: light-dark(#087586, #0a7f90); // fundo sob texto branco
+  --lt-field: light-dark(#ffffff, #0f1b22);       // campos e etiquetas sobre a superfície
+  --lt-active: light-dark(#e1eef0, #17363f);      // item atual do menu
+  --lt-toggle: light-dark(#0f2a36, #24505f);      // modo selecionado
+
+  --lt-error-bg: light-dark(#fde8e7, #40201f);
+  --lt-error-ink: light-dark(#8c1d18, #ffb4ad);
+  --lt-error-line: light-dark(#f6c4c0, #6b3431);
+  --lt-warn-bg: light-dark(#fff4d6, #3a2e10);
+  --lt-warn-ink: light-dark(#6b4e00, #f5cd70);
+  --lt-warn-line: light-dark(#f3dc9b, #64501d);
+  --lt-ok-bg: light-dark(#dcf3e6, #14382a);
+  --lt-ok-ink: light-dark(#1d7a4c, #7fdcab);
+  --lt-ok-line: light-dark(#bfe6cf, #23573f);
+
   --lt-online: #2ea66c;
   --lt-offline: #8a99a3;
   --lt-severe: #ff7b72;
@@ -38,36 +55,41 @@ html {
     density: -1,
   ));
   @include mat.theme-overrides((
-    primary: #087586,
-    on-primary: #ffffff,
-    primary-container: #d3eef1,
-    on-primary-container: #063c45,
-    secondary-container: #dbe5ea,
-    on-secondary-container: #17252d,
-    surface: #f8fafb,
-    on-surface: #17252d,
-    on-surface-variant: #5b6b75,
-    surface-container-lowest: #ffffff,
-    surface-container-low: #f8fafb,
-    surface-container: #f1f4f6,
-    surface-container-high: #e9edf0,
-    surface-container-highest: #e1e7eb,
-    outline: #8d9aa3,
-    outline-variant: #d3dae0,
+    primary: light-dark(#087586, #3cc4cf),
+    on-primary: light-dark(#ffffff, #06262c),
+    primary-container: light-dark(#d3eef1, #17454e),
+    on-primary-container: light-dark(#063c45, #c9eef2),
+    secondary-container: light-dark(#dbe5ea, #24404b),
+    on-secondary-container: light-dark(#17252d, #dfe8ec),
+    surface: light-dark(#f8fafb, #14222a),
+    on-surface: light-dark(#17252d, #dfe8ec),
+    on-surface-variant: light-dark(#5b6b75, #95a9b4),
+    surface-container-lowest: light-dark(#ffffff, #0f1b22),
+    surface-container-low: light-dark(#f8fafb, #14222a),
+    surface-container: light-dark(#f1f4f6, #1a2a33),
+    surface-container-high: light-dark(#e9edf0, #20313b),
+    surface-container-highest: light-dark(#e1e7eb, #283a45),
+    outline: light-dark(#8d9aa3, #6f848f),
+    outline-variant: light-dark(#d3dae0, #2a3c46),
     corner-extra-small: 4px,
     corner-small: 6px,
     corner-medium: 10px,
     corner-full: 8px,
+  ));
+  // No escuro a cor primária é clara; os botões cheios mantêm o fundo petróleo com texto branco.
+  @include mat.button-overrides((
+    filled-container-color: var(--lt-signal-fill),
+    filled-label-text-color: #ffffff,
   ));
 }
 
 // Modo selecionado em destaque, na cor da tela do log.
 .mat-button-toggle-group {
   @include mat.button-toggle-overrides((
-    selected-state-background-color: #0f2a36,
+    selected-state-background-color: var(--lt-toggle),
     selected-state-text-color: #ffffff,
-    text-color: #17252d,
-    divider-color: #d3dae0,
+    text-color: var(--lt-ink),
+    divider-color: var(--lt-line),
     shape: 8px,
   ));
 }
@@ -107,7 +129,6 @@ html {
 }
 
 body {
-  color-scheme: light;
   background-color: var(--lt-concrete);
   color: var(--lt-ink);
   font: var(--mat-sys-body-medium);
@@ -175,10 +196,10 @@ body {
   background: var(--cat-bg);
 }
 
-[data-cat='PRODUCAO'] { --cat-bg: #fbdedb; --cat-ink: #9c2219; }
-[data-cat='HOMOLOGACAO'] { --cat-bg: #fcebc4; --cat-ink: #775000; }
-[data-cat='DESENVOLVIMENTO'] { --cat-bg: #d9e6fa; --cat-ink: #24508f; }
-[data-cat='TESTE'] { --cat-bg: #e1e7eb; --cat-ink: #46555f; }
+[data-cat='PRODUCAO'] { --cat-bg: light-dark(#fbdedb, #4a211f); --cat-ink: light-dark(#9c2219, #ffb4ad); }
+[data-cat='HOMOLOGACAO'] { --cat-bg: light-dark(#fcebc4, #43330f); --cat-ink: light-dark(#775000, #f5cd70); }
+[data-cat='DESENVOLVIMENTO'] { --cat-bg: light-dark(#d9e6fa, #1c3355); --cat-ink: light-dark(#24508f, #a9c8f7); }
+[data-cat='TESTE'] { --cat-bg: light-dark(#e1e7eb, #2a3942); --cat-ink: light-dark(#46555f, #b9c7cf); }
 
 // Opção do seletor de servidores (renderizada no overlay do mat-autocomplete).
 // Nomes longos cabem na lista mesmo quando o campo está estreito.

@@ -135,7 +135,7 @@ function normalize(text: string): string {
     .row-name { width: 100%; max-width: 260px; box-sizing: border-box; font: inherit; color: inherit; background: transparent;
       border: 1px solid transparent; border-radius: 6px; padding: 4px 8px; margin-left: -8px; }
     .row-name:hover { border-color: var(--lt-line); }
-    .row-name:focus { border-color: var(--lt-signal); background: #fff; outline: none; }
+    .row-name:focus { border-color: var(--lt-signal); background: var(--lt-field); outline: none; }
     .row-select { max-width: 220px; }
     .actions { white-space: nowrap; text-align: right; width: 56px; }
     .danger { color: var(--mat-sys-error); }
