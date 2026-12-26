@@ -247,14 +247,10 @@ export class ViewerComponent {
     return { singular: 'ocorrência', plural: 'ocorrências' };
   });
 
-  protected readonly occurrenceSummary = computed(() => {
+  protected readonly occurrenceTotalLabel = computed(() => {
     const total = this.occurrenceIndices().length;
-    const pos = this.activeOccurrencePos();
     const kind = this.occurrenceKind();
     const unit = total === 1 ? kind.singular : kind.plural;
-    if (pos !== null) {
-      return `${(pos + 1).toLocaleString('pt-BR')} / ${total.toLocaleString('pt-BR')} ${unit}`;
-    }
     return `${total.toLocaleString('pt-BR')} ${unit}`;
   });
 
@@ -282,6 +278,14 @@ export class ViewerComponent {
     const current = this.activeOccurrencePos();
     const prev = current === null || current <= 0 ? hits.length - 1 : current - 1;
     this.jumpToOccurrence(prev);
+  }
+
+  /** Vai diretamente para a ocorrência informada pelo usuário (base 1). */
+  protected goToOccurrence(oneBased: number): void {
+    const hits = this.occurrenceIndices();
+    if (hits.length === 0) return;
+    const clamped = Math.min(Math.max(1, Math.trunc(oneBased)), hits.length);
+    this.jumpToOccurrence(clamped - 1);
   }
 
   private jumpToOccurrence(pos: number): void {

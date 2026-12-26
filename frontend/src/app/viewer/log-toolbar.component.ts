@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { SEVERITY_LEVELS, SeverityLevel } from './log-format';
 
 const SEVERITY_LABEL: Record<SeverityLevel, string> = {
@@ -9,7 +9,7 @@ const SEVERITY_LABEL: Record<SeverityLevel, string> = {
 
 /**
  * Faixa superior da tela do log: filtros rápidos por severidade (ERROR / WARN / INFO)
- * e navegação entre ocorrências (Anterior / Próxima — Shift+F3 / F3).
+ * e navegação entre ocorrências (ir para número, Anterior / Próxima — Shift+F3 / F3).
  */
 @Component({
   selector: 'app-log-toolbar',
@@ -41,7 +41,27 @@ const SEVERITY_LABEL: Record<SeverityLevel, string> = {
 
       @if (showOccurrenceNav()) {
         <div class="occ-nav" role="group" aria-label="Navegar entre ocorrências">
-          <span class="occ-count" aria-live="polite">{{ occurrenceSummary() }}</span>
+          @if (occurrenceTotal() > 0) {
+            <input
+              #occInput
+              type="text"
+              inputmode="numeric"
+              class="occ-input"
+              [style.width.ch]="inputChars()"
+              [value]="inputText()"
+              placeholder="—"
+              [disabled]="disabled()"
+              aria-label="Ir para ocorrência"
+              [title]="'Ir para ocorrência (1 a ' + occurrenceTotal().toLocaleString('pt-BR') + ')'"
+              (focus)="occInput.select()"
+              (keydown.enter)="commit(occInput, true)"
+              (keydown.escape)="cancelInput($event, occInput)"
+              (blur)="commit(occInput, false)"
+            />
+            <span class="occ-total" aria-live="polite">/ {{ occurrenceTotalLabel() }}</span>
+          } @else {
+            <span class="occ-count" aria-live="polite">{{ occurrenceTotalLabel() }}</span>
+          }
           <button
             type="button"
             class="occ-btn"
@@ -171,6 +191,30 @@ const SEVERITY_LABEL: Record<SeverityLevel, string> = {
       gap: 4px;
     }
 
+    .occ-input {
+      box-sizing: content-box;
+      height: 22px;
+      padding: 0 5px;
+      text-align: center;
+      font: 600 0.75rem var(--lt-mono);
+      font-variant-numeric: tabular-nums;
+      color: #ffffff;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(207, 221, 229, 0.22);
+      border-radius: 5px;
+
+      &::placeholder { color: var(--lt-screen-dim); }
+      &:hover:not(:disabled) { border-color: rgba(207, 221, 229, 0.4); }
+      &:focus {
+        outline: 2px solid #3cc4cf;
+        outline-offset: 0;
+        border-color: #3cc4cf;
+        background: var(--lt-petrol-2);
+      }
+      &:disabled { opacity: 0.45; cursor: default; }
+    }
+
+    .occ-total,
     .occ-count {
       margin-right: 4px;
       font: 500 0.75rem var(--lt-mono);
@@ -214,8 +258,9 @@ const SEVERITY_LABEL: Record<SeverityLevel, string> = {
 export class LogToolbarComponent {
   readonly counts = input.required<Record<SeverityLevel, number>>();
   readonly activeSeverities = input.required<ReadonlySet<SeverityLevel>>();
-  readonly occurrenceSummary = input.required<string>();
+  readonly occurrencePos = input<number | null>(null);
   readonly occurrenceTotal = input.required<number>();
+  readonly occurrenceTotalLabel = input.required<string>();
   readonly showOccurrenceNav = input(true);
   readonly disabled = input(false);
 
@@ -223,7 +268,41 @@ export class LogToolbarComponent {
   readonly clearSeverities = output<void>();
   readonly prev = output<void>();
   readonly next = output<void>();
+  readonly goTo = output<number>();
 
   protected readonly severityLevels = SEVERITY_LEVELS;
   protected readonly severityLabel = SEVERITY_LABEL;
+
+  protected readonly inputText = computed(() => {
+    const pos = this.occurrencePos();
+    return pos === null ? '' : String(pos + 1);
+  });
+
+  protected readonly inputChars = computed(() => Math.max(3, String(this.occurrenceTotal()).length + 1));
+
+  protected commit(inputEl: HTMLInputElement, fromEnter: boolean): void {
+    const total = this.occurrenceTotal();
+    if (total === 0) return;
+    const raw = inputEl.value.trim();
+    if (!raw) {
+      inputEl.value = this.inputText();
+      return;
+    }
+    if (!/^\d+$/.test(raw)) {
+      inputEl.value = this.inputText();
+      return;
+    }
+    const clamped = Math.min(Math.max(1, Number.parseInt(raw, 10)), total);
+    inputEl.value = String(clamped);
+    if (clamped - 1 !== this.occurrencePos() || fromEnter) {
+      this.goTo.emit(clamped);
+    }
+    if (fromEnter) inputEl.select();
+  }
+
+  protected cancelInput(event: Event, inputEl: HTMLInputElement): void {
+    event.preventDefault();
+    inputEl.value = this.inputText();
+    inputEl.blur();
+  }
 }

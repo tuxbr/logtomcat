@@ -225,14 +225,16 @@
       <app-log-toolbar
         [counts]="severityCounts()"
         [activeSeverities]="activeSeverities()"
-        [occurrenceSummary]="occurrenceSummary()"
+        [occurrencePos]="activeOccurrencePos()"
         [occurrenceTotal]="occurrenceIndices().length"
+        [occurrenceTotalLabel]="occurrenceTotalLabel()"
         [showOccurrenceNav]="occurrenceIndices().length > 0 || highlightTerm() !== ''"
         [disabled]="controlsDisabled()"
         (toggleSeverity)="toggleSeverity($event)"
         (clearSeverities)="clearSeverities()"
         (prev)="prevOccurrence()"
         (next)="nextOccurrence()"
+        (goTo)="goToOccurrence($event)"
       />
     }
     <app-log-lines class="lines" [lines]="visibleLines()" [term]="highlightTerm()" [regex]="regex()"
