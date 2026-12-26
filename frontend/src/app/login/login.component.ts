@@ -62,7 +62,7 @@ import { APP_VERSION } from '../core/version';
       gap: 6px;
       padding: 32px 32px 28px;
       background: var(--lt-paper);
-      border: 1px solid rgba(255, 255, 255, 0.5);
+      border: 1px solid light-dark(rgba(255, 255, 255, 0.5), var(--lt-line));
       border-radius: 14px;
       box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.55);
     }
@@ -70,7 +70,7 @@ import { APP_VERSION } from '../core/version';
       display: flex;
       align-items: center;
       gap: 10px;
-      color: var(--lt-petrol);
+      color: light-dark(var(--lt-petrol), var(--lt-ink));
       font-weight: 640;
       margin-bottom: 22px;
     }
@@ -81,9 +81,9 @@ import { APP_VERSION } from '../core/version';
       margin: 0 0 6px;
       padding: 8px 12px;
       border-radius: 8px;
-      background: #fde8e7;
-      color: #8c1d18;
-      border: 1px solid #f6c4c0;
+      background: var(--lt-error-bg);
+      color: var(--lt-error-ink);
+      border: 1px solid var(--lt-error-line);
       font-size: 0.9rem;
     }
     .go { height: 44px; margin-top: 6px; }

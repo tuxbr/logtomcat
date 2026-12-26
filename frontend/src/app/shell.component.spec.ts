@@ -153,4 +153,39 @@ describe('ShellComponent', () => {
     const { el } = await setup('ADMIN');
     expect(el.classList.contains('sidebar-collapsed')).toBe(true);
   });
+
+  it('abre no modo claro quando não há escolha salva', async () => {
+    const { el } = await setup();
+    expect(document.documentElement.dataset['theme']).toBe('light');
+    expect(el.querySelector('.theme-toggle')?.getAttribute('aria-label')).toBe('Ativar modo escuro');
+  });
+
+  it('botão de tema alterna o modo escuro lembrando a preferência', async () => {
+    const { fixture, el } = await setup();
+    const toggle = el.querySelector('.theme-toggle') as HTMLButtonElement;
+
+    toggle.click();
+    await fixture.whenStable();
+    expect(document.documentElement.dataset['theme']).toBe('dark');
+    expect(localStorage.getItem('lt.theme')).toBe('dark');
+    expect(toggle.getAttribute('aria-label')).toBe('Ativar modo claro');
+
+    toggle.click();
+    await fixture.whenStable();
+    expect(document.documentElement.dataset['theme']).toBe('light');
+    expect(localStorage.getItem('lt.theme')).toBe('light');
+  });
+
+  it('modo escuro continua ativo depois do logout e ao abrir o painel de novo', async () => {
+    localStorage.setItem('lt.theme', 'dark');
+    const { fixture, el } = await setup();
+    expect(document.documentElement.dataset['theme']).toBe('dark');
+    expect(el.querySelector('.theme-toggle')?.getAttribute('aria-label')).toBe('Ativar modo claro');
+
+    TestBed.inject(AuthService).logout().subscribe();
+    TestBed.inject(HttpTestingController).expectOne('/api/auth/logout').flush(null);
+    fixture.destroy();
+    expect(localStorage.getItem('lt.theme')).toBe('dark');
+    expect(document.documentElement.dataset['theme']).toBe('dark');
+  });
 });

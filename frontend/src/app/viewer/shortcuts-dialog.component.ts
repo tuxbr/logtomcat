@@ -62,7 +62,7 @@ const SHORTCUTS: { keys: string[]; action: string }[] = [
       padding: 2px 8px;
       font: 600 0.8rem var(--lt-mono);
       color: var(--lt-ink);
-      background: #ffffff;
+      background: var(--lt-field);
       border: 1px solid var(--lt-line);
       border-bottom-width: 2px;
       border-radius: 4px;
