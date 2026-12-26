@@ -249,18 +249,18 @@ const MAX_SPLIT = 75;
 
       &:hover {
         color: var(--lt-ink);
-        background: #f2f5f7;
+        background: light-dark(#f2f5f7, #1a2a33);
       }
 
       &.in-split {
         color: var(--lt-ink);
-        background: #f4f7f9;
+        background: light-dark(#f4f7f9, #182730);
       }
 
       &.active {
         color: var(--lt-ink);
         font-weight: 640;
-        background: #ffffff;
+        background: light-dark(#ffffff, #20313b);
         border-color: var(--lt-line);
         box-shadow: inset 0 2px 0 var(--lt-signal);
       }
@@ -279,7 +279,7 @@ const MAX_SPLIT = 75;
       height: 16px;
       font: 700 0.66rem var(--lt-mono);
       color: var(--lt-signal);
-      background: #d3eef1;
+      background: light-dark(#d3eef1, #17454e);
       border-radius: 4px;
     }
 
@@ -306,8 +306,8 @@ const MAX_SPLIT = 75;
       padding: 0 5px;
       font: 700 0.68rem var(--lt-mono);
       line-height: 16px;
-      color: #9c2219;
-      background: #fbdedb;
+      color: light-dark(#9c2219, #ffb4ad);
+      background: light-dark(#fbdedb, #4a211f);
       border-radius: 999px;
       font-variant-numeric: tabular-nums;
     }
@@ -327,7 +327,7 @@ const MAX_SPLIT = 75;
 
       &:hover {
         color: var(--lt-ink);
-        background: rgba(23, 37, 45, 0.1);
+        background: light-dark(rgba(23, 37, 45, 0.1), rgba(223, 232, 236, 0.14));
       }
     }
 
@@ -374,7 +374,7 @@ const MAX_SPLIT = 75;
       padding: 0 8px;
       font: 550 0.78rem var(--lt-sans);
       color: var(--lt-ink);
-      background: #ffffff;
+      background: var(--lt-field);
       border: 1px solid var(--lt-line);
       border-radius: 6px;
       cursor: pointer;
@@ -386,8 +386,8 @@ const MAX_SPLIT = 75;
 
       &.on {
         color: #ffffff;
-        background: var(--lt-signal);
-        border-color: var(--lt-signal);
+        background: var(--lt-signal-fill);
+        border-color: var(--lt-signal-fill);
       }
     }
 
@@ -452,7 +452,7 @@ const MAX_SPLIT = 75;
 
       &:hover,
       .panes.resizing & {
-        background: var(--lt-signal);
+        background: var(--lt-signal-fill);
       }
 
       &:hover::after,
