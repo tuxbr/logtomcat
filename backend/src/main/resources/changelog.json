@@ -130,5 +130,25 @@
         "text": "Permite que o usuário informe o número da ocorrência na barra de navegação de ocorrências"
       }
     ]
+  },
+  {
+    "id": 9,
+    "version": "1.0.5",
+    "date": "2026-12-26",
+    "lastCommit": "7943b979abcb0220ac2f3ffb3586770bb03e577f",
+    "items": [
+      {
+        "type": "NOVO",
+        "text": "Adiciona abas internas e split view"
+      },
+      {
+        "type": "NOVO",
+        "text": "Adiciona modo escuro com preferência lembrada"
+      },
+      {
+        "type": "CORRECAO",
+        "text": "Adapta abas e split view ao modo escuro"
+      }
+    ]
   }
 ]
