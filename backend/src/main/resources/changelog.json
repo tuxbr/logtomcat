@@ -178,5 +178,21 @@
         "text": "Volta níveis para o topo do log"
       }
     ]
+  },
+  {
+    "id": 12,
+    "version": "1.0.8",
+    "date": "2026-12-26",
+    "lastCommit": "43b7222d0016b81c98afd5545df32ea2fe306009",
+    "items": [
+      {
+        "type": "NOVO",
+        "text": "Exibe navegação de ocorrências só com filtro"
+      },
+      {
+        "type": "NOVO",
+        "text": "Restringe F3 e Shift+F3 a filtro ativo"
+      }
+    ]
   }
 ]
