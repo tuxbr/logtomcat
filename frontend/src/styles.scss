@@ -19,7 +19,6 @@
   --lt-signal-fill: light-dark(#087586, #0a7f90); // fundo sob texto branco
   --lt-field: light-dark(#ffffff, #0f1b22);       // campos e etiquetas sobre a superfície
   --lt-active: light-dark(#e1eef0, #17363f);      // item atual do menu
-  --lt-toggle: light-dark(#0f2a36, #24505f);      // modo selecionado
 
   --lt-error-bg: light-dark(#fde8e7, #40201f);
   --lt-error-ink: light-dark(#8c1d18, #ffb4ad);
@@ -27,9 +26,6 @@
   --lt-warn-bg: light-dark(#fff4d6, #3a2e10);
   --lt-warn-ink: light-dark(#6b4e00, #f5cd70);
   --lt-warn-line: light-dark(#f3dc9b, #64501d);
-  --lt-ok-bg: light-dark(#dcf3e6, #14382a);
-  --lt-ok-ink: light-dark(#1d7a4c, #7fdcab);
-  --lt-ok-line: light-dark(#bfe6cf, #23573f);
 
   --lt-online: #2ea66c;
   --lt-offline: #8a99a3;
@@ -83,26 +79,16 @@ html {
   ));
 }
 
-// Modo selecionado em destaque, na cor da tela do log.
-.mat-button-toggle-group {
-  @include mat.button-toggle-overrides((
-    selected-state-background-color: var(--lt-toggle),
-    selected-state-text-color: #ffffff,
-    text-color: var(--lt-ink),
-    divider-color: var(--lt-line),
-    shape: 8px,
-  ));
-}
-
-// Barras de ferramentas compactas: campos, botões e alternadores com a mesma altura (--ctl-h).
+// Barras de ferramentas compactas: campos e botões com a mesma altura (--ctl-h).
 .lt-compact {
   @include mat.form-field-overrides((
     container-height: var(--ctl-h, 36px),
     container-vertical-padding: 6px,
     container-text-size: 0.9rem,
   ));
-  @include mat.button-toggle-overrides((
-    height: var(--ctl-h, 36px),
+  @include mat.select-overrides((
+    trigger-text-size: 0.9rem,
+    trigger-text-line-height: 24px,
   ));
   @include mat.button-overrides((
     filled-container-height: var(--ctl-h, 36px),
