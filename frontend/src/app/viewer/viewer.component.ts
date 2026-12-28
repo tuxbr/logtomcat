@@ -169,6 +169,13 @@ export class ViewerComponent implements OnInit {
   });
   protected readonly serverName = (id: number | null): string => this.servers().find((s) => s.id === id)?.name ?? '';
   protected readonly server = computed(() => this.servers().find((s) => s.id === this.serverId()) ?? null);
+  /** Dica do campo Servidor: na barra de linha única, status e tipo só aparecem aqui. */
+  protected readonly serverTitle = computed(() => {
+    const s = this.server();
+    if (!s) return 'Buscar servidor (Alt+S)';
+    const type = s.type === 'DOCKER' ? 'Docker' : s.tomcatVersion ? `Tomcat ${s.tomcatVersion}` : null;
+    return [s.name, s.status === 'ONLINE' ? 'Online' : 'Offline', type].filter(Boolean).join(' · ') + ' (Alt+S)';
+  });
   protected readonly serverGroups = computed(() => {
     const list = this.searchedServers();
     return [

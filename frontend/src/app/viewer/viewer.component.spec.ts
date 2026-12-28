@@ -528,6 +528,7 @@ describe('ViewerComponent', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     expect(el.querySelector('.srv-meta')?.textContent).toContain('Tomcat 10.1');
+    expect(el.querySelector<HTMLInputElement>('.server-select input')?.title).toBe('srv-app01 · Online · Tomcat 10.1 (Alt+S)');
     expect(el.querySelector('.file mat-label')?.textContent).toContain('Arquivo');
     http.match(() => true);
   });
