@@ -506,15 +506,15 @@ describe('ViewerComponent', () => {
     expectTail(1, today).flush({ lines: [] });
   });
 
-  it('servidor Docker mostra "Docker" no cabeçalho e o rótulo Container', async () => {
+  it('servidor Docker mostra "Docker" na dica do campo e o rótulo Container', async () => {
     const { fixture, c, el } = await setup();
     c['servers'].set([...SERVERS, DOCKER]);
     c['serverId'].set(3);
     fixture.detectChanges();
     await fixture.whenStable();
-    const meta = el.querySelector('.srv-meta')?.textContent ?? '';
-    expect(meta).toContain('Docker');
-    expect(meta).not.toContain('Tomcat');
+    const title = el.querySelector<HTMLInputElement>('.server-select input')?.title;
+    expect(title).toContain('Docker');
+    expect(title).not.toContain('Tomcat');
     expect(el.querySelector('.file mat-label')?.textContent).toContain('Container');
     expect(el.textContent).not.toContain('Tomcat null');
     http.match(() => true);
@@ -527,7 +527,7 @@ describe('ViewerComponent', () => {
     c['serverId'].set(1);
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(el.querySelector('.srv-meta')?.textContent).toContain('Tomcat 10.1');
+    expect(el.querySelector('.srv-meta')).toBeNull();
     expect(el.querySelector<HTMLInputElement>('.server-select input')?.title).toBe('srv-app01 · Online · Tomcat 10.1 (Alt+S)');
     expect(el.querySelector('.file mat-label')?.textContent).toContain('Arquivo');
     http.match(() => true);
@@ -980,7 +980,11 @@ describe('ViewerComponent', () => {
 
   describe('ações do grupo', () => {
     const only = (...actions: ServerAction[]): ServerSummary[] => [{ ...SERVERS[0], actions }, SERVERS[1]];
-    const toggles = (el: HTMLElement) => Array.from(el.querySelectorAll('mat-button-toggle')).map((t) => t.textContent?.trim());
+    const modes = async (fixture: { whenStable(): Promise<unknown> }, el: HTMLElement) => {
+      (el.querySelector('.modes .mat-mdc-select-trigger') as HTMLElement).click();
+      await fixture.whenStable();
+      return Array.from(document.querySelectorAll('mat-option')).map((o) => o.textContent?.trim());
+    };
 
     async function setupWith(list: ServerSummary[]) {
       FakeEventSource.instances = [];
@@ -1010,7 +1014,7 @@ describe('ViewerComponent', () => {
       await fixture.whenStable();
       expect(c['mode']()).toBe('tail');
       expect(FakeEventSource.instances.length).toBe(0);
-      expect(toggles(el)).not.toContain('Ao vivo');
+      expect(await modes(fixture, el)).toEqual(['Últimas linhas']);
       expect(el.querySelector('a[download]')).toBeNull();
     });
 
@@ -1021,8 +1025,7 @@ describe('ViewerComponent', () => {
       await fixture.whenStable();
       expectTail(1, 'catalina.out').flush({ lines: [] });
       await fixture.whenStable();
-      expect(toggles(el)).not.toContain('Filtro');
-      expect(toggles(el)).toContain('Ao vivo');
+      expect(await modes(fixture, el)).toEqual(['Ao vivo', 'Últimas linhas']);
     });
 
     it('com todas as ações mostra tudo', async () => {
@@ -1032,7 +1035,7 @@ describe('ViewerComponent', () => {
       await fixture.whenStable();
       expectTail(1, 'catalina.out').flush({ lines: [] });
       await fixture.whenStable();
-      expect(toggles(el)).toEqual(['Ao vivo', 'Últimas linhas', 'Filtro']);
+      expect(await modes(fixture, el)).toEqual(['Ao vivo', 'Últimas linhas', 'Filtro']);
       expect(el.querySelector('a[download]')).not.toBeNull();
     });
 

@@ -45,14 +45,13 @@
   background: var(--lt-field);
   border: 1px solid var(--lt-line);
   border-radius: 999px;
-
-  &.state.online { color: var(--lt-ok-ink); background: var(--lt-ok-bg); border-color: var(--lt-ok-line); }
 }
 
 /* ---------- barra de ferramentas ---------- */
 .bar {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   padding: 8px 10px;
   background: var(--lt-paper);
@@ -60,24 +59,8 @@
   border-radius: 8px;
 }
 
-.server-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--lt-line);
-}
-
-// Os grupos internos não geram caixa: os controles da segunda linha fluem na mesma linha flexível.
-.mode-tools, .filters { display: contents; }
+// Os grupos internos não geram caixa: todos os controles fluem na barra, que só quebra quando falta largura.
+.server-bar, .toolbar, .mode-tools, .filters { display: contents; }
 
 .server-source, .source {
   display: flex;
@@ -91,10 +74,10 @@
 // Base pequena que cresce até o máximo: os campos encolhem antes de a linha quebrar.
 .server-source { flex: 1 1 240px; max-width: 400px; }
 .server-select { flex: 1; width: auto; min-width: 0; }
-.source { flex: 1 1 170px; max-width: 320px; }
+.source { flex: 1 1 190px; max-width: 320px; }
 .file { flex: 1; width: auto; min-width: 0; }
 .count { width: 96px; }
-.text { flex: 1 1 130px; width: auto; min-width: 0; max-width: 280px; }
+.text { flex: 1 1 190px; width: auto; min-width: 0; max-width: 280px; }
 .when { flex: 1 1 180px; width: auto; min-width: 0; max-width: 200px; }
 
 .server-select input,
@@ -134,14 +117,7 @@
   to { transform: rotate(360deg); }
 }
 
-.modes {
-  flex: none;
-  border-color: var(--lt-line);
-  background: var(--lt-field);
-}
-
-// O Material centraliza os filhos do rótulo; aqui "linhas" segue a linha de base de "Últimas".
-.modes .wide { vertical-align: baseline; }
+.modes { flex: none; width: 156px; }
 
 .pause {
   --mat-button-filled-horizontal-padding: 0;
@@ -367,45 +343,15 @@
 
 .scrim { display: none; }
 
-/* ---------- espaço de sobra: servidor e arquivo na mesma linha ---------- */
-// Mede o painel, não a janela: no lado a lado cada painel tem metade da largura.
-// Só acima de 900px, porque o container prenderia a folha de filtros (position: fixed) das telas estreitas.
-@media (min-width: 901px) {
-  .work { container: viewer / inline-size; }
-}
-
-@mixin single-row {
-  flex-direction: row;
-  align-items: center;
-
-  // os controles das duas linhas passam a fluir direto na barra
-  .server-bar, .toolbar { display: contents; }
-
-  // a bolinha do combo já mostra online, e o tipo fica na dica do campo; "Offline" continua visível
-  .chip.online, .chip.type { display: none; }
-}
-
-@container viewer (min-width: 1400px) {
-  .bar:not(:has(.filters)) { @include single-row; }
-}
-
-// O modo Filtro tem mais campos (texto, De, Até) e precisa de mais largura.
-@container viewer (min-width: 1600px) {
-  .bar { @include single-row; }
-}
-
 /* ---------- telas estreitas: seletor no topo e filtros em folha inferior ---------- */
 @media (max-width: 900px) {
   :host { --ctl-h: 40px; }
 
-  .wide { display: none; }
-
   .work { padding: 10px; gap: 8px; }
 
   .bar {
-    flex-direction: column;
+    flex-flow: column nowrap;
     align-items: stretch;
-    gap: 8px;
     padding: 10px;
   }
 
@@ -449,20 +395,17 @@
   }
 
   .toolbar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 8px;
   }
 
-  .source { grid-column: 1; max-width: none; }
-  .download {
-    grid-column: 2;
-    grid-row: 1;
-    margin: 0;
-  }
-  .modes { grid-column: 1 / -1; display: flex; }
-  .modes mat-button-toggle { flex: 1; }
-  .mode-tools { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+  // arquivo e download na primeira linha; modo e suas ferramentas na seguinte
+  .source { flex: 1 1 calc(100% - var(--ctl-h) - 8px); max-width: none; }
+  .download { margin: 0; }
+  .modes, .mode-tools { order: 1; }
+  .mode-tools { flex: 1 1 200px; display: flex; align-items: center; gap: 8px; min-width: 0; }
   .text { flex: 1; max-width: none; }
 
   .filters-btn { display: inline-flex; flex: 1; }

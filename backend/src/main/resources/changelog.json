@@ -218,5 +218,17 @@
         "text": "Une servidor e arquivo em uma linha"
       }
     ]
+  },
+  {
+    "id": 15,
+    "version": "1.0.11",
+    "date": "2026-12-28",
+    "lastCommit": "373a9682fd10d12cc915fcd9ebbc38d1359eac68",
+    "items": [
+      {
+        "type": "NOVO",
+        "text": "Troca botões de modo por combo"
+      }
+    ]
   }
 ]
