@@ -15,7 +15,7 @@
           }
           <input matInput #serverInput #serverTrigger="matAutocompleteTrigger" type="text" spellcheck="false"
                  placeholder="Digite para buscar" [matAutocomplete]="serverAuto"
-                 title="Buscar servidor (Alt+S)" aria-keyshortcuts="Alt+S"
+                 [title]="serverTitle()" aria-keyshortcuts="Alt+S"
                  [value]="serverQuery() ?? server()?.name ?? ''"
                  (input)="serverQuery.set(serverInput.value)"
                  (focus)="serverInput.select()"
@@ -77,7 +77,7 @@
       @if (server(); as s) {
         <p class="srv-meta">
           <span class="chip state" [class.online]="s.status === 'ONLINE'">{{ s.status === 'ONLINE' ? 'Online' : 'Offline' }}</span>
-          @if (s.type === 'DOCKER') { <span class="chip">Docker</span> } @else if (s.tomcatVersion) { <span class="chip">Tomcat {{ s.tomcatVersion }}</span> }
+          @if (s.type === 'DOCKER') { <span class="chip type">Docker</span> } @else if (s.tomcatVersion) { <span class="chip type">Tomcat {{ s.tomcatVersion }}</span> }
           @if (s.category; as c) { <span class="cat-tag" [attr.data-cat]="c">{{ categoryLabel[c] }}</span> }
         </p>
       }

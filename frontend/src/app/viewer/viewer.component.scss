@@ -367,6 +367,33 @@
 
 .scrim { display: none; }
 
+/* ---------- espaço de sobra: servidor e arquivo na mesma linha ---------- */
+// Mede o painel, não a janela: no lado a lado cada painel tem metade da largura.
+// Só acima de 900px, porque o container prenderia a folha de filtros (position: fixed) das telas estreitas.
+@media (min-width: 901px) {
+  .work { container: viewer / inline-size; }
+}
+
+@mixin single-row {
+  flex-direction: row;
+  align-items: center;
+
+  // os controles das duas linhas passam a fluir direto na barra
+  .server-bar, .toolbar { display: contents; }
+
+  // a bolinha do combo já mostra online, e o tipo fica na dica do campo; "Offline" continua visível
+  .chip.online, .chip.type { display: none; }
+}
+
+@container viewer (min-width: 1400px) {
+  .bar:not(:has(.filters)) { @include single-row; }
+}
+
+// O modo Filtro tem mais campos (texto, De, Até) e precisa de mais largura.
+@container viewer (min-width: 1600px) {
+  .bar { @include single-row; }
+}
+
 /* ---------- telas estreitas: seletor no topo e filtros em folha inferior ---------- */
 @media (max-width: 900px) {
   :host { --ctl-h: 40px; }
