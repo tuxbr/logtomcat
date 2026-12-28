@@ -206,5 +206,17 @@
         "text": "Remove texto dos botões pausar e baixar"
       }
     ]
+  },
+  {
+    "id": 14,
+    "version": "1.0.10",
+    "date": "2026-12-28",
+    "lastCommit": "5f76456864c1b1479744215dfac381d814184416",
+    "items": [
+      {
+        "type": "NOVO",
+        "text": "Une servidor e arquivo em uma linha"
+      }
+    ]
   }
 ]
