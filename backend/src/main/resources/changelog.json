@@ -194,5 +194,17 @@
         "text": "Restringe F3 e Shift+F3 a filtro ativo"
       }
     ]
+  },
+  {
+    "id": 13,
+    "version": "1.0.9",
+    "date": "2026-12-28",
+    "lastCommit": "a071ea10f2f067939a6d5e1ac802de6df06220af",
+    "items": [
+      {
+        "type": "MELHORIA",
+        "text": "Remove texto dos botões pausar e baixar"
+      }
+    ]
   }
 ]
