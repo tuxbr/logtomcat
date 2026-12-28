@@ -145,12 +145,14 @@
             </button>
           }
           @if (mode() === 'live') {
-            <button mat-flat-button type="button" class="pause" (click)="togglePause()" [disabled]="controlsDisabled() || !file()"
+            <button mat-flat-button type="button" class="pause" [class.has-pending]="paused() && pending().length > 0"
+                    (click)="togglePause()" [disabled]="controlsDisabled() || !file()"
+                    [title]="paused() ? 'Continuar' : 'Pausar'"
                     [attr.aria-label]="paused() ? 'Continuar' : 'Pausar'">
               <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
                 <path [attr.d]="paused() ? 'M3.5 2l10 6-10 6z' : 'M3 2h3.5v12H3zM9.5 2H13v12H9.5z'" fill="currentColor" />
               </svg>
-              <span class="lbl">{{ paused() ? 'Continuar' : 'Pausar' }}</span>@if (paused() && pending().length > 0) { <span class="pending">{{ pending().length.toLocaleString('pt-BR') }}</span> }
+              @if (paused() && pending().length > 0) { <span class="pending">{{ pending().length.toLocaleString('pt-BR') }}</span> }
             </button>
             <ng-container [ngTemplateOutlet]="searchField" />
           }
@@ -181,7 +183,6 @@
         @if (can().has('DOWNLOAD') && downloadHref(); as href) {
           <a mat-stroked-button class="download" [href]="href" download title="Baixar o arquivo inteiro" aria-label="Baixar arquivo">
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-            <span class="lbl">Baixar</span>
           </a>
         }
       </div>
