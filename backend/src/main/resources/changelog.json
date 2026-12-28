@@ -230,5 +230,17 @@
         "text": "Troca botões de modo por combo"
       }
     ]
+  },
+  {
+    "id": 16,
+    "version": "1.0.12",
+    "date": "2026-12-28",
+    "lastCommit": "c2ca776d5ae3aa9d4d4b74814125f6a1d7726671",
+    "items": [
+      {
+        "type": "NOVO",
+        "text": "Apresenta o painel no primeiro acesso"
+      }
+    ]
   }
 ]
