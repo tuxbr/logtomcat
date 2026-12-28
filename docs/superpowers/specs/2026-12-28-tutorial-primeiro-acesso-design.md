@@ -21,18 +21,19 @@ O restante é proposta.
 | # | Título | Texto | Ilustração |
 |---|---|---|---|
 | 1 | Escolha o servidor e o arquivo | Digite para buscar o servidor e depois o arquivo ou container. O ponto verde indica que o servidor está online. Se a lista estiver vazia, peça ao administrador para incluir você em um grupo. | Campos Servidor e Arquivo |
-| 2 | Escolha como ler o log | Ao vivo mostra as linhas conforme chegam, e você pode pausar. Últimas linhas mostra o que já passou. | Botões Ao vivo, Últimas linhas e Filtro |
-| 3 | Encontre o que procura | Filtro busca por texto e por período. O botão .* ativa expressão regular. | Campos Texto, De, Até e Filtrar |
+| 2 | Escolha como ler o log | No campo Modo, Ao vivo mostra as linhas conforme chegam, e você pode pausar. Últimas linhas mostra o que já passou. | Campo Modo com as três opções |
+| 3 | Encontre o que procura | O modo Filtro busca por texto e por período. O botão .* ativa expressão regular. Clique em um nível, como ERROR, para colorir as linhas dele. F3 vai para a próxima ocorrência. | Campos Texto, De, Até, Filtrar e nível ERROR |
 | 4 | Baixe ou amplie o log | Baixar salva o arquivo inteiro. O botão no canto inferior direito expande a área do log; Esc restaura. | Botões Baixar e Expandir |
-| 5 | Ganhe tempo com os atalhos | F1 mostra as teclas de atalho. Para rever este tutorial, abra o menu do usuário, no topo à direita. | Teclas Alt+S, Alt+A, Alt+M e F1 |
+| 5 | Acompanhe mais de um log | Abra outro log em uma nova aba, no botão +. Lado a lado mostra dois logs ao mesmo tempo. | Aba, botão + e Lado a lado |
+| 6 | Ganhe tempo com os atalhos | F1 mostra as teclas de atalho. Para rever este tutorial, abra o menu do usuário, no topo à direita. | Teclas Alt+S, Alt+A, Alt+M e F1 |
 
-Os passos 2 a 4 trazem a nota "Alguns botões só aparecem se o seu acesso permitir."
+Os passos 2 a 4 trazem a nota "Algumas opções só aparecem se o seu acesso permitir."
 
 ## Comportamento
 
 - Abre após o login de quem ainda não viu. Com troca de senha obrigatória, abre depois da troca. Recarregar a página não
   abre.
-- Botões Pular, Voltar e Próximo; no último passo, Concluir no lugar de Próximo e sem Pular. Mostra "2 de 5".
+- Botões Pular, Voltar e Próximo; no último passo, Concluir no lugar de Próximo e sem Pular. Mostra "2 de 6".
 - Concluir, Pular, Esc ou clicar fora contam como visto, e o tutorial não abre mais sozinho. Sair do painel ou recarregar
   com a janela aberta não conta.
 - Quem já usa o painel também vê uma vez.

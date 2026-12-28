@@ -29,6 +29,9 @@ public class AppUser {
     /** Ate qual publicacao de novidades o usuario pediu para nao ver de novo; nulo = nenhuma. */
     @Column(name = "changelog_dismissed_id")
     private Integer changelogDismissedId;
+    /** Ja viu o tutorial do primeiro acesso. */
+    @Column(name = "tutorial_seen", nullable = false)
+    private boolean tutorialSeen;
 
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(name = "user_profile", joinColumns = @JoinColumn(name = "user_id"),
@@ -57,6 +60,7 @@ public class AppUser {
     public boolean isMustChangePassword() { return mustChangePassword; }
     public void setMustChangePassword(boolean mustChangePassword) { this.mustChangePassword = mustChangePassword; }
     public Integer getChangelogDismissedId() { return changelogDismissedId; }
+    public boolean isTutorialSeen() { return tutorialSeen; }
     /** Autoridade da sessao: ROLE_ADMIN para quem tem o perfil Administrador, ROLE_LEITOR para os demais. */
     public String authority() { return isAdmin() ? "ROLE_ADMIN" : "ROLE_LEITOR"; }
     public boolean isAdmin() { return profiles.stream().anyMatch(Profile::isSystemProfile); }

@@ -26,7 +26,7 @@ describe('authInterceptor', () => {
     ctrl = TestBed.inject(HttpTestingController);
     auth = TestBed.inject(AuthService);
     router = TestBed.inject(Router);
-    auth.user.set({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false });
+    auth.user.set({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false, tutorialSeen: true });
   });
 
   afterEach(() => ctrl.verify());

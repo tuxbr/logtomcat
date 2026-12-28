@@ -24,15 +24,15 @@ describe('AuthService', () => {
     const req = http.expectOne('/api/auth/login');
     expect(req.request.method).toBe('POST');
     expect(req.request.body).toEqual({ username: 'ana', password: 'segredo123' });
-    req.flush({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false });
+    req.flush({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false, tutorialSeen: true });
 
-    expect(await result).toEqual({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false });
-    expect(service.user()).toEqual({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false });
+    expect(await result).toEqual({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false, tutorialSeen: true });
+    expect(service.user()).toEqual({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false, tutorialSeen: true });
     expect(service.isAdmin()).toBe(false);
   });
 
   it('loadMe com 401 deixa user null', async () => {
-    service.user.set({ username: 'velho', role: 'ADMIN', profiles: [], mustChangePassword: false });
+    service.user.set({ username: 'velho', role: 'ADMIN', profiles: [], mustChangePassword: false, tutorialSeen: true });
     const done = service.loadMe();
     http.expectOne('/api/auth/me').flush(null, { status: 401, statusText: 'Unauthorized' });
     await done;
@@ -41,14 +41,14 @@ describe('AuthService', () => {
 
   it('loadMe com sessão válida carrega o usuário', async () => {
     const done = service.loadMe();
-    http.expectOne('/api/auth/me').flush({ username: 'root', role: 'ADMIN', profiles: [], mustChangePassword: false });
+    http.expectOne('/api/auth/me').flush({ username: 'root', role: 'ADMIN', profiles: [], mustChangePassword: false, tutorialSeen: true });
     await done;
-    expect(service.user()).toEqual({ username: 'root', role: 'ADMIN', profiles: [], mustChangePassword: false });
+    expect(service.user()).toEqual({ username: 'root', role: 'ADMIN', profiles: [], mustChangePassword: false, tutorialSeen: true });
     expect(service.isAdmin()).toBe(true);
   });
 
   it('changePassword posta e limpa a marca', async () => {
-    service.user.set({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: true });
+    service.user.set({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: true, tutorialSeen: true });
     const done = firstValueFrom(service.changePassword('senha123', 'outrasenha1'), { defaultValue: undefined });
     const req = http.expectOne('/api/auth/password');
     expect(req.request.method).toBe('POST');
@@ -59,7 +59,7 @@ describe('AuthService', () => {
   });
 
   it('changePassword com erro mantém a marca', async () => {
-    service.user.set({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: true });
+    service.user.set({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: true, tutorialSeen: true });
     const done = firstValueFrom(service.changePassword('errada99', 'outrasenha1')).catch((e) => e);
     http.expectOne('/api/auth/password').flush({ error: 'INVALID_CURRENT_PASSWORD' }, { status: 400, statusText: 'Bad Request' });
     await done;
@@ -67,7 +67,7 @@ describe('AuthService', () => {
   });
 
   describe('consumeLogin', () => {
-    const ANA = { username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false };
+    const ANA = { username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false, tutorialSeen: true };
 
     function login() {
       service.login('ana', 'segredo123').subscribe();
@@ -107,7 +107,7 @@ describe('AuthService', () => {
   });
 
   it('logout limpa o usuário mesmo se a chamada falhar', async () => {
-    service.user.set({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false });
+    service.user.set({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false, tutorialSeen: true });
     const done = firstValueFrom(service.logout(), { defaultValue: undefined }).catch(() => undefined);
     http.expectOne('/api/auth/logout').flush(null, { status: 500, statusText: 'Erro' });
     await done;

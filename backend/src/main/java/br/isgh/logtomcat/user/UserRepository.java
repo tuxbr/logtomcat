@@ -49,4 +49,9 @@ public interface UserRepository extends JpaRepository<AppUser, Long> {
     @Query("update AppUser u set u.changelogDismissedId = :id where u.username = :username"
             + " and (u.changelogDismissedId is null or u.changelogDismissedId < :id)")
     int dismissChangelog(@Param("username") String username, @Param("id") int id);
+
+    @Modifying(clearAutomatically = true)
+    @Transactional
+    @Query("update AppUser u set u.tutorialSeen = true where u.username = :username")
+    int markTutorialSeen(@Param("username") String username);
 }

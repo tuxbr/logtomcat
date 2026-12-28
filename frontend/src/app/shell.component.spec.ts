@@ -8,6 +8,7 @@ import { ChangelogService } from './changelog/changelog.service';
 import { Role } from './core/models';
 import { APP_VERSION } from './core/version';
 import { ShellComponent } from './shell.component';
+import { TutorialService } from './tutorial/tutorial.service';
 
 describe('ShellComponent', () => {
   beforeEach(() => localStorage.clear());
@@ -22,7 +23,7 @@ describe('ShellComponent', () => {
         provideHttpClientTesting(),
       ],
     });
-    TestBed.inject(AuthService).user.set({ username: 'ana', role, profiles: [], mustChangePassword: false });
+    TestBed.inject(AuthService).user.set({ username: 'ana', role, profiles: [], mustChangePassword: false, tutorialSeen: true });
     const fixture = TestBed.createComponent(ShellComponent);
     await fixture.whenStable();
     return { fixture, el: fixture.nativeElement as HTMLElement };
@@ -53,27 +54,73 @@ describe('ShellComponent', () => {
     expect(link!.getAttribute('href')).toBe('/trocar-senha?voltar=%2Fadmin%2Fgrupos');
   });
 
-  it('busca as novidades só depois de um login', async () => {
+  /** Faz um login e recria o painel, como no uso real. */
+  async function loginAgain(tutorialSeen: boolean) {
     const { fixture } = await setup();
-    const http = TestBed.inject(HttpTestingController);
-    http.expectNone('/api/changelog');
     fixture.destroy();
-
+    const http = TestBed.inject(HttpTestingController);
+    const showFirst = vi.spyOn(TestBed.inject(TutorialService), 'showFirst').mockReturnValue();
     TestBed.inject(AuthService).login('ana', 'segredo123').subscribe();
-    http.expectOne('/api/auth/login').flush({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false });
+    http
+      .expectOne('/api/auth/login')
+      .flush({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false, tutorialSeen });
     TestBed.createComponent(ShellComponent);
+    return { http, showFirst };
+  }
+
+  async function openUserMenu() {
+    const { fixture, el } = await setup();
+    (el.querySelector('button[aria-label="Menu do usuário"]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    return Array.from(document.querySelectorAll('.mat-mdc-menu-panel [mat-menu-item]')) as HTMLElement[];
+  }
+
+  it('primeiro login abre o tutorial e não busca novidades', async () => {
+    const { http, showFirst } = await loginAgain(false);
+    expect(showFirst).toHaveBeenCalledOnce();
+    http.expectNone('/api/changelog');
+  });
+
+  it('quem já viu o tutorial recebe as novidades', async () => {
+    const { http, showFirst } = await loginAgain(true);
+    expect(showFirst).not.toHaveBeenCalled();
     http.expectOne('/api/changelog');
   });
 
+  it('sem login recente não abre o tutorial nem busca novidades', async () => {
+    const { fixture } = await setup();
+    fixture.destroy();
+    TestBed.inject(AuthService).user.update((u) => u && { ...u, tutorialSeen: false });
+    const showFirst = vi.spyOn(TestBed.inject(TutorialService), 'showFirst').mockReturnValue();
+    TestBed.createComponent(ShellComponent);
+    expect(showFirst).not.toHaveBeenCalled();
+    TestBed.inject(HttpTestingController).expectNone('/api/changelog');
+  });
+
   it('menu do usuário tem "Novidades", que mostra todas', async () => {
-    const { fixture, el } = await setup();
+    const items = await openUserMenu();
     const showAll = vi.spyOn(TestBed.inject(ChangelogService), 'showAll').mockReturnValue();
-    (el.querySelector('button[aria-label="Menu do usuário"]') as HTMLButtonElement).click();
-    await fixture.whenStable();
-    const items = Array.from(document.querySelectorAll('.mat-mdc-menu-panel [mat-menu-item]')) as HTMLElement[];
-    expect(items.map((i) => i.textContent?.trim())).toEqual(['Novidades', 'Trocar senha', 'Sair']);
-    items[0].click();
+    expect(items.map((i) => i.textContent?.trim())).toEqual(['Tutorial', 'Novidades', 'Trocar senha', 'Sair']);
+    items[1].click();
     expect(showAll).toHaveBeenCalledOnce();
+  });
+
+  it('"Tutorial" no menu cancela as novidades e abre sem gravar', async () => {
+    const items = await openUserMenu();
+    const calls: string[] = [];
+    vi.spyOn(TestBed.inject(ChangelogService), 'close').mockImplementation(() => void calls.push('close'));
+    vi.spyOn(TestBed.inject(TutorialService), 'show').mockImplementation(() => void calls.push('show'));
+    const showFirst = vi.spyOn(TestBed.inject(TutorialService), 'showFirst').mockReturnValue();
+    items[0].click();
+    expect(calls).toEqual(['close', 'show']);
+    expect(showFirst).not.toHaveBeenCalled();
+  });
+
+  it('ao sair do painel fecha o tutorial', async () => {
+    const { fixture } = await setup();
+    const close = vi.spyOn(TestBed.inject(TutorialService), 'close');
+    fixture.destroy();
+    expect(close).toHaveBeenCalledOnce();
   });
 
   it('ao sair do painel fecha as novidades', async () => {

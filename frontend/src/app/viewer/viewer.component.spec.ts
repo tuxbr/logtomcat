@@ -1060,7 +1060,7 @@ describe('ViewerComponent', () => {
         imports: [ViewerComponent],
         providers: [provideZonelessChangeDetection(), provideHttpClient(), provideHttpClientTesting()],
       });
-      TestBed.inject(AuthService).user.set({ username: 'admin', role: 'ADMIN', profiles: [], mustChangePassword: false });
+      TestBed.inject(AuthService).user.set({ username: 'admin', role: 'ADMIN', profiles: [], mustChangePassword: false, tutorialSeen: true });
       http = TestBed.inject(HttpTestingController);
       const fixture = TestBed.createComponent(ViewerComponent);
       fixture.detectChanges();

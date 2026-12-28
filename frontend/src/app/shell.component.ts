@@ -6,6 +6,7 @@ import { AuthService } from './core/auth.service';
 import { BrandMarkComponent } from './core/brand-mark';
 import { ThemeService } from './core/theme.service';
 import { APP_VERSION } from './core/version';
+import { TutorialService } from './tutorial/tutorial.service';
 
 type NavIcon = 'viewer' | 'servers' | 'users' | 'profiles' | 'groups' | 'audit';
 
@@ -113,6 +114,13 @@ const NAV_GROUPS: NavGroup[] = [
             <small>{{ auth.isAdmin() ? 'Administrador' : 'Leitor' }}</small>
           </div>
         </div>
+        <button mat-menu-item type="button" (click)="openTutorial()">
+          <svg matMenuItemIcon class="menu-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8" />
+            <path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.8v.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          Tutorial
+        </button>
         <button mat-menu-item type="button" (click)="changelog.showAll()">
           <svg matMenuItemIcon class="menu-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
             <path d="M11 4l1.9 5.1L18 11l-5.1 1.9L11 18l-1.9-5.1L4 11l5.1-1.9L11 4zM19 3v4M17 5h4M19 17v4M17 19h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
@@ -480,6 +488,7 @@ export class ShellComponent {
   protected readonly auth = inject(AuthService);
   protected readonly router = inject(Router);
   protected readonly changelog = inject(ChangelogService);
+  private readonly tutorial = inject(TutorialService);
   protected readonly theme = inject(ThemeService);
   protected readonly version = APP_VERSION;
 
@@ -487,8 +496,21 @@ export class ShellComponent {
   protected readonly mobileOpen = signal(false);
 
   constructor() {
-    if (this.auth.consumeLogin()) this.changelog.showPending();
-    inject(DestroyRef).onDestroy(() => this.changelog.close());
+    if (this.auth.consumeLogin()) {
+      // no primeiro acesso só o tutorial; as novidades ficam para o próximo login
+      if (this.auth.user()?.tutorialSeen) this.changelog.showPending();
+      else this.tutorial.showFirst();
+    }
+    inject(DestroyRef).onDestroy(() => {
+      this.changelog.close();
+      this.tutorial.close();
+    });
+  }
+
+  protected openTutorial(): void {
+    // as novidades podem ainda estar carregando e abririam por cima
+    this.changelog.close();
+    this.tutorial.show();
   }
 
   protected sidebarExpanded(): boolean {

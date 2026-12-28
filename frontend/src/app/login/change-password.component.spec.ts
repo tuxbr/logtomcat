@@ -21,7 +21,7 @@ describe('ChangePasswordComponent', () => {
         },
       ],
     });
-    TestBed.inject(AuthService).user.set({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword });
+    TestBed.inject(AuthService).user.set({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword, tutorialSeen: true });
     const nav = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const fixture = TestBed.createComponent(ChangePasswordComponent);
     await fixture.whenStable();

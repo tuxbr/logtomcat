@@ -6,6 +6,8 @@ export interface User {
   profiles: string[];
   /** Marcado pelo administrador: até trocar a senha, só a tela de troca fica disponível. */
   mustChangePassword: boolean;
+  /** Já viu o tutorial do primeiro acesso. */
+  tutorialSeen: boolean;
 }
 
 export type ServerAction = 'VIEW' | 'SEARCH' | 'STREAM' | 'DOWNLOAD';

@@ -36,7 +36,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/auth")
 public class AuthController {
     public record LoginRequest(@NotBlank String username, @NotBlank String password) {}
-    public record UserInfo(String username, String role, List<String> profiles, boolean mustChangePassword) {}
+    public record UserInfo(String username, String role, List<String> profiles, boolean mustChangePassword,
+                           boolean tutorialSeen) {}
     public record ChangePasswordRequest(@NotNull String currentPassword,
                                         @NotNull @Size(min = 8, max = 72) String newPassword) {}
 
@@ -126,6 +127,7 @@ public class AuthController {
         AppUser u = users.findWithProfilesByUsername(auth.getName()).orElse(null);
         List<String> profiles = u == null ? List.of()
                 : u.getProfiles().stream().map(Profile::getName).sorted(String.CASE_INSENSITIVE_ORDER).toList();
-        return new UserInfo(auth.getName(), role, profiles, u != null && u.isMustChangePassword());
+        return new UserInfo(auth.getName(), role, profiles, u != null && u.isMustChangePassword(),
+                u != null && u.isTutorialSeen());
     }
 }

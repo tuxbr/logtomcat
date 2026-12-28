@@ -133,6 +133,12 @@ export class ApiService {
     return this.http.put<void>('/api/changelog/dismissed', { id });
   }
 
+  // ---- tutorial
+  /** Não abrir mais o tutorial após o login. */
+  markTutorialSeen(): Observable<void> {
+    return this.http.put<void>('/api/tutorial/seen', null);
+  }
+
   // ---- auditoria
   audit(f: AuditFilter): Observable<AuditPage> {
     let params = new HttpParams().set('page', f.page ?? 0).set('size', f.size ?? 50);

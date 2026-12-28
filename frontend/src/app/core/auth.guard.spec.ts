@@ -29,12 +29,12 @@ describe('guards', () => {
   });
 
   it('authGuard libera usuário logado', () => {
-    auth.user.set({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false });
+    auth.user.set({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false, tutorialSeen: true });
     expect(run(authGuard)).toBe(true);
   });
 
   it('authGuard manda marcado para /trocar-senha', () => {
-    auth.user.set({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: true });
+    auth.user.set({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: true, tutorialSeen: true });
     const result = run(authGuard);
     expect(result instanceof UrlTree).toBe(true);
     expect(router.serializeUrl(result as UrlTree)).toBe('/trocar-senha');
@@ -47,21 +47,21 @@ describe('guards', () => {
   });
 
   it('passwordChangeGuard libera logado, marcado ou não', () => {
-    auth.user.set({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false });
+    auth.user.set({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false, tutorialSeen: true });
     expect(run(passwordChangeGuard)).toBe(true);
-    auth.user.set({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: true });
+    auth.user.set({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: true, tutorialSeen: true });
     expect(run(passwordChangeGuard)).toBe(true);
   });
 
   it('adminGuard bloqueia LEITOR', () => {
-    auth.user.set({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false });
+    auth.user.set({ username: 'ana', role: 'LEITOR', profiles: [], mustChangePassword: false, tutorialSeen: true });
     const result = run(adminGuard);
     expect(result instanceof UrlTree).toBe(true);
     expect(router.serializeUrl(result as UrlTree)).toBe('/');
   });
 
   it('adminGuard libera ADMIN', () => {
-    auth.user.set({ username: 'root', role: 'ADMIN', profiles: [], mustChangePassword: false });
+    auth.user.set({ username: 'root', role: 'ADMIN', profiles: [], mustChangePassword: false, tutorialSeen: true });
     expect(run(adminGuard)).toBe(true);
   });
 });
