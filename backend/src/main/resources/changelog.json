@@ -110,5 +110,113 @@
         "text": "Remove versão do título do modal"
       }
     ]
+  },
+  {
+    "id": 8,
+    "version": "1.0.4",
+    "date": "2026-12-26",
+    "lastCommit": "d02b69f70b2c6019f4613446a3f0a8ea02856049",
+    "items": [
+      {
+        "type": "NOVO",
+        "text": "Adiciona filtro rápido por severidade e atalhos"
+      },
+      {
+        "type": "NOVO",
+        "text": "Ajusta visualização do contador de severidade"
+      },
+      {
+        "type": "NOVO",
+        "text": "Permite que o usuário informe o número da ocorrência na barra de navegação de ocorrências"
+      }
+    ]
+  },
+  {
+    "id": 9,
+    "version": "1.0.5",
+    "date": "2026-12-26",
+    "lastCommit": "7943b979abcb0220ac2f3ffb3586770bb03e577f",
+    "items": [
+      {
+        "type": "NOVO",
+        "text": "Adiciona abas internas e split view"
+      },
+      {
+        "type": "NOVO",
+        "text": "Adiciona modo escuro com preferência lembrada"
+      },
+      {
+        "type": "CORRECAO",
+        "text": "Adapta abas e split view ao modo escuro"
+      }
+    ]
+  },
+  {
+    "id": 10,
+    "version": "1.0.6",
+    "date": "2026-12-26",
+    "lastCommit": "7f05100a670f41a1f1adc57163eb06d3b023d21e",
+    "items": [
+      {
+        "type": "CORRECAO",
+        "text": "Ignora maiúsculas no nível do log"
+      },
+      {
+        "type": "NOVO",
+        "text": "Põe níveis no rodapé e colore ao clicar"
+      }
+    ]
+  },
+  {
+    "id": 11,
+    "version": "1.0.7",
+    "date": "2026-12-26",
+    "lastCommit": "ed31c94827d31909febe4836c098865cc38f84f5",
+    "items": [
+      {
+        "type": "NOVO",
+        "text": "Volta níveis para o topo do log"
+      }
+    ]
+  },
+  {
+    "id": 12,
+    "version": "1.0.8",
+    "date": "2026-12-26",
+    "lastCommit": "43b7222d0016b81c98afd5545df32ea2fe306009",
+    "items": [
+      {
+        "type": "NOVO",
+        "text": "Exibe navegação de ocorrências só com filtro"
+      },
+      {
+        "type": "NOVO",
+        "text": "Restringe F3 e Shift+F3 a filtro ativo"
+      }
+    ]
+  },
+  {
+    "id": 13,
+    "version": "1.0.9",
+    "date": "2026-12-28",
+    "lastCommit": "a071ea10f2f067939a6d5e1ac802de6df06220af",
+    "items": [
+      {
+        "type": "MELHORIA",
+        "text": "Remove texto dos botões pausar e baixar"
+      }
+    ]
+  },
+  {
+    "id": 14,
+    "version": "1.0.10",
+    "date": "2026-12-28",
+    "lastCommit": "5f76456864c1b1479744215dfac381d814184416",
+    "items": [
+      {
+        "type": "NOVO",
+        "text": "Une servidor e arquivo em uma linha"
+      }
+    ]
   }
 ]

@@ -232,7 +232,7 @@ export interface GroupDialogData {
     .block-body.acoes { flex-direction: row; flex-wrap: wrap; gap: 4px 20px; align-items: center; }
 
     .dockers { display: flex; flex-direction: column; gap: 10px; }
-    .docker.mat-expansion-panel { border: 1px solid var(--lt-line); border-radius: 8px; background: #fff; box-shadow: none; margin: 0; }
+    .docker.mat-expansion-panel { border: 1px solid var(--lt-line); border-radius: 8px; background: var(--lt-field); box-shadow: none; margin: 0; }
     .docker mat-panel-title { font-weight: 620; flex-grow: 0; white-space: nowrap; }
     .resumo { color: var(--lt-ink-soft); font-size: 0.85rem; }
     .docker-body { display: flex; flex-direction: column; gap: 10px; }

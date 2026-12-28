@@ -6,6 +6,10 @@ import { MatDialogModule } from '@angular/material/dialog';
 const SHORTCUTS: { keys: string[]; action: string }[] = [
   { keys: ['Alt+S'], action: 'Abrir a lista de Servidores' },
   { keys: ['Alt+A', 'Alt+C'], action: 'Abrir a lista de Arquivos ou Containers' },
+  { keys: ['Alt+T'], action: 'Abrir nova aba de log' },
+  { keys: ['Alt+D'], action: 'Alternar visualização lado a lado (Split View)' },
+  { keys: ['F3'], action: 'Ir para a próxima ocorrência do texto ou nível selecionado' },
+  { keys: ['Shift+F3'], action: 'Ir para a ocorrência anterior do texto ou nível selecionado' },
   { keys: ['Alt+M'], action: 'Maximizar ou restaurar a área do log' },
   { keys: ['Esc'], action: 'Restaurar a área do log' },
   { keys: ['F1'], action: 'Mostrar esta ajuda' },
@@ -58,7 +62,7 @@ const SHORTCUTS: { keys: string[]; action: string }[] = [
       padding: 2px 8px;
       font: 600 0.8rem var(--lt-mono);
       color: var(--lt-ink);
-      background: #ffffff;
+      background: var(--lt-field);
       border: 1px solid var(--lt-line);
       border-bottom-width: 2px;
       border-radius: 4px;

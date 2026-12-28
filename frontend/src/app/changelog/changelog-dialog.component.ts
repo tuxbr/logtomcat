@@ -97,12 +97,12 @@ function groupByVersion(releases: ChangelogRelease[]): ReleaseGroup[] {
       font-weight: 600;
       white-space: nowrap;
       border-radius: 4px;
-      color: #1d5a35;
-      background: #d9f0e1;
+      color: light-dark(#1d5a35, #7fdcab);
+      background: light-dark(#d9f0e1, #14382a);
     }
 
-    .change-tag[data-type='MELHORIA'] { color: #1c4f7c; background: #dcebf8; }
-    .change-tag[data-type='CORRECAO'] { color: #775000; background: #fcebc4; }
+    .change-tag[data-type='MELHORIA'] { color: light-dark(#1c4f7c, #a9c8f7); background: light-dark(#dcebf8, #1c3355); }
+    .change-tag[data-type='CORRECAO'] { color: light-dark(#775000, #f5cd70); background: light-dark(#fcebc4, #43330f); }
 
     .empty { margin: 0; color: var(--lt-ink-soft); }
     .close { margin-left: auto; }

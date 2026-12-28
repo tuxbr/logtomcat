@@ -42,11 +42,11 @@
   font-size: 0.72rem;
   font-weight: 600;
   color: var(--lt-ink-soft);
-  background: #ffffff;
+  background: var(--lt-field);
   border: 1px solid var(--lt-line);
   border-radius: 999px;
 
-  &.state.online { color: #1d7a4c; background: #dcf3e6; border-color: #bfe6cf; }
+  &.state.online { color: var(--lt-ok-ink); background: var(--lt-ok-bg); border-color: var(--lt-ok-line); }
 }
 
 /* ---------- barra de ferramentas ---------- */
@@ -137,17 +137,30 @@
 .modes {
   flex: none;
   border-color: var(--lt-line);
-  background: #ffffff;
+  background: var(--lt-field);
 }
 
 // O Material centraliza os filhos do rótulo; aqui "linhas" segue a linha de base de "Últimas".
 .modes .wide { vertical-align: baseline; }
 
-.pause { padding: 0 14px 0 11px; }
+.pause {
+  --mat-button-filled-horizontal-padding: 0;
+  min-width: var(--ctl-h);
+  width: var(--ctl-h);
+  padding: 0;
+
+  &.has-pending {
+    width: auto;
+    padding: 0 10px;
+  }
+}
 
 .download {
+  --mat-button-outlined-horizontal-padding: 0;
   margin-left: auto;
-  padding: 0 12px 0 10px;
+  min-width: var(--ctl-h);
+  width: var(--ctl-h);
+  padding: 0;
 }
 
 .pending {
@@ -159,7 +172,7 @@
   border-radius: 999px;
 }
 
-.filters-btn .pending { color: #ffffff; background: var(--lt-signal); }
+.filters-btn .pending { color: #ffffff; background: var(--lt-signal-fill); }
 
 .rx {
   margin-right: 6px;
@@ -172,7 +185,7 @@
   border-radius: 4px;
   cursor: pointer;
 
-  &.on { color: #ffffff; background: var(--lt-signal); border-color: var(--lt-signal); }
+  &.on { color: #ffffff; background: var(--lt-signal-fill); border-color: var(--lt-signal-fill); }
   &:disabled { opacity: 0.5; cursor: default; }
 }
 
@@ -182,8 +195,8 @@
   border-radius: 8px;
   font-size: 0.9rem;
 
-  &.error { background: #fde8e7; color: #8c1d18; border: 1px solid #f6c4c0; }
-  &.warn { background: #fff4d6; color: #6b4e00; border: 1px solid #f3dc9b; }
+  &.error { background: var(--lt-error-bg); color: var(--lt-error-ink); border: 1px solid var(--lt-error-line); }
+  &.warn { background: var(--lt-warn-bg); color: var(--lt-warn-ink); border: 1px solid var(--lt-warn-line); }
 }
 
 /* ---------- tela do log ---------- */
@@ -202,7 +215,7 @@
 .progress {
   position: absolute;
   inset: 0 0 auto;
-  z-index: 1;
+  z-index: 2;
 }
 
 .lines {
@@ -243,7 +256,7 @@
   font-size: 0.8rem;
   font-weight: 600;
   color: #ffffff;
-  background: var(--lt-signal);
+  background: var(--lt-signal-fill);
   border: 0;
   border-radius: 999px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
@@ -354,12 +367,38 @@
 
 .scrim { display: none; }
 
+/* ---------- espaço de sobra: servidor e arquivo na mesma linha ---------- */
+// Mede o painel, não a janela: no lado a lado cada painel tem metade da largura.
+// Só acima de 900px, porque o container prenderia a folha de filtros (position: fixed) das telas estreitas.
+@media (min-width: 901px) {
+  .work { container: viewer / inline-size; }
+}
+
+@mixin single-row {
+  flex-direction: row;
+  align-items: center;
+
+  // os controles das duas linhas passam a fluir direto na barra
+  .server-bar, .toolbar { display: contents; }
+
+  // a bolinha do combo já mostra online, e o tipo fica na dica do campo; "Offline" continua visível
+  .chip.online, .chip.type { display: none; }
+}
+
+@container viewer (min-width: 1400px) {
+  .bar:not(:has(.filters)) { @include single-row; }
+}
+
+// O modo Filtro tem mais campos (texto, De, Até) e precisa de mais largura.
+@container viewer (min-width: 1600px) {
+  .bar { @include single-row; }
+}
+
 /* ---------- telas estreitas: seletor no topo e filtros em folha inferior ---------- */
 @media (max-width: 900px) {
   :host { --ctl-h: 40px; }
 
-  .wide,
-  .download .lbl { display: none; }
+  .wide { display: none; }
 
   .work { padding: 10px; gap: 8px; }
 
@@ -403,7 +442,7 @@
     max-height: 75vh;
     overflow-y: auto;
     padding: 18px 16px 24px;
-    background: #ffffff;
+    background: var(--lt-paper);
     border: 0;
     border-radius: 16px 16px 0 0;
     box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.18);
@@ -417,13 +456,9 @@
 
   .source { grid-column: 1; max-width: none; }
   .download {
-    --mat-button-outlined-horizontal-padding: 0;
     grid-column: 2;
     grid-row: 1;
-    min-width: var(--ctl-h);
-    width: var(--ctl-h);
     margin: 0;
-    padding: 0;
   }
   .modes { grid-column: 1 / -1; display: flex; }
   .modes mat-button-toggle { flex: 1; }

@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, OnInit, afterNextRender, computed, effect, inject, linkedSignal, input, output, signal, viewChild } from '@angular/core';
 import { Observable, Subscription } from 'rxjs';
 import { MatAutocompleteModule, MatAutocompleteTrigger } from '@angular/material/autocomplete';
 import { MatButtonModule } from '@angular/material/button';
@@ -13,12 +13,35 @@ import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { CATEGORY_LABEL, LogFileInfo, ServerAction, ServerCategory, ServerSummary } from '../core/models';
 import { LogLinesComponent } from './log-lines.component';
+import { LogToolbarComponent } from './log-toolbar.component';
+import { SeverityCountersComponent } from './severity-counters.component';
 import { LiveEvent, LiveStreamService } from './live-stream.service';
 import { ShortcutsDialogComponent } from './shortcuts-dialog.component';
-import { isCurrentFile, matches, pickDefaultFile, todayLogName } from './log-format';
+import {
+  SeverityLevel,
+  compilePattern,
+  countBySeverity,
+  isCurrentFile,
+  levelClass,
+  matches,
+  logSeverity,
+  pickDefaultFile,
+  todayLogName,
+} from './log-format';
 import { ServerCategoryFilterComponent, filterServersByCategory } from './server-category-filter.component';
 
 export type ViewMode = 'live' | 'tail' | 'filter';
+
+/** Resumo do estado do painel exibido na barra de abas do workspace. */
+export interface ViewerPaneState {
+  serverName: string | null;
+  file: string | null;
+  mode: ViewMode;
+  liveActive: boolean;
+  paused: boolean;
+  connectionLost: boolean;
+  errorCount: number;
+}
 
 /** Máximo de linhas mantidas em memória no modo ao vivo (as mais antigas são descartadas). */
 export const MAX_LIVE_LINES = 20000;
@@ -56,6 +79,8 @@ const MSG_CONNECTION_LOST = `Conexão perdida. ${MSG_UNAVAILABLE}`;
     MatButtonToggleModule,
     MatProgressBarModule,
     LogLinesComponent,
+    LogToolbarComponent,
+    SeverityCountersComponent,
     ServerCategoryFilterComponent,
     NgTemplateOutlet,
   ],
@@ -68,7 +93,19 @@ const MSG_CONNECTION_LOST = `Conexão perdida. ${MSG_UNAVAILABLE}`;
   templateUrl: './viewer.component.html',
   styleUrl: './viewer.component.scss',
 })
-export class ViewerComponent {
+export class ViewerComponent implements OnInit {
+  /** Quando falso (aba inativa ou outro painel focado no split), ignora atalhos globais de teclado. */
+  readonly active = input(true);
+  /** Quando true, usa a lista de servidores compartilhada pelo workspace em vez de consultar /api/servers por aba. */
+  readonly managedServers = input(false);
+  readonly externalServers = input<ServerSummary[]>([]);
+  readonly externalServersLoaded = input(false);
+  readonly externalServersLoading = input(false);
+  readonly externalServersError = input<string | null>(null);
+
+  readonly reloadServersRequest = output<void>();
+  readonly paneStateChange = output<ViewerPaneState>();
+
   private readonly api = inject(ApiService);
   private readonly live = inject(LiveStreamService);
   protected readonly isAdmin = inject(AuthService).isAdmin;
@@ -132,6 +169,13 @@ export class ViewerComponent {
   });
   protected readonly serverName = (id: number | null): string => this.servers().find((s) => s.id === id)?.name ?? '';
   protected readonly server = computed(() => this.servers().find((s) => s.id === this.serverId()) ?? null);
+  /** Dica do campo Servidor: na barra de linha única, status e tipo só aparecem aqui. */
+  protected readonly serverTitle = computed(() => {
+    const s = this.server();
+    if (!s) return 'Buscar servidor (Alt+S)';
+    const type = s.type === 'DOCKER' ? 'Docker' : s.tomcatVersion ? `Tomcat ${s.tomcatVersion}` : null;
+    return [s.name, s.status === 'ONLINE' ? 'Online' : 'Offline', type].filter(Boolean).join(' · ') + ' (Alt+S)';
+  });
   protected readonly serverGroups = computed(() => {
     const list = this.searchedServers();
     return [
@@ -153,20 +197,140 @@ export class ViewerComponent {
   });
   /** Termo destacado na lista (modos filtro e ao vivo). */
   protected readonly highlightTerm = computed(() => (this.mode() === 'tail' ? '' : this.text()));
-  /** No modo ao vivo o texto filtra só na tela; nos demais modos a lista já vem pronta. */
+  private readonly livePattern = computed(() => compilePattern(this.text(), this.regex()));
+  private readonly highlightPattern = computed(() => compilePattern(this.highlightTerm(), this.regex()));
+
+  /** Severidades selecionadas na faixa superior: colorem as linhas e são o alvo do F3, sem filtrar. */
+  protected readonly activeSeverities = signal<ReadonlySet<SeverityLevel>>(new Set());
+
+  /** Linhas exibidas. No modo ao vivo o texto filtra na tela; nos demais modos a lista já vem filtrada do agente. */
   protected readonly visibleLines = computed(() => {
     const all = this.lines();
-    const term = this.text();
-    if (this.mode() !== 'live' || !term) return all;
-    const regex = this.regex();
-    return all.filter((l) => matches(l, term, regex));
+    if (this.mode() !== 'live' || !this.text()) return all;
+    const pattern = this.livePattern();
+    return pattern ? all.filter((l) => pattern.test(l)) : all;
   });
+
+  /** Contagem por severidade nas linhas exibidas. */
+  protected readonly severityCounts = computed(() => countBySeverity(this.visibleLines()));
+
+  /** Índices em `visibleLines()` elegíveis para navegação com F3 / Shift+F3 (matches da busca ou severidades selecionadas); vazio sem filtro. */
+  protected readonly occurrenceIndices = computed<number[]>(() => {
+    const lines = this.visibleLines();
+    const term = this.highlightTerm();
+    if (term) {
+      const pattern = this.highlightPattern();
+      if (!pattern) return [];
+      const out: number[] = [];
+      for (let i = 0; i < lines.length; i++) {
+        if (pattern.test(lines[i])) out.push(i);
+      }
+      return out;
+    }
+    const active = this.activeSeverities();
+    if (active.size === 0) return [];
+    const out: number[] = [];
+    for (let i = 0; i < lines.length; i++) {
+      const sev = logSeverity(lines[i]);
+      if (sev !== null && active.has(sev)) out.push(i);
+    }
+    return out;
+  });
+
+  /** Posição selecionada dentro de `occurrenceIndices()`; zera ao mudar contexto/filtro. */
+  private readonly selectedHit = linkedSignal<unknown, number | null>({
+    source: () => [
+      this.serverId(),
+      this.file(),
+      this.mode(),
+      this.highlightTerm(),
+      this.regex(),
+      this.activeSeverities(),
+    ],
+    computation: () => null,
+  });
+
+  protected readonly activeOccurrencePos = computed(() => {
+    const pos = this.selectedHit();
+    const total = this.occurrenceIndices().length;
+    return pos !== null && pos < total ? pos : null;
+  });
+
+  /** Índice da linha atualmente destacada pela navegação F3 / Shift+F3. */
+  protected readonly activeLineIndex = computed(() => {
+    const pos = this.activeOccurrencePos();
+    return pos === null ? null : this.occurrenceIndices()[pos];
+  });
+
+  /** Rótulo contextual da navegação (erros, avisos, infos ou ocorrências da busca). */
+  protected readonly occurrenceKind = computed<{ singular: string; plural: string }>(() => {
+    if (this.highlightTerm()) return { singular: 'ocorrência', plural: 'ocorrências' };
+    const active = this.activeSeverities();
+    if (active.size === 1 && active.has('ERROR')) return { singular: 'erro', plural: 'erros' };
+    if (active.size === 1 && active.has('WARN')) return { singular: 'aviso', plural: 'avisos' };
+    if (active.size === 1 && active.has('INFO')) return { singular: 'info', plural: 'infos' };
+    return { singular: 'ocorrência', plural: 'ocorrências' };
+  });
+
+  protected readonly occurrenceTotalLabel = computed(() => {
+    const total = this.occurrenceIndices().length;
+    const kind = this.occurrenceKind();
+    const unit = total === 1 ? kind.singular : kind.plural;
+    return `${total.toLocaleString('pt-BR')} ${unit}`;
+  });
+
+  protected toggleSeverity(level: SeverityLevel): void {
+    const next = new Set(this.activeSeverities());
+    if (!next.delete(level)) next.add(level);
+    this.activeSeverities.set(next);
+  }
+
+  protected clearSeverities(): void {
+    this.activeSeverities.set(new Set());
+  }
+
+  protected nextOccurrence(): void {
+    const hits = this.occurrenceIndices();
+    if (hits.length === 0) return;
+    const current = this.activeOccurrencePos();
+    const next = current === null || current >= hits.length - 1 ? 0 : current + 1;
+    this.jumpToOccurrence(next);
+  }
+
+  protected prevOccurrence(): void {
+    const hits = this.occurrenceIndices();
+    if (hits.length === 0) return;
+    const current = this.activeOccurrencePos();
+    const prev = current === null || current <= 0 ? hits.length - 1 : current - 1;
+    this.jumpToOccurrence(prev);
+  }
+
+  /** Vai diretamente para a ocorrência informada pelo usuário (base 1). */
+  protected goToOccurrence(oneBased: number): void {
+    const hits = this.occurrenceIndices();
+    if (hits.length === 0) return;
+    const clamped = Math.min(Math.max(1, Math.trunc(oneBased)), hits.length);
+    this.jumpToOccurrence(clamped - 1);
+  }
+
+  private jumpToOccurrence(pos: number): void {
+    const lineIndex = this.occurrenceIndices()[pos];
+    if (lineIndex === undefined) return;
+    this.selectedHit.set(pos);
+    if (this.mode() === 'live') this.autoScroll.set(false);
+    this.logLines()?.scrollToIndex(lineIndex);
+  }
 
   /** Telas estreitas: filtros abrem como folha inferior. */
   protected readonly filtersOpen = signal(false);
 
   /** Área do log ocupando toda a altura da janela, sem o menu superior e a barra de ferramentas. */
   protected readonly logExpanded = signal(false);
+
+  /** Recalcula o viewport virtual quando o painel muda de visibilidade ou largura (abas / split view). */
+  resized(): void {
+    this.logLines()?.resized();
+  }
 
   protected setLogExpanded(v: boolean): void {
     if (v === this.logExpanded()) return;
@@ -177,12 +341,14 @@ export class ViewerComponent {
   protected onEscape(event: Event): void {
     // o Esc que fechou um modal ou menu não restaura também o log
     if (event.defaultPrevented) return;
+    if (!this.active() && !this.logExpanded()) return;
     this.closeSheets();
     this.setLogExpanded(false);
   }
 
   /** Teclas de atalho; a lista mostrada ao usuário fica em ShortcutsDialogComponent. */
   protected onKeydown(event: KeyboardEvent): void {
+    if (!this.active()) return;
     const action = this.shortcutFor(event);
     if (!action) return;
     // evita a ajuda e os menus do navegador, mesmo quando o atalho não se aplica no momento
@@ -193,7 +359,11 @@ export class ViewerComponent {
 
   private shortcutFor(event: KeyboardEvent): (() => void) | null {
     // o preenchimento automático do navegador dispara keydown sem key; AltGr chega como Ctrl+Alt
-    if (!event.key || event.ctrlKey || event.metaKey || event.shiftKey) return null;
+    if (!event.key || event.ctrlKey || event.metaKey) return null;
+    if (event.key === 'F3' && !event.altKey) {
+      return event.shiftKey ? () => this.prevOccurrence() : () => this.nextOccurrence();
+    }
+    if (event.shiftKey) return null;
     if (event.key === 'F1' && !event.altKey) return () => this.openShortcuts();
     if (!event.altKey) return null;
     switch (event.key.toLowerCase()) {
@@ -267,15 +437,46 @@ export class ViewerComponent {
   private stream?: Subscription;
 
   constructor() {
+    effect(() => {
+      if (!this.managedServers()) return;
+      this.servers.set(this.externalServers());
+      this.serversLoaded.set(this.externalServersLoaded());
+      this.serversLoading.set(this.externalServersLoading());
+      const extErr = this.externalServersError();
+      if (extErr) this.error.set(extErr);
+      if (this.server() && !this.modeAllowed(this.mode())) this.setMode('tail');
+    });
+    effect(() => {
+      let errorCount = 0;
+      for (const line of this.visibleLines()) {
+        if (levelClass(line) === 'sev') errorCount++;
+      }
+      this.paneStateChange.emit({
+        serverName: this.server()?.name ?? null,
+        file: this.file(),
+        mode: this.mode(),
+        liveActive: this.mode() === 'live' && this.server() !== null && this.file() !== null && !this.controlsDisabled(),
+        paused: this.paused(),
+        connectionLost: this.connectionLost(),
+        errorCount,
+      });
+    });
     inject(DestroyRef).onDestroy(() => {
       this.request?.unsubscribe();
       this.filesRequest?.unsubscribe();
       this.closeStream();
     });
-    this.loadServers();
+  }
+
+  ngOnInit(): void {
+    if (!this.managedServers()) this.loadServers();
   }
 
   protected loadServers(): void {
+    if (this.managedServers()) {
+      this.reloadServersRequest.emit();
+      return;
+    }
     this.serversLoading.set(true);
     this.api.listServers().subscribe({
       next: (list) => {
@@ -434,12 +635,14 @@ export class ViewerComponent {
 
     if (this.mode() === 'tail') {
       this.run(this.api.tail(id, f, this.lineCount()), (r) => {
+        this.selectedHit.set(null);
         this.lines.set(r.lines);
         this.truncated.set(false);
       });
     } else if (this.mode() === 'filter') {
       const q = { text: this.text(), regex: this.regex(), from: this.from(), to: this.to() };
       this.run(this.api.search(id, f, q), (r) => {
+        this.selectedHit.set(null);
         this.lines.set(r.entries.flatMap((e) => e.text.split('\n')));
         this.truncated.set(r.truncated);
       });

@@ -176,7 +176,7 @@ import { ServerDialogComponent, ServerDialogData } from './server-dialog.compone
     .muted { color: var(--lt-ink-soft); }
     .msg { background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); padding: 6px 10px; border-radius: 4px; }
     .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: #9e9e9e; }
-    .dot.online { background: #2e7d32; }
+    .dot.online { background: light-dark(#2e7d32, var(--lt-online)); }
     .parcial { font-size: 12px; color: var(--mat-sys-on-surface-variant); }
     .muted { color: var(--lt-ink-soft); }
     .actions { white-space: nowrap; text-align: right; width: 56px; }

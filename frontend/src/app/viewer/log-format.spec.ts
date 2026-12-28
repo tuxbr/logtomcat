@@ -1,4 +1,14 @@
-import { highlight, levelClass, matches, pickDefaultFile, todayLogName } from './log-format';
+import {
+  compilePattern,
+  countBySeverity,
+  highlight,
+  highlightWithPattern,
+  levelClass,
+  logSeverity,
+  matches,
+  pickDefaultFile,
+  todayLogName,
+} from './log-format';
 
 describe('log-format', () => {
   it('levelClass', () => {
@@ -6,8 +16,64 @@ describe('log-format', () => {
     expect(levelClass('2026-12-18 14:05:43 ERROR algo')).toBe('sev');
     expect(levelClass('18-Dec-2026 14:05:43.998 WARNING [x] y')).toBe('warn');
     expect(levelClass('x WARN y')).toBe('warn');
-    expect(levelClass('18-Dec-2026 14:05:43.998 INFO [x] y')).toBe('');
+    expect(levelClass('18-Dec-2026 14:05:43.998 INFO [x] y')).toBe('info');
     expect(levelClass('\tat x')).toBe('');
+  });
+
+  it('logSeverity reconhece ERROR/SEVERE/FATAL, WARN/WARNING e INFO no cabeçalho', () => {
+    expect(logSeverity('18-Dec-2026 14:05:43.998 SEVERE [x] falha')).toBe('ERROR');
+    expect(logSeverity('2026-12-18 14:05:43 ERROR [main] falha')).toBe('ERROR');
+    expect(logSeverity('2026-12-18 14:05:43 [FATAL] queda')).toBe('ERROR');
+    expect(logSeverity('ERROR: sem data')).toBe('ERROR');
+    expect(logSeverity('18-Dec-2026 14:05:43.998 WARNING [x] aviso')).toBe('WARN');
+    expect(logSeverity('2026-12-18 14:05:43  WARN 1 --- [main] aviso')).toBe('WARN');
+    expect(logSeverity('2026-12-18 14:05:43  INFO 1 --- [main] subiu')).toBe('INFO');
+    // primeiro nível do cabeçalho prevalece sobre menções no corpo
+    expect(logSeverity('2026-12-18 14:05:43 INFO resposta com ERROR 500')).toBe('INFO');
+    expect(logSeverity('2026-12-18 14:05:43 DEBUG detalhe')).toBeNull();
+    expect(logSeverity('\tat br.isgh.App.main(App.java:10)')).toBeNull();
+  });
+
+  it('logSeverity ignora a caixa do nível entre colchetes ou logo após a data', () => {
+    expect(logSeverity('2026-12-25 23:03:02.462498+00:00 [info] <0.343817.0> connection')).toBe('INFO');
+    expect(logSeverity('2026-12-25 23:03:02.462498+00:00 [warning] <0.1.0> aviso')).toBe('WARN');
+    expect(logSeverity('2026/12/25 23:03:02 [Error] 7#7: falha')).toBe('ERROR');
+    expect(logSeverity('2026-12-25T23:03:02Z info subiu')).toBe('INFO');
+    expect(logSeverity('2026-12-25 23:03:02 [debug] detalhe')).toBeNull();
+    // o primeiro nível prevalece, qualquer que seja a caixa
+    expect(logSeverity('2026-12-25 23:03:02 [info] resposta com ERROR 500')).toBe('INFO');
+    expect(logSeverity('2026-12-25 23:03:02 INFO resposta [error]')).toBe('INFO');
+  });
+
+  it('logSeverity não confunde palavras do texto com nível', () => {
+    expect(logSeverity('Error: boom')).toBeNull();
+    expect(logSeverity('Caused by: java.io.IOException: error reading')).toBeNull();
+    expect(logSeverity('2026-12-25 23:03:02 conexão com error no destino')).toBeNull();
+  });
+
+  it('countBySeverity conta apenas cabeçalhos de entrada', () => {
+    const sample = [
+      '2026-12-18 10:00:00 INFO inicio',
+      '2026-12-18 10:00:01 ERROR falhou',
+      'java.lang.RuntimeException: boom',
+      '\tat br.isgh.App.run(App.java:10)',
+      '2026-12-18 10:00:02 WARN lento',
+      '2026-12-18 10:00:03 DEBUG interno',
+      '2026-12-18 10:00:04 SEVERE travou',
+    ];
+    expect(countBySeverity(sample)).toEqual({ ERROR: 2, WARN: 1, INFO: 1 });
+  });
+
+  it('compilePattern e highlightWithPattern reutilizam o padrão compilado', () => {
+    expect(compilePattern('', false)).toBeNull();
+    expect(compilePattern('(', true)).toBeNull();
+    const p = compilePattern('a.b', false);
+    expect(p).not.toBeNull();
+    expect(highlightWithPattern('x A.B y', p)).toEqual([
+      { text: 'x ', hit: false },
+      { text: 'A.B', hit: true },
+      { text: ' y', hit: false },
+    ]);
   });
 
   it('highlight sem diferenciar maiúsculas', () =>

@@ -88,11 +88,11 @@ import { CATEGORIES, CATEGORY_LABEL, ServerCategory, ServerSummary } from '../co
 
       &.on {
         color: #ffffff;
-        background: var(--lt-signal);
-        border-color: var(--lt-signal);
+        background: var(--lt-signal-fill);
+        border-color: var(--lt-signal-fill);
 
         &:hover {
-          background: color-mix(in srgb, var(--lt-signal) 88%, #000000);
+          background: color-mix(in srgb, var(--lt-signal-fill) 88%, #000000);
         }
       }
     }
@@ -122,8 +122,8 @@ import { CATEGORIES, CATEGORY_LABEL, ServerCategory, ServerSummary } from '../co
 
       &.on {
         color: #ffffff;
-        background: var(--lt-signal);
-        border-color: var(--lt-signal);
+        background: var(--lt-signal-fill);
+        border-color: var(--lt-signal-fill);
       }
     }
   `,

@@ -452,7 +452,7 @@ describe('ViewerComponent', () => {
       expect(ev.defaultPrevented).toBe(true);
       expect(dialogs()).toBe(1);
       const text = document.querySelector('app-shortcuts-dialog')!.textContent!;
-      for (const k of ['Servidor', 'Container', 'Maximizar', 'Esc', 'F1']) expect(text).toContain(k);
+      for (const k of ['Servidor', 'Container', 'F3', 'Shift+F3', 'Maximizar', 'Esc', 'F1']) expect(text).toContain(k);
 
       await press('F1');
       expect(dialogs()).toBe(1);
@@ -528,6 +528,7 @@ describe('ViewerComponent', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     expect(el.querySelector('.srv-meta')?.textContent).toContain('Tomcat 10.1');
+    expect(el.querySelector<HTMLInputElement>('.server-select input')?.title).toBe('srv-app01 · Online · Tomcat 10.1 (Alt+S)');
     expect(el.querySelector('.file mat-label')?.textContent).toContain('Arquivo');
     http.match(() => true);
   });
@@ -676,6 +677,7 @@ describe('ViewerComponent', () => {
     await fixture.whenStable();
     const a = el.querySelector('a[download]') as HTMLAnchorElement;
     expect(a.getAttribute('href')).toBe('/api/servers/1/files/catalina.out/download');
+    expect(a.textContent?.trim()).toBe('');
   });
 
   describe('recarregar lista de arquivos', () => {
@@ -815,16 +817,23 @@ describe('ViewerComponent', () => {
 
     it('pausa acumula sem exibir e retomar exibe tudo', async () => {
       const { fixture, c, es, el } = await openLive();
+      const pauseBtn = el.querySelector('.pause') as HTMLButtonElement;
+      expect(pauseBtn.title).toBe('Pausar');
+      expect(pauseBtn.textContent?.trim()).toBe('');
       c['togglePause']();
       lines(es, 'x', 'y');
       await fixture.whenStable();
       expect(c['lines']()).toEqual(['antiga']);
       expect(c['pending']()).toEqual(['x', 'y']);
-      expect(el.textContent).toContain('Continuar');
+      expect(pauseBtn.title).toBe('Continuar');
+      expect(pauseBtn.getAttribute('aria-label')).toBe('Continuar');
+      expect(pauseBtn.textContent?.trim()).toBe('2');
       c['togglePause']();
       await fixture.whenStable();
       expect(c['lines']()).toEqual(['antiga', 'x', 'y']);
       expect(c['pending']()).toEqual([]);
+      expect(pauseBtn.title).toBe('Pausar');
+      expect(pauseBtn.textContent?.trim()).toBe('');
     });
 
     it('reset insere a linha "— arquivo reiniciado —"', async () => {
@@ -1152,6 +1161,268 @@ describe('ViewerComponent', () => {
       expect(FakeEventSource.instances.length).toBe(1);
       expect(FakeEventSource.open.length).toBe(0);
       expect(el.textContent).toContain('Você não tem mais permissão para esta ação.');
+    });
+  });
+
+  describe('filtro rápido por severidade e navegação entre ocorrências', () => {
+    const SAMPLE = [
+      '2026-12-18 10:00:00 INFO servidor iniciado',
+      '2026-12-18 10:00:01 WARN pool quase cheio',
+      '2026-12-18 10:00:02 ERROR falha ao gravar',
+      'java.lang.IllegalStateException: banco',
+      '\tat br.isgh.Repo.save(Repo.java:42)',
+      '2026-12-18 10:00:03 INFO requisicao ok',
+      '2026-12-18 10:00:04 WARN tempo limite alto',
+      '2026-12-18 10:00:05 SEVERE erro critico no banco',
+    ];
+
+    async function openWith(initialLines: string[], mode: 'live' | 'tail' = 'live') {
+      const ctx = await setup();
+      if (mode === 'tail') ctx.c['mode'].set('tail');
+      ctx.c['selectServer'](1);
+      http.expectOne('/api/servers/1/files').flush(files('catalina.out'));
+      await ctx.fixture.whenStable();
+      expectTail(1, 'catalina.out').flush({ lines: initialLines });
+      await ctx.fixture.whenStable();
+      const chip = (lvl: 'ERROR' | 'WARN' | 'INFO') =>
+        ctx.el.querySelector(`.sev-chip[data-level="${lvl}"]`) as HTMLButtonElement;
+      const nextBtn = () => ctx.el.querySelector('button[aria-label="Próxima ocorrência"]') as HTMLButtonElement;
+      const prevBtn = () => ctx.el.querySelector('button[aria-label="Ocorrência anterior"]') as HTMLButtonElement;
+      const occInput = () => ctx.el.querySelector('.occ-input') as HTMLInputElement | null;
+      const occText = () =>
+        (ctx.el.querySelector('.occ-total') ?? ctx.el.querySelector('.occ-count'))?.textContent?.trim();
+      const typeOcc = async (value: string, submit: 'enter' | 'blur' = 'enter') => {
+        const input = occInput()!;
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+        if (submit === 'enter') {
+          input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        } else {
+          input.dispatchEvent(new FocusEvent('blur'));
+        }
+        await ctx.fixture.whenStable();
+      };
+      const press = async (key: string, init: KeyboardEventInit = {}) => {
+        const ev = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+        document.dispatchEvent(ev);
+        await ctx.fixture.whenStable();
+        return ev;
+      };
+      return { ...ctx, chip, nextBtn, prevBtn, occInput, occText, typeOcc, press };
+    }
+
+    it('exibe contagens por severidade e só colore as linhas selecionadas, sem filtrar', async () => {
+      const { fixture, c, el, chip } = await openWith(SAMPLE);
+      const count = (cls: string) => el.querySelectorAll(`.line${cls}`).length;
+      const colored = () => ({ error: count('.sev'), warn: count('.warn'), info: count('.info') });
+      const click = async (button: HTMLButtonElement) => {
+        button.click();
+        await fixture.whenStable();
+        expect(c['visibleLines']()).toEqual(SAMPLE);
+        expect(count('')).toBe(SAMPLE.length);
+      };
+      expect(chip('ERROR').textContent).toContain('2');
+      expect(chip('WARN').textContent).toContain('2');
+      expect(chip('INFO').textContent).toContain('2');
+      expect(el.querySelector('.sev-clear')).toBeNull();
+      await vi.waitFor(() => expect(count('')).toBe(SAMPLE.length));
+      expect(colored()).toEqual({ error: 0, warn: 0, info: 0 });
+
+      await click(chip('ERROR'));
+      expect(chip('ERROR').getAttribute('aria-pressed')).toBe('true');
+      expect(colored()).toEqual({ error: 2, warn: 0, info: 0 });
+
+      // seleção múltipla
+      await click(chip('WARN'));
+      await click(chip('INFO'));
+      expect(colored()).toEqual({ error: 2, warn: 2, info: 2 });
+
+      await click(chip('ERROR'));
+      expect(colored()).toEqual({ error: 0, warn: 2, info: 2 });
+
+      await click(el.querySelector('.sev-clear') as HTMLButtonElement);
+      expect(colored()).toEqual({ error: 0, warn: 0, info: 0 });
+      expect(el.querySelector('.sev-clear')).toBeNull();
+    });
+
+    it('contadores por severidade e navegação entre ocorrências ficam na faixa superior', async () => {
+      const { fixture, el, chip } = await openWith(SAMPLE);
+      chip('ERROR').click();
+      await fixture.whenStable();
+      for (const lvl of ['ERROR', 'WARN', 'INFO'] as const) {
+        expect(chip(lvl).closest('.log-bar')).not.toBeNull();
+      }
+      expect(el.querySelector('.occ-nav')!.closest('.log-bar')).not.toBeNull();
+      expect(el.querySelector('footer.status .sev-chip')).toBeNull();
+    });
+
+    it('F3 e Shift+F3 navegam ciclicamente entre os erros selecionados e desligam autoScroll ao vivo', async () => {
+      const { fixture, c, chip, occInput, occText, press } = await openWith(SAMPLE);
+      chip('ERROR').click();
+      await fixture.whenStable();
+      expect(occInput()?.value).toBe('');
+      expect(occText()).toBe('/ 2 erros');
+      expect(c['activeLineIndex']()).toBeNull();
+      expect(c['autoScroll']()).toBe(true);
+
+      const ev1 = await press('F3');
+      expect(ev1.defaultPrevented).toBe(true);
+      expect(c['activeLineIndex']()).toBe(2);
+      expect(occInput()?.value).toBe('1');
+      expect(c['autoScroll']()).toBe(false);
+
+      await press('F3');
+      expect(c['activeLineIndex']()).toBe(7);
+      expect(occInput()?.value).toBe('2');
+
+      // dá a volta para o primeiro
+      await press('F3');
+      expect(c['activeLineIndex']()).toBe(2);
+      expect(occInput()?.value).toBe('1');
+
+      // Shift+F3 volta para o último
+      const evPrev = await press('F3', { shiftKey: true });
+      expect(evPrev.defaultPrevented).toBe(true);
+      expect(c['activeLineIndex']()).toBe(7);
+      expect(occInput()?.value).toBe('2');
+    });
+
+    it('F3 e Shift+F3 não fazem nada sem texto nem severidade selecionada', async () => {
+      const { c, press } = await openWith(SAMPLE);
+      for (const shiftKey of [false, true]) {
+        const ev = await press('F3', { shiftKey });
+        // continua sem abrir a busca do navegador
+        expect(ev.defaultPrevented).toBe(true);
+        expect(c['activeLineIndex']()).toBeNull();
+        expect(c['autoScroll']()).toBe(true);
+      }
+    });
+
+    it('Shift+F3 sem posição inicial vai direto ao último erro', async () => {
+      const { fixture, c, chip, press } = await openWith(SAMPLE, 'tail');
+      chip('ERROR').click();
+      await fixture.whenStable();
+      await press('F3', { shiftKey: true });
+      expect(c['activeLineIndex']()).toBe(7);
+    });
+
+    it('com WARN selecionado navega entre avisos', async () => {
+      const { fixture, c, chip, nextBtn, occInput, occText } = await openWith(SAMPLE, 'tail');
+      chip('WARN').click();
+      await fixture.whenStable();
+      expect(occText()).toBe('/ 2 avisos');
+
+      nextBtn().click();
+      await fixture.whenStable();
+      expect(c['activeLineIndex']()).toBe(1);
+      expect(occInput()?.value).toBe('1');
+
+      nextBtn().click();
+      await fixture.whenStable();
+      expect(c['activeLineIndex']()).toBe(6);
+      expect(occInput()?.value).toBe('2');
+    });
+
+    it('permite informar o número da ocorrência desejada entre as severidades selecionadas', async () => {
+      const { fixture, c, chip, occInput, occText, typeOcc, press } = await openWith(SAMPLE, 'tail');
+      chip('ERROR').click();
+      chip('WARN').click();
+      await fixture.whenStable();
+      // WARN e ERROR/SEVERE em SAMPLE: índices 1, 2, 6 e 7
+      expect(occText()).toBe('/ 4 ocorrências');
+
+      await typeOcc('3', 'enter');
+      expect(c['activeLineIndex']()).toBe(6);
+      expect(occInput()?.value).toBe('3');
+
+      // F3 continua a partir da ocorrência digitada
+      await press('F3');
+      expect(c['activeLineIndex']()).toBe(7);
+      expect(occInput()?.value).toBe('4');
+
+      // valor acima do máximo é limitado ao último registro
+      await typeOcc('99', 'blur');
+      expect(c['activeLineIndex']()).toBe(7);
+      expect(occInput()?.value).toBe('4');
+
+      // valor 0 é limitado ao primeiro registro
+      await typeOcc('0', 'enter');
+      expect(c['activeLineIndex']()).toBe(1);
+      expect(occInput()?.value).toBe('1');
+
+      // entrada inválida restaura o valor atual sem mover a seleção
+      await typeOcc('abc', 'enter');
+      expect(c['activeLineIndex']()).toBe(1);
+      expect(occInput()?.value).toBe('1');
+    });
+
+    it('Esc no campo de número da ocorrência cancela edição sem restaurar o log maximizado', async () => {
+      const { fixture, c, chip, occInput } = await openWith(SAMPLE, 'tail');
+      chip('ERROR').click();
+      c['setLogExpanded'](true);
+      await fixture.whenStable();
+      const input = occInput()!;
+      input.value = '2';
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      await fixture.whenStable();
+      expect(input.value).toBe('');
+      expect(c['logExpanded']()).toBe(true);
+    });
+
+    it('com termo de busca navega entre os matches e desabilita botões quando há 0 ocorrências', async () => {
+      const { fixture, c, nextBtn, prevBtn, occInput, occText, press } = await openWith(SAMPLE);
+      c['text'].set('banco');
+      await fixture.whenStable();
+      expect(occText()).toBe('/ 2 ocorrências');
+      expect(c['activeLineIndex']()).toBeNull();
+
+      await press('F3');
+      expect(c['activeLineIndex']()).toBe(0);
+      expect(occInput()?.value).toBe('1');
+
+      await press('F3');
+      expect(c['activeLineIndex']()).toBe(1);
+      expect(occInput()?.value).toBe('2');
+
+      // regex inválida não navega e desabilita botões
+      c['regex'].set(true);
+      c['text'].set('(');
+      await fixture.whenStable();
+      expect(occInput()).toBeNull();
+      expect(occText()).toBe('0 ocorrências');
+      expect(nextBtn().disabled).toBe(true);
+      expect(prevBtn().disabled).toBe(true);
+    });
+
+    it('só mostra a navegação de ocorrências com texto ou severidade ativos', async () => {
+      const { fixture, c, el, chip } = await openWith(SAMPLE);
+      const nav = () => el.querySelector('.occ-nav');
+      expect(nav()).toBeNull();
+
+      chip('ERROR').click();
+      await fixture.whenStable();
+      expect(nav()).not.toBeNull();
+
+      chip('ERROR').click();
+      await fixture.whenStable();
+      expect(nav()).toBeNull();
+
+      c['text'].set('banco');
+      await fixture.whenStable();
+      expect(nav()).not.toBeNull();
+
+      c['text'].set('');
+      await fixture.whenStable();
+      expect(nav()).toBeNull();
+    });
+
+    it('F3 fica bloqueado enquanto o modal de atalhos está aberto', async () => {
+      const { fixture, c, chip, press } = await openWith(SAMPLE, 'tail');
+      chip('ERROR').click();
+      await fixture.whenStable();
+      await press('F1');
+      await press('F3');
+      expect(c['activeLineIndex']()).toBeNull();
     });
   });
 });
