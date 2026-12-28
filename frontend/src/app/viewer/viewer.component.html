@@ -74,12 +74,14 @@
         <app-server-category-filter [servers]="servers()" (activeChange)="activeCategories.set($event)" />
       </div>
 
+      <!-- online e tipo ficam na bolinha e na dica do campo; aqui só o que pede atenção -->
       @if (server(); as s) {
-        <p class="srv-meta">
-          <span class="chip state" [class.online]="s.status === 'ONLINE'">{{ s.status === 'ONLINE' ? 'Online' : 'Offline' }}</span>
-          @if (s.type === 'DOCKER') { <span class="chip type">Docker</span> } @else if (s.tomcatVersion) { <span class="chip type">Tomcat {{ s.tomcatVersion }}</span> }
-          @if (s.category; as c) { <span class="cat-tag" [attr.data-cat]="c">{{ categoryLabel[c] }}</span> }
-        </p>
+        @if (s.category || s.status !== 'ONLINE') {
+          <p class="srv-meta">
+            @if (s.status !== 'ONLINE') { <span class="chip">Offline</span> }
+            @if (s.category; as c) { <span class="cat-tag" [attr.data-cat]="c">{{ categoryLabel[c] }}</span> }
+          </p>
+        }
       }
     </div>
 
@@ -122,16 +124,19 @@
           </button>
         </div>
 
-        <mat-button-toggle-group class="modes" [value]="mode()" (change)="setMode($event.value)"
-                                 [disabled]="controlsDisabled()" [hideSingleSelectionIndicator]="true" aria-label="Modo">
-          @if (can().has('STREAM')) {
-            <mat-button-toggle value="live">Ao vivo</mat-button-toggle>
-          }
-          <mat-button-toggle value="tail">Últimas<span class="wide"> linhas</span></mat-button-toggle>
-          @if (can().has('SEARCH')) {
-            <mat-button-toggle value="filter">Filtro</mat-button-toggle>
-          }
-        </mat-button-toggle-group>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="modes">
+          <mat-label>Modo</mat-label>
+          <mat-select #modeSelect [value]="mode()" (selectionChange)="setMode($event.value)"
+                      [disabled]="controlsDisabled()" hideSingleSelectionIndicator>
+            @if (can().has('STREAM')) {
+              <mat-option value="live">Ao vivo</mat-option>
+            }
+            <mat-option value="tail">Últimas linhas</mat-option>
+            @if (can().has('SEARCH')) {
+              <mat-option value="filter">Filtro</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
 
         <div class="mode-tools">
           @if (mode() === 'tail') {
@@ -191,7 +196,7 @@
 
   <ng-template #searchField>
     <mat-form-field appearance="outline" subscriptSizing="dynamic" class="text">
-      <mat-label>{{ mode() === 'live' ? 'Destacar e filtrar texto' : 'Texto' }}</mat-label>
+      <mat-label>{{ mode() === 'live' ? 'Destacar e filtrar' : 'Texto' }}</mat-label>
       <input matInput [value]="text()" (input)="text.set(inputValue($event))" (keyup.enter)="applyFilter()"
              [disabled]="controlsDisabled()" />
       <button matSuffix type="button" class="rx" [class.on]="regex()" [attr.aria-pressed]="regex()"

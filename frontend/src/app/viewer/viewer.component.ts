@@ -4,11 +4,11 @@ import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, O
 import { Observable, Subscription } from 'rxjs';
 import { MatAutocompleteModule, MatAutocompleteTrigger } from '@angular/material/autocomplete';
 import { MatButtonModule } from '@angular/material/button';
-import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatSelect, MatSelectModule } from '@angular/material/select';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { CATEGORY_LABEL, LogFileInfo, ServerAction, ServerCategory, ServerSummary } from '../core/models';
@@ -76,7 +76,7 @@ const MSG_CONNECTION_LOST = `Conexão perdida. ${MSG_UNAVAILABLE}`;
     MatFormFieldModule,
     MatInputModule,
     MatButtonModule,
-    MatButtonToggleModule,
+    MatSelectModule,
     MatProgressBarModule,
     LogLinesComponent,
     LogToolbarComponent,
@@ -116,6 +116,7 @@ export class ViewerComponent implements OnInit {
   private readonly serverTrigger = viewChild('serverTrigger', { read: MatAutocompleteTrigger });
   private readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('fileInput');
   private readonly fileTrigger = viewChild('fileTrigger', { read: MatAutocompleteTrigger });
+  private readonly modeSelect = viewChild<MatSelect>('modeSelect');
 
   protected readonly servers = signal<ServerSummary[]>([]);
   /** Vira true quando /api/servers responde; evita mostrar o estado sem acesso durante o carregamento. */
@@ -169,7 +170,7 @@ export class ViewerComponent implements OnInit {
   });
   protected readonly serverName = (id: number | null): string => this.servers().find((s) => s.id === id)?.name ?? '';
   protected readonly server = computed(() => this.servers().find((s) => s.id === this.serverId()) ?? null);
-  /** Dica do campo Servidor: na barra de linha única, status e tipo só aparecem aqui. */
+  /** Dica do campo Servidor: o tipo do servidor só aparece aqui. */
   protected readonly serverTitle = computed(() => {
     const s = this.server();
     if (!s) return 'Buscar servidor (Alt+S)';
@@ -390,6 +391,7 @@ export class ViewerComponent implements OnInit {
   private closeCombos(): void {
     this.serverTrigger()?.closePanel();
     this.fileTrigger()?.closePanel();
+    this.modeSelect()?.close();
   }
 
   /** Foca o campo e abre a lista; com o log expandido, restaura a tela antes, pois os campos estão ocultos. */
