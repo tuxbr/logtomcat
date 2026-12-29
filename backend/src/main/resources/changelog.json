@@ -254,5 +254,17 @@
         "text": "Colore o log e filtra por severidade"
       }
     ]
+  },
+  {
+    "id": 18,
+    "version": "1.0.14",
+    "date": "2026-12-29",
+    "lastCommit": "6b451f732238118912215c5ccc4be766507d14cd",
+    "items": [
+      {
+        "type": "CORRECAO",
+        "text": "Reconhece níveis de log em português"
+      }
+    ]
   }
 ]
