@@ -12,11 +12,17 @@ export interface Segment {
 }
 
 const HEADER_SCAN = 120;
-const LEVEL_TOKEN =
-  /(?:^|[\s[])(SEVERE|ERROR|FATAL|WARNING|WARN|INFO|DEBUG|TRACE|CONFIG|FINE|FINER|FINEST)(?=[\s\]:]|$)/;
+const LEVEL_EN = 'SEVERE|ERROR|FATAL|WARNING|WARN|INFO|DEBUG|TRACE|CONFIG|FINE|FINER|FINEST';
+/** Níveis do java.util.logging em JVM pt-BR (Java 8). */
+const LEVEL_PT =
+  'GRAVE|ADVERTÊNCIA|INFORMAÇÕES|CONFIGURAÇÃO|DETALHADO|MAIS DETALHADO|O MAIS DETALHADO';
+/** Em português só no início da linha seguido de dois-pontos, pois "GRAVE" também é palavra comum no texto. */
+const LEVEL_TOKEN = new RegExp(`(?:^|[\\s[])(${LEVEL_EN})(?=[\\s\\]:]|$)|^(${LEVEL_PT})(?=:)`);
 /** Em qualquer caixa (ex.: `[info]` do RabbitMQ), só em posição de nível: logo após a data ou entre colchetes. */
-const LEVEL_TOKEN_ANY_CASE =
-  /^(?:\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}|\d{2}-\w{3}-\d{4} \d{2}:)\S*\s+(SEVERE|ERROR|FATAL|WARNING|WARN|INFO|DEBUG|TRACE|CONFIG|FINE|FINER|FINEST)(?=[\s\]:]|$)|\[(SEVERE|ERROR|FATAL|WARNING|WARN|INFO|DEBUG|TRACE|CONFIG|FINE|FINER|FINEST)\]/i;
+const LEVEL_TOKEN_ANY_CASE = new RegExp(
+  `^(?:\\d{4}-\\d{2}-\\d{2}[T ]\\d{2}:\\d{2}|\\d{2}-\\w{3}-\\d{4} \\d{2}:)\\S*\\s+(${LEVEL_EN}|${LEVEL_PT})(?=[\\s\\]:]|$)|\\[(${LEVEL_EN}|${LEVEL_PT})\\]`,
+  'i',
+);
 
 /** Nível no cabeçalho da linha: uma das severidades, 'OTHER' (DEBUG, TRACE...) ou null em linhas de continuação. */
 function headerLevel(line: string): SeverityLevel | 'OTHER' | null {
@@ -30,11 +36,14 @@ function headerLevel(line: string): SeverityLevel | 'OTHER' | null {
     case 'SEVERE':
     case 'ERROR':
     case 'FATAL':
+    case 'GRAVE':
       return 'ERROR';
     case 'WARNING':
     case 'WARN':
+    case 'ADVERTÊNCIA':
       return 'WARN';
     case 'INFO':
+    case 'INFORMAÇÕES':
       return 'INFO';
     default:
       return 'OTHER';

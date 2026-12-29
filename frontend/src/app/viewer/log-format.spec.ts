@@ -1,6 +1,7 @@
 import {
   compilePattern,
   countBySeverity,
+  filterBySeverity,
   highlight,
   highlightWithPattern,
   levelClass,
@@ -49,6 +50,35 @@ describe('log-format', () => {
     expect(logSeverity('Error: boom')).toBeNull();
     expect(logSeverity('Caused by: java.io.IOException: error reading')).toBeNull();
     expect(logSeverity('2026-12-25 23:03:02 conexão com error no destino')).toBeNull();
+  });
+
+  it('logSeverity reconhece os níveis do java.util.logging em português', () => {
+    const at = '28-Dec-2026 06:00:00.441';
+    expect(logSeverity(`${at} INFORMAÇÕES [pool-25-thread-1] x`)).toBe('INFO');
+    expect(logSeverity(`${at} ADVERTÊNCIA [pool-25-thread-1] x`)).toBe('WARN');
+    expect(logSeverity(`${at} GRAVE [pool-25-thread-2] x`)).toBe('ERROR');
+    expect(logSeverity('INFORMAÇÕES: Server startup')).toBe('INFO');
+    expect(logSeverity('GRAVE: falha')).toBe('ERROR');
+    // níveis de depuração não têm severidade, mesmo com outro nível no corpo
+    expect(logSeverity(`${at} CONFIGURAÇÃO [x] ERROR y`)).toBeNull();
+    expect(logSeverity(`${at} DETALHADO [x] ERROR y`)).toBeNull();
+    expect(logSeverity(`${at} MAIS DETALHADO [x] ERROR y`)).toBeNull();
+    expect(logSeverity(`${at} O MAIS DETALHADO [x] ERROR y`)).toBeNull();
+    // no meio do texto é só uma palavra
+    expect(logSeverity('paciente em estado GRAVE na UTI')).toBeNull();
+    expect(logSeverity(`${at} INFO [x] estado GRAVE`)).toBe('INFO');
+  });
+
+  it('filterBySeverity separa os níveis em português e mantém o stack trace com o erro', () => {
+    const info = '28-Dec-2026 06:00:00.408 INFO [w] a';
+    const infoPt = '28-Dec-2026 06:00:00.441 INFORMAÇÕES [w] b';
+    const warnPt = '28-Dec-2026 06:00:00.502 ADVERTÊNCIA [w] c';
+    const errorPt = '28-Dec-2026 06:00:04.089 GRAVE [w] d';
+    const trace = 'java.lang.RuntimeException: d';
+    const all = [info, infoPt, warnPt, errorPt, trace];
+    expect(filterBySeverity(all, new Set(['INFO']))).toEqual([info, infoPt]);
+    expect(filterBySeverity(all, new Set(['WARN']))).toEqual([warnPt]);
+    expect(filterBySeverity(all, new Set(['ERROR']))).toEqual([errorPt, trace]);
   });
 
   it('countBySeverity conta apenas cabeçalhos de entrada', () => {
