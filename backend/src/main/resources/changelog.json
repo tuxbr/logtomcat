@@ -242,5 +242,17 @@
         "text": "Apresenta o painel no primeiro acesso"
       }
     ]
+  },
+  {
+    "id": 17,
+    "version": "1.0.13",
+    "date": "2026-12-29",
+    "lastCommit": "3fdca281cb98c1d257bdd9c571f98fa686711219",
+    "items": [
+      {
+        "type": "NOVO",
+        "text": "Colore o log e filtra por severidade"
+      }
+    ]
   }
 ]
