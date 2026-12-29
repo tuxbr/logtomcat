@@ -13,7 +13,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CdkVirtualScrollViewport, ScrollingModule } from '@angular/cdk/scrolling';
-import { LevelClass, SeverityLevel, compilePattern, highlightWithPattern, levelClass, logSeverity } from './log-format';
+import { compilePattern, highlightWithPattern, levelClass } from './log-format';
 
 /** Altura fixa de cada linha no viewport virtual (px). */
 const ITEM_SIZE = 20;
@@ -31,7 +31,7 @@ const BOTTOM_SLACK = 40;
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <cdk-virtual-scroll-viewport class="viewport" [itemSize]="20" minBufferPx="600" maxBufferPx="1200">
-      <div *cdkVirtualFor="let line of lines(); let i = index; trackBy: trackByIndex" class="line" [class]="rowClass(line)" [class.active]="i === activeIndex()">
+      <div *cdkVirtualFor="let line of lines(); let i = index; trackBy: trackByIndex" class="line" [class]="levelClass(line)" [class.active]="i === activeIndex()">
         <span class="no" aria-hidden="true">{{ i + 1 }}</span>@for (seg of highlight(line); track $index) {<span [class.hit]="seg.hit">{{ seg.text }}</span>}
       </div>
     </cdk-virtual-scroll-viewport>
@@ -98,8 +98,6 @@ export class LogLinesComponent {
   readonly regex = input(false);
   readonly autoScroll = input(false);
   readonly activeIndex = input<number | null>(null);
-  /** Severidades cujas linhas são coloridas; as demais ficam na cor normal. */
-  readonly coloredSeverities = input<ReadonlySet<SeverityLevel>>(new Set());
   readonly userScrolledUp = output<boolean>();
 
   private readonly viewport = viewChild.required(CdkVirtualScrollViewport);
@@ -110,10 +108,7 @@ export class LogLinesComponent {
   private lastTop = 0;
   private frame = 0;
 
-  protected rowClass(line: string): LevelClass {
-    const severity = logSeverity(line);
-    return severity && this.coloredSeverities().has(severity) ? levelClass(line) : '';
-  }
+  protected readonly levelClass = levelClass;
   protected highlight(line: string) {
     return highlightWithPattern(line, this.highlightPattern());
   }

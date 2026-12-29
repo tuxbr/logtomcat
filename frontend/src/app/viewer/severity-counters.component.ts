@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { SEVERITY_LEVELS, SeverityLevel } from './log-format';
 
-/** Contadores da faixa superior do log, por severidade (ERROR / WARN / INFO); selecionar um deles colore as linhas dele. */
+/** Contadores da faixa superior do log, por severidade (ERROR / WARN / INFO); selecionar um ou mais filtra o log por eles. */
 @Component({
   selector: 'app-severity-counters',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="sev-counters" role="group" aria-label="Colorir linhas por severidade">
+    <div class="sev-counters" role="group" aria-label="Filtrar linhas por severidade">
       @for (lvl of severityLevels; track lvl) {
         <button
           type="button"

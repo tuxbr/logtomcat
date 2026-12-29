@@ -21,8 +21,8 @@ import {
   SeverityLevel,
   compilePattern,
   countBySeverity,
+  filterBySeverity,
   isCurrentFile,
-  levelClass,
   matches,
   logSeverity,
   pickDefaultFile,
@@ -201,19 +201,28 @@ export class ViewerComponent implements OnInit {
   private readonly livePattern = computed(() => compilePattern(this.text(), this.regex()));
   private readonly highlightPattern = computed(() => compilePattern(this.highlightTerm(), this.regex()));
 
-  /** Severidades selecionadas na faixa superior: colorem as linhas e são o alvo do F3, sem filtrar. */
+  /** Severidades selecionadas na faixa superior: filtram as linhas e são o alvo do F3; vazio mostra todas. */
   protected readonly activeSeverities = signal<ReadonlySet<SeverityLevel>>(new Set());
 
-  /** Linhas exibidas. No modo ao vivo o texto filtra na tela; nos demais modos a lista já vem filtrada do agente. */
-  protected readonly visibleLines = computed(() => {
-    const all = this.lines();
-    if (this.mode() !== 'live' || !this.text()) return all;
-    const pattern = this.livePattern();
-    return pattern ? all.filter((l) => pattern.test(l)) : all;
+  /** Texto que filtra na tela, só no modo ao vivo; nos demais modos a lista já vem filtrada do agente. */
+  private readonly screenPattern = computed(() => (this.mode() === 'live' ? this.livePattern() : null));
+
+  /** Linhas que passam no texto, antes do filtro por severidade. */
+  private readonly textLines = computed(() => {
+    const pattern = this.screenPattern();
+    return pattern ? this.lines().filter((l) => pattern.test(l)) : this.lines();
   });
 
-  /** Contagem por severidade nas linhas exibidas. */
-  protected readonly severityCounts = computed(() => countBySeverity(this.visibleLines()));
+  /** Linhas exibidas, após os filtros de texto e de severidade. */
+  protected readonly visibleLines = computed(() => {
+    const active = this.activeSeverities();
+    if (active.size === 0) return this.textLines();
+    const pattern = this.screenPattern();
+    return filterBySeverity(this.lines(), active, (l) => !pattern || pattern.test(l));
+  });
+
+  /** Contagem por severidade, sem considerar o filtro por severidade (senão os outros níveis zerariam). */
+  protected readonly severityCounts = computed(() => countBySeverity(this.textLines()));
 
   /** Índices em `visibleLines()` elegíveis para navegação com F3 / Shift+F3 (matches da busca ou severidades selecionadas); vazio sem filtro. */
   protected readonly occurrenceIndices = computed<number[]>(() => {
@@ -449,10 +458,6 @@ export class ViewerComponent implements OnInit {
       if (this.server() && !this.modeAllowed(this.mode())) this.setMode('tail');
     });
     effect(() => {
-      let errorCount = 0;
-      for (const line of this.visibleLines()) {
-        if (levelClass(line) === 'sev') errorCount++;
-      }
       this.paneStateChange.emit({
         serverName: this.server()?.name ?? null,
         file: this.file(),
@@ -460,7 +465,7 @@ export class ViewerComponent implements OnInit {
         liveActive: this.mode() === 'live' && this.server() !== null && this.file() !== null && !this.controlsDisabled(),
         paused: this.paused(),
         connectionLost: this.connectionLost(),
-        errorCount,
+        errorCount: this.severityCounts().ERROR,
       });
     });
     inject(DestroyRef).onDestroy(() => {

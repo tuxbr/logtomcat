@@ -248,7 +248,7 @@
       </app-log-toolbar>
     }
     <app-log-lines class="lines" [lines]="visibleLines()" [term]="highlightTerm()" [regex]="regex()"
-                   [activeIndex]="activeLineIndex()" [coloredSeverities]="activeSeverities()"
+                   [activeIndex]="activeLineIndex()"
                    [autoScroll]="autoScroll() && !paused()" (userScrolledUp)="autoScroll.set(!$event)" />
     @if (serversLoaded() && servers().length === 0 && !isAdmin()) {
       <div class="screen-empty">

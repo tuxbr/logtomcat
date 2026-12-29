@@ -18,8 +18,8 @@ const LEVEL_TOKEN =
 const LEVEL_TOKEN_ANY_CASE =
   /^(?:\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}|\d{2}-\w{3}-\d{4} \d{2}:)\S*\s+(SEVERE|ERROR|FATAL|WARNING|WARN|INFO|DEBUG|TRACE|CONFIG|FINE|FINER|FINEST)(?=[\s\]:]|$)|\[(SEVERE|ERROR|FATAL|WARNING|WARN|INFO|DEBUG|TRACE|CONFIG|FINE|FINER|FINEST)\]/i;
 
-/** Severidade explícita no cabeçalho da linha (null em linhas de continuação ou níveis como DEBUG/TRACE). */
-export function logSeverity(line: string): SeverityLevel | null {
+/** Nível no cabeçalho da linha: uma das severidades, 'OTHER' (DEBUG, TRACE...) ou null em linhas de continuação. */
+function headerLevel(line: string): SeverityLevel | 'OTHER' | null {
   const head = line.length > HEADER_SCAN ? line.slice(0, HEADER_SCAN) : line;
   const upper = LEVEL_TOKEN.exec(head);
   const anyCase = LEVEL_TOKEN_ANY_CASE.exec(head);
@@ -37,8 +37,31 @@ export function logSeverity(line: string): SeverityLevel | null {
     case 'INFO':
       return 'INFO';
     default:
-      return null;
+      return 'OTHER';
   }
+}
+
+/** Severidade explícita no cabeçalho da linha (null em linhas de continuação ou níveis como DEBUG/TRACE). */
+export function logSeverity(line: string): SeverityLevel | null {
+  const level = headerLevel(line);
+  return level === 'OTHER' ? null : level;
+}
+
+/**
+ * Linhas das severidades pedidas que passam em `accept`. Linhas de continuação (ex.: stack trace) seguem o último
+ * cabeçalho, mesmo que ele próprio não passe em `accept`.
+ */
+export function filterBySeverity(
+  lines: readonly string[],
+  severities: ReadonlySet<SeverityLevel>,
+  accept: (line: string) => boolean = () => true,
+): string[] {
+  let keep = false;
+  return lines.filter((line) => {
+    const level = headerLevel(line);
+    if (level !== null) keep = level !== 'OTHER' && severities.has(level);
+    return keep && accept(line);
+  });
 }
 
 /** Classe CSS da linha pelo nível de log. */
